@@ -899,6 +899,26 @@ export function __resetTripDocumentLrPodRpcProbeForTests(): void {
   lrPodBatchRpcAvailable = null;
 }
 
+/**
+ * Invoice digital-POD presence: trips that have `document_type === "pod"` only.
+ * Does not treat `soft_pod` / `pod_soft` as invoice digital POD.
+ * Returns `null` when the batch RPC is missing or the ids are not UUIDs so
+ * the caller can keep its throwing REST fallback.
+ */
+export async function fetchHardPodTripIdsViaRpc(
+  tripIds: string[],
+): Promise<Set<string> | null> {
+  const rows = await fetchLrPodRowsViaRpc(tripIds);
+  if (!rows) return null;
+  const found = new Set<string>();
+  for (const row of rows) {
+    if (String(row.document_type ?? "").trim().toLowerCase() !== "pod") continue;
+    const id = String(row.trip_id ?? "").trim();
+    if (id) found.add(id);
+  }
+  return found;
+}
+
 async function fetchLrPodRowsViaRest(
   tripIds: string[],
   documentTypes: string[],

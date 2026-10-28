@@ -14,6 +14,7 @@ import {
   withIssuedInvoiceOverlay,
 } from "@/features/pod-reconciliation/services/podReconciliationService";
 import {
+  fetchHardPodTripIdsViaRpc,
   loadLrPodIndexByTripIds,
   tripIsDeliveredStatus,
   tripPodIsReceived,
@@ -381,6 +382,12 @@ export async function fetchDigitalPodTripIdsForInvoice(
 ): Promise<Set<string>> {
   const found = new Set<string>();
   if (tripIds.length === 0) return found;
+
+  // RPC-first: same batch function the hub already uses, then keep `pod` only.
+  // Do not use loadLrPodIndexByTripIds — that treats soft_pod as POD.
+  const viaRpc = await fetchHardPodTripIdsViaRpc(tripIds);
+  if (viaRpc) return viaRpc;
+
   for (let i = 0; i < tripIds.length; i += POD_IN_CHUNK) {
     const chunk = tripIds.slice(i, i + POD_IN_CHUNK);
     const { data, error } = await supabase()

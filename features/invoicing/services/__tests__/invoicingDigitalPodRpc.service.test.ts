@@ -1,13 +1,18 @@
 /**
  * Invoice digital-POD lookup: RPC-first, `document_type === "pod"` only.
- * Missing RPC / non-UUID ids keep the throwing REST fallback.
+ * REST fallback is missing-function only. Operational RPC errors throw.
  */
 import { fetchDigitalPodTripIdsForInvoice } from "../invoicing.service";
+import {
+  INVOICE_POD_LEGACY_REQUIRED,
+  INVOICE_POD_SOFT_COPY_REQUIRED,
+} from "@/features/invoicing/utils/invoicePodEnforcement.util";
 import { __resetTripDocumentLrPodRpcProbeForTests } from "@/features/trips/services/tripDocumentLrPod.service";
 
 const mockRpc = jest.fn();
 const mockFrom = jest.fn();
 const restEqTypes: string[] = [];
+const restInChunks: string[][] = [];
 let restCalls = 0;
 
 jest.mock("@/lib/supabase", () => ({
@@ -17,15 +22,18 @@ jest.mock("@/lib/supabase", () => ({
   }),
 }));
 
-function restOk() {
+function restOk(data: { trip_id: string }[] = []) {
   return {
     select: () => ({
-      in: () => ({
-        eq: async (_col: string, value: string) => {
-          restEqTypes.push(value);
-          return { data: [], error: null };
-        },
-      }),
+      in: (_col: string, chunk: string[]) => {
+        restInChunks.push([...chunk]);
+        return {
+          eq: async (_eqCol: string, value: string) => {
+            restEqTypes.push(value);
+            return { data, error: null };
+          },
+        };
+      },
     }),
   };
 }
@@ -33,10 +41,12 @@ function restOk() {
 const tripA = "11111111-1111-4111-8111-111111111111";
 const tripB = "22222222-2222-4222-8222-222222222222";
 const tripC = "33333333-3333-4333-8333-333333333333";
+const legacyId = "trip-preview-1";
 
 beforeEach(() => {
   jest.clearAllMocks();
   restEqTypes.length = 0;
+  restInChunks.length = 0;
   restCalls = 0;
   __resetTripDocumentLrPodRpcProbeForTests();
   mockFrom.mockImplementation((table: string) => {
@@ -84,7 +94,7 @@ describe("fetchDigitalPodTripIdsForInvoice RPC-first", () => {
     expect(restCalls).toBe(0);
   });
 
-  it("missing RPC falls back to REST with document_type pod only", async () => {
+  it("missing RPC PGRST202 falls back to REST with document_type pod only", async () => {
     mockRpc.mockResolvedValue({
       data: null,
       error: { code: "PGRST202", message: "Could not find the function" },
@@ -95,6 +105,28 @@ describe("fetchDigitalPodTripIdsForInvoice RPC-first", () => {
     expect(found.size).toBe(0);
     expect(restCalls).toBe(1);
     expect(restEqTypes).toEqual(["pod"]);
+  });
+
+  it("missing RPC 42883 falls back to REST", async () => {
+    mockRpc.mockResolvedValue({
+      data: null,
+      error: { code: "42883", message: "function public.get_trip_documents_lr_pod_batch does not exist" },
+    });
+
+    await fetchDigitalPodTripIdsForInvoice([tripA]);
+    expect(restCalls).toBe(1);
+    expect(restEqTypes).toEqual(["pod"]);
+  });
+
+  it.each([
+    ["permission", { code: "42501", message: "permission denied for function" }],
+    ["timeout", { code: "57014", message: "canceling statement due to statement timeout" }],
+    ["53300", { code: "53300", message: "remaining connection slots are reserved" }],
+  ])("%s RPC error does not fall back to REST", async (_label, error) => {
+    mockRpc.mockResolvedValue({ data: null, error });
+
+    await expect(fetchDigitalPodTripIdsForInvoice([tripA])).rejects.toThrow(error.message);
+    expect(restCalls).toBe(0);
   });
 
   it("REST fallback throws the database error", async () => {
@@ -112,6 +144,30 @@ describe("fetchDigitalPodTripIdsForInvoice RPC-first", () => {
 
     await expect(fetchDigitalPodTripIdsForInvoice([tripA])).rejects.toThrow(
       "permission denied",
+    );
+  });
+
+  it("successful RPC still REST-checks non-UUID preview ids", async () => {
+    mockRpc.mockResolvedValue({ data: [], error: null });
+    mockFrom.mockImplementation((table: string) => {
+      expect(table).toBe("trip_documents");
+      restCalls += 1;
+      return restOk([{ trip_id: legacyId }]);
+    });
+
+    const found = await fetchDigitalPodTripIdsForInvoice([tripA, legacyId]);
+
+    expect(mockRpc).toHaveBeenCalledTimes(1);
+    expect(restCalls).toBe(1);
+    expect(restInChunks).toEqual([[legacyId]]);
+    expect(found.has(legacyId)).toBe(true);
+    expect(found.has(tripA)).toBe(false);
+  });
+
+  it("preserves invoice POD gate messages", () => {
+    expect(INVOICE_POD_LEGACY_REQUIRED).toBe("POD is required before invoice creation.");
+    expect(INVOICE_POD_SOFT_COPY_REQUIRED).toBe(
+      "Digital POD is required for this client before invoicing.",
     );
   });
 

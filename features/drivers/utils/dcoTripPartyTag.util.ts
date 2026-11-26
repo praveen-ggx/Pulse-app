@@ -79,7 +79,9 @@ export function offlineEnteredBilled(
 ): number {
   const tag = parseDcoPartyTagFromNotes(notes);
   if (!tag?.billed) return 0;
-  if (tag.entered) return tag.billed;
+  // Self accounting tips are always typed by the driver (no suggested amount), including
+  // ones saved before the `entered` flag was written.
+  if (tag.entered || hasSelfAccountingMarker(notes)) return tag.billed;
   const guesses = legacyGuesses
     .map((n) => Math.round(Number(n) || 0))
     .filter((n) => n > 0);
@@ -99,7 +101,7 @@ export function offlineTripAmount(
 ): number {
   const got = Math.max(0, Math.round(Number(received) || 0));
   const tag = parseDcoPartyTagFromNotes(notes);
-  if (tag?.entered && tag.billed) return Math.max(tag.billed, got);
+  if ((tag?.entered || hasSelfAccountingMarker(notes)) && tag?.billed) return Math.max(tag.billed, got);
   if (got > 0) return got;
   return offlineEnteredBilled(notes, legacyGuesses);
 }

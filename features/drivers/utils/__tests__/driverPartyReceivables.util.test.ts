@@ -303,7 +303,7 @@ describe("tripReceivablePartyName", () => {
       client_id: "c-ajio",
       client_name: "Ajio",
       client_price: 10000,
-      notes: applyDcoPartyTagToNotes(null, { id: "c-ajio", name: "Ajio", billed: 10000 }),
+      notes: applyDcoPartyTagToNotes(null, { id: "c-ajio", name: "Ajio", billed: 10000, entered: true }),
     });
     const self1 = trip({
       id: "self-1",

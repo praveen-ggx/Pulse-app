@@ -1,0 +1,21 @@
+{
+  "at": "2026-11-26T11:53:31.739Z",
+  "sales": {
+    "label": "sales",
+    "ok": false,
+    "error": "Could not find the 'trip_id' column of 'trip_messages' in the schema cache",
+    "id": null
+  },
+  "tripops": {
+    "label": "tripops",
+    "ok": false,
+    "error": "Could not find the 'trip_id' column of 'trip_messages' in the schema cache",
+    "id": null
+  },
+  "team": {
+    "label": "team",
+    "ok": false,
+    "error": "Could not find the 'trip_id' column of 'trip_messages' in the schema cache",
+    "id": null
+  }
+}

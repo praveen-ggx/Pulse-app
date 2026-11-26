@@ -1,0 +1,27 @@
+{
+  "at": "2026-11-26T11:53:23.424Z",
+  "results": [
+    {
+      "name": "reassign back to A: driver A authorized",
+      "expected": true,
+      "actual": true
+    },
+    {
+      "name": "reassign back to A: driver B denied",
+      "expected": false,
+      "actual": false
+    },
+    {
+      "name": "unauthorized participant insert denied",
+      "expected": true,
+      "actual": true,
+      "detail": "new row violates row-level security policy for table \"chat_participants\""
+    },
+    {
+      "name": "sales send_trip_chat_message probe",
+      "rpcErr": "Could not find the function public.send_trip_chat_message(p_content, p_trip_id) in the schema cache",
+      "rpcData": null
+    }
+  ],
+  "pass": true
+}

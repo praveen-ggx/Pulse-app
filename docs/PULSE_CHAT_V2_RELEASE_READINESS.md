@@ -32,3 +32,7 @@ Canonical acceptance: [`docs/PULSE_CHAT_V2_PRODUCTION_ACCEPTANCE.md`](./PULSE_CH
 3. Gate or document residual `send_trip_chat_message` host-dispatcher path.
 4. Typecheck vs comparable V1 baseline (~344) + `npm run build:ci` on release SHA.
 5. Explicit GO → apply both migrations to `nafxpivddesgsrthmosv` with quarantined CLI / explicit targeting → merge to production branch → Netlify `pulse-gx`.
+
+## Update 2026-11-26 — P0 closure
+
+P0-1 three-session matrix **PASS**; P0-2 authenticated Realtime revoke **PASS**; P1 host-dispatcher **PASS** on preprod. See `changes/evidence/chat-v2-production-release/GATE_REPORT.md`. Production migrate/merge/deploy still gated on verified prod apply.

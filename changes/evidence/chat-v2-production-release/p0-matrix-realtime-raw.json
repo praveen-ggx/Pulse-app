@@ -1,0 +1,264 @@
+{
+  "at": "2026-11-26T11:50:57.395Z",
+  "project": "xbisiveavvbifbzyfhgy",
+  "independentSessions": {
+    "team": {
+      "userId": "3c21d670-6b67-41e1-b0d8-d7c96f3aba10"
+    },
+    "tripops": {
+      "userId": "ea28a08e-589c-4c0d-9a50-672c8ad9fa01"
+    },
+    "sales": {
+      "userId": "523c9be8-c546-4686-8729-317f38e00027"
+    },
+    "owner": {
+      "userId": "7c903092-1db7-4771-9bf4-a5800536d05e"
+    },
+    "peer": {
+      "userId": "ea45fc1d-43c5-4e38-8702-0d84b2e9ea0f"
+    }
+  },
+  "distinctJwtCount": 5,
+  "pass": 21,
+  "fail": 0,
+  "results": [
+    {
+      "name": "team-only can access channel",
+      "expected": true,
+      "actual": true,
+      "pass": true,
+      "at": "2026-11-26T11:50:39.372Z",
+      "rpc": true,
+      "rpcError": null,
+      "selectError": null,
+      "selectFound": true
+    },
+    {
+      "name": "team-only can access team DM",
+      "expected": true,
+      "actual": true,
+      "pass": true,
+      "at": "2026-11-26T11:50:39.519Z",
+      "rpc": true,
+      "rpcError": null,
+      "selectError": null,
+      "selectFound": true
+    },
+    {
+      "name": "team-only denied trip room",
+      "expected": false,
+      "actual": false,
+      "pass": true,
+      "at": "2026-11-26T11:50:39.611Z",
+      "rpc": false,
+      "rpcError": null,
+      "selectError": null,
+      "selectFound": false
+    },
+    {
+      "name": "team-only denied partner DM",
+      "expected": false,
+      "actual": false,
+      "pass": true,
+      "at": "2026-11-26T11:50:39.728Z",
+      "rpc": false,
+      "rpcError": null,
+      "selectError": null,
+      "selectFound": false
+    },
+    {
+      "name": "tripops-only can access trip room",
+      "expected": true,
+      "actual": true,
+      "pass": true,
+      "at": "2026-11-26T11:50:39.875Z",
+      "rpc": true,
+      "rpcError": null,
+      "selectError": null,
+      "selectFound": true
+    },
+    {
+      "name": "tripops-only denied channel",
+      "expected": false,
+      "actual": false,
+      "pass": true,
+      "at": "2026-11-26T11:50:39.986Z",
+      "rpc": false,
+      "rpcError": null,
+      "selectError": null,
+      "selectFound": false
+    },
+    {
+      "name": "tripops-only denied team DM",
+      "expected": false,
+      "actual": false,
+      "pass": true,
+      "at": "2026-11-26T11:50:40.096Z",
+      "rpc": false,
+      "rpcError": null,
+      "selectError": null,
+      "selectFound": false
+    },
+    {
+      "name": "tripops-only denied partner DM",
+      "expected": false,
+      "actual": false,
+      "pass": true,
+      "at": "2026-11-26T11:50:40.231Z",
+      "rpc": false,
+      "rpcError": null,
+      "selectError": null,
+      "selectFound": false
+    },
+    {
+      "name": "sales-only can access partner DM",
+      "expected": true,
+      "actual": true,
+      "pass": true,
+      "at": "2026-11-26T11:50:40.422Z",
+      "rpc": true,
+      "rpcError": null,
+      "selectError": null,
+      "selectFound": true
+    },
+    {
+      "name": "sales-only denied channel",
+      "expected": false,
+      "actual": false,
+      "pass": true,
+      "at": "2026-11-26T11:50:40.517Z",
+      "rpc": false,
+      "rpcError": null,
+      "selectError": null,
+      "selectFound": false
+    },
+    {
+      "name": "sales-only denied team DM",
+      "expected": false,
+      "actual": false,
+      "pass": true,
+      "at": "2026-11-26T11:50:40.591Z",
+      "rpc": false,
+      "rpcError": null,
+      "selectError": null,
+      "selectFound": false
+    },
+    {
+      "name": "sales-only denied trip room",
+      "expected": false,
+      "actual": false,
+      "pass": true,
+      "at": "2026-11-26T11:50:40.693Z",
+      "rpc": false,
+      "rpcError": null,
+      "selectError": null,
+      "selectFound": false
+    },
+    {
+      "name": "cross-workspace unknown conversation denied",
+      "expected": false,
+      "actual": false,
+      "pass": true,
+      "at": "2026-11-26T11:50:40.768Z",
+      "rpc": false,
+      "error": null
+    },
+    {
+      "name": "tripops unauthorized channel create denied",
+      "expected": true,
+      "actual": true,
+      "pass": true,
+      "at": "2026-11-26T11:50:40.860Z",
+      "error": "chat_team_denied",
+      "code": "42501",
+      "data": null
+    },
+    {
+      "name": "after revoke team.chat channel denied",
+      "expected": false,
+      "actual": false,
+      "pass": true,
+      "at": "2026-11-26T11:50:41.000Z",
+      "rpc": false
+    },
+    {
+      "name": "realtime authorized delivery before revoke (team)",
+      "expected": true,
+      "actual": true,
+      "pass": true,
+      "at": "2026-11-26T11:50:46.815Z",
+      "msgId": "879f78a9-0ae2-4d3e-a94d-ce2128c925a6",
+      "received": 1
+    },
+    {
+      "name": "realtime authorized delivery before revoke (peer)",
+      "expected": true,
+      "actual": true,
+      "pass": true,
+      "at": "2026-11-26T11:50:46.815Z",
+      "msgId": "879f78a9-0ae2-4d3e-a94d-ce2128c925a6",
+      "received": 1
+    },
+    {
+      "name": "realtime existing WS: revoked user does not receive post-revoke message",
+      "expected": false,
+      "actual": false,
+      "pass": true,
+      "at": "2026-11-26T11:50:52.076Z",
+      "msgId": "9e93724b-4393-43ed-bf5f-3099c1532a1f",
+      "beforeCount": 1,
+      "afterCount": 1
+    },
+    {
+      "name": "realtime existing WS: still-authorized peer receives post-revoke message",
+      "expected": true,
+      "actual": true,
+      "pass": true,
+      "at": "2026-11-26T11:50:52.077Z",
+      "msgId": "9e93724b-4393-43ed-bf5f-3099c1532a1f"
+    },
+    {
+      "name": "realtime reconnect after revoke: no message delivery",
+      "expected": false,
+      "actual": false,
+      "pass": true,
+      "at": "2026-11-26T11:50:57.314Z",
+      "msgId": "44262f0c-dfbe-436e-ac38-7c6e19311183",
+      "subscribed": true
+    },
+    {
+      "name": "post-revoke fn_chat_can_access_conversation false",
+      "expected": false,
+      "actual": false,
+      "pass": true,
+      "at": "2026-11-26T11:50:57.395Z",
+      "rpc": false
+    }
+  ],
+  "realtime": {
+    "steps": [
+      {
+        "step": "pre_subscribe_acl",
+        "ok": true,
+        "at": "2026-11-26T11:50:41.156Z"
+      },
+      {
+        "step": "subscribed",
+        "team": "SUBSCRIBED",
+        "peer": "SUBSCRIBED",
+        "at": "2026-11-26T11:50:41.701Z"
+      },
+      {
+        "step": "revoked_team_chat",
+        "at": "2026-11-26T11:50:46.922Z",
+        "error": null
+      },
+      {
+        "step": "reconnect",
+        "reconnectOk": true,
+        "reconnectErr": null,
+        "at": "2026-11-26T11:50:57.317Z"
+      }
+    ]
+  }
+}

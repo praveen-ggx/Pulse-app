@@ -586,7 +586,6 @@ export function ClientProfilePerformanceSection({
     >
       <View style={styles.headingRow}>
         <View style={styles.headingLeft}>
-          <View style={styles.accent} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={[styles.heading, isCompact && styles.headingSm]}>
               Lane Performance

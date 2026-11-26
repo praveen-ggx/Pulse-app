@@ -465,6 +465,12 @@ export function SupplierProfileHub({
                   accessibilityRole="tab"
                   accessibilityState={{ selected: active }}
                 >
+                  <View
+                    style={[
+                      supplierStyles.sideTabAccent,
+                      active && supplierStyles.sideTabAccentActive,
+                    ]}
+                  />
                   <Text
                     style={[
                       supplierStyles.sideTabText,

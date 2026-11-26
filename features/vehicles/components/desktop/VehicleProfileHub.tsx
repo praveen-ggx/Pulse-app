@@ -383,7 +383,7 @@ const hub = StyleSheet.create({
   headerName: {
     fontSize: 18,
     fontWeight: "800",
-    color: Theme.textPrimaryDark,
+    color: Theme.brandBlueInk,
     letterSpacing: -0.3,
   },
   iconBtn: {
@@ -467,18 +467,18 @@ const hub = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: Theme.surfaceBorder,
+    borderColor: Theme.brandBlue,
     backgroundColor: Theme.cardWhite,
     minHeight: 34,
     justifyContent: "center",
   },
   tabChipPageActive: {
-    backgroundColor: Theme.accentGold,
-    borderColor: Theme.accentGoldBorder,
+    backgroundColor: Theme.brandBlue,
+    borderColor: Theme.buttonPrimaryBorder,
   },
   tabChipHover: {
-    backgroundColor: Theme.accentGoldMuted,
-    borderColor: Theme.accentGoldBorder,
+    backgroundColor: Theme.brandBlueMist,
+    borderColor: Theme.brandBlue,
   },
   tabChipPageText: {
     fontSize: 12,
@@ -486,7 +486,7 @@ const hub = StyleSheet.create({
     color: Theme.textRouteCard,
   },
   tabChipPageTextActive: {
-    color: Theme.textPrimaryDark,
+    color: Theme.buttonPrimaryText,
     fontWeight: "800",
   },
   bodyRow: {
@@ -523,17 +523,17 @@ const hub = StyleSheet.create({
     minHeight: 42,
     paddingVertical: 10,
     paddingHorizontal: 14,
-    borderRadius: 14,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: "transparent",
   },
   sideNavItemHover: {
-    backgroundColor: Theme.accentGoldMuted,
-    borderColor: Theme.accentGoldBorder,
+    backgroundColor: Theme.brandBlueMist,
+    borderColor: Theme.brandBlue,
   },
   sideNavItemActive: {
-    backgroundColor: Theme.accentGold,
-    borderColor: Theme.accentGoldBorder,
+    backgroundColor: Theme.brandBlueSoft,
+    borderColor: Theme.brandBlue,
   },
   sideNavText: {
     flex: 1,
@@ -542,7 +542,7 @@ const hub = StyleSheet.create({
     color: Theme.textRouteCard,
   },
   sideNavTextActive: {
-    color: Theme.textPrimaryDark,
+    color: Theme.brandBlueInk,
     fontWeight: "800",
   },
   scroll: { flex: 1 },
@@ -560,9 +560,9 @@ const hub = StyleSheet.create({
   panelShell: { width: "100%" },
   panelShellPage: {
     backgroundColor: Theme.cardWhite,
-    borderRadius: 16,
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: Theme.surfaceBorder,
+    borderColor: Theme.brandBlue,
     padding: 16,
   },
   panelGap: { gap: 12 },
@@ -570,23 +570,23 @@ const hub = StyleSheet.create({
   heading: {
     fontSize: 11,
     fontWeight: "800",
-    color: Theme.textMuted,
+    color: Theme.brandBlueInk,
     textTransform: "uppercase",
     letterSpacing: 0.7,
   },
-  hint: { fontSize: 13, fontWeight: "600", color: Theme.textSecondary },
+  hint: { fontSize: 13, fontWeight: "600", color: Theme.textMuted },
   readOnlyCard: {
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: Theme.surfaceBorder,
-    backgroundColor: Theme.screenBackground,
+    borderColor: Theme.brandBlue,
+    backgroundColor: Theme.brandBlueMist,
     padding: 14,
     gap: 8,
   },
   readOnlyTitle: {
     fontSize: 13,
     fontWeight: "800",
-    color: Theme.textPrimaryDark,
+    color: Theme.brandBlueInk,
   },
   readOnlyBody: {
     fontSize: 12,

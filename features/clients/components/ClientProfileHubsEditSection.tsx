@@ -77,7 +77,8 @@ export function ClientProfileHubsEditSection({
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<"cards" | "list">("cards");
   const { width } = useWindowDimensions();
-  const cardColumns = width >= 1100 ? 3 : width >= 720 ? 2 : 1;
+  const cardColumns =
+    width >= 1400 ? 4 : width >= 1024 ? 3 : width >= 720 ? 2 : 1;
   const hubsListScroll = width < 720;
 
   useEffect(() => {
@@ -198,10 +199,12 @@ export function ClientProfileHubsEditSection({
   return (
     <View style={styles.root}>
       <View style={styles.headerRow}>
-        <View style={styles.editSectionBarAmber} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={styles.sectionTitle}>Operations Hubs</Text>
-          <Text style={styles.sectionHint}>Register pickup and distribution nodes</Text>
+          <Text style={styles.sectionHint}>
+            {warehouses.length} pickup & distribution node
+            {warehouses.length === 1 ? "" : "s"}
+          </Text>
         </View>
         {showForm ? (
           <TouchableOpacity
@@ -211,7 +214,7 @@ export function ClientProfileHubsEditSection({
             accessibilityRole="button"
             accessibilityLabel="Back to hubs list"
           >
-            <FontAwesome name="chevron-left" size={12} color={Theme.textPrimaryDark} />
+            <FontAwesome name="chevron-left" size={12} color={Theme.brandBlueInk} />
             <Text style={styles.backCtaText}>Back</Text>
           </TouchableOpacity>
         ) : (
@@ -226,7 +229,7 @@ export function ClientProfileHubsEditSection({
                 <FontAwesome
                   name="th-large"
                   size={12}
-                  color={viewMode === "cards" ? Theme.textOnPrimary : Theme.textRouteCard}
+                  color={viewMode === "cards" ? Theme.buttonPrimaryText : Theme.textRouteCard}
                 />
               </TouchableOpacity>
               <TouchableOpacity
@@ -238,13 +241,13 @@ export function ClientProfileHubsEditSection({
                 <FontAwesome
                   name="list"
                   size={12}
-                  color={viewMode === "list" ? Theme.textOnPrimary : Theme.textRouteCard}
+                  color={viewMode === "list" ? Theme.buttonPrimaryText : Theme.textRouteCard}
                 />
               </TouchableOpacity>
             </View>
-            <TouchableOpacity style={styles.smallCtaAmber} onPress={startAdd} activeOpacity={0.85}>
-              <FontAwesome name="plus" size={11} color={Theme.warning} />
-              <Text style={styles.smallCtaAmberText}>Register Hub</Text>
+            <TouchableOpacity style={styles.registerCta} onPress={startAdd} activeOpacity={0.85}>
+              <FontAwesome name="plus" size={11} color={Theme.buttonPrimaryText} />
+              <Text style={styles.registerCtaText}>Register Hub</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -264,45 +267,52 @@ export function ClientProfileHubsEditSection({
               }
               return rows.map((row) => (
                 <View key={row[0]?.id} style={styles.cardRow}>
-                  {row.map((wh) => (
-                    <View key={wh.id} style={styles.cardInner}>
-                      <View style={styles.hubTop}>
-                        <View style={styles.hubIcon}>
-                          <FontAwesome name="archive" size={12} color={Theme.textRouteCard} />
+                  {row.map((wh) => {
+                    const gst = (wh.local_gstin ?? "").trim();
+                    const contact = (wh.contact_name ?? "").trim();
+                    const phone = (wh.contact_phone ?? "").trim();
+                    return (
+                      <View key={wh.id} style={styles.cardInner}>
+                        <View style={styles.hubTop}>
+                          <View style={styles.hubIcon}>
+                            <FontAwesome name="archive" size={13} color={Theme.brandBlueInk} />
+                          </View>
+                          <View style={styles.hubTitleBlock}>
+                            <Text style={styles.hubName} numberOfLines={1}>
+                              {wh.name}
+                            </Text>
+                            <View style={styles.gstChip}>
+                              <Text style={styles.gstChipText} numberOfLines={1}>
+                                GST {gst || "—"}
+                              </Text>
+                            </View>
+                          </View>
+                          <HubActions
+                            busy={deletingId === wh.id}
+                            onEdit={() => startEdit(wh)}
+                            onDelete={() => void handleDelete(wh.id, wh.name)}
+                          />
                         </View>
-                        <View style={styles.hubTitleBlock}>
-                          <Text style={styles.hubName} numberOfLines={1}>
-                            {wh.name}
-                          </Text>
-                          <Text style={styles.gstLine} numberOfLines={1}>
-                            GST {(wh.local_gstin ?? "").trim() || "—"}
+                        <View style={styles.addrBlock}>
+                          <MapPin size={12} color={Theme.textRouteCard} strokeWidth={2.2} />
+                          <Text style={styles.hubAddr} numberOfLines={2}>
+                            {formatHubAddress(wh)}
                           </Text>
                         </View>
-                        <HubActions
-                          busy={deletingId === wh.id}
-                          onEdit={() => startEdit(wh)}
-                          onDelete={() => void handleDelete(wh.id, wh.name)}
-                        />
+                        <View style={styles.cardMeta}>
+                          <View style={styles.metaPerson}>
+                            <FontAwesome name="user" size={11} color={Theme.brandBlueInk} />
+                            <Text style={styles.hubContact} numberOfLines={1}>
+                              {contact || "—"}
+                            </Text>
+                          </View>
+                          <Text style={styles.hubPhone} numberOfLines={1}>
+                            {phone || "—"}
+                          </Text>
+                        </View>
                       </View>
-                      <Text style={styles.hubAddr} numberOfLines={2}>
-                        {formatHubAddress(wh)}
-                      </Text>
-                      <View style={styles.cardMeta}>
-                        <FontAwesome name="user" size={11} color={Theme.textMuted} />
-                        <Text style={styles.hubContact} numberOfLines={1}>
-                          {(wh.contact_name ?? "").trim() || "—"}
-                        </Text>
-                        <Text style={styles.hubPhone} numberOfLines={1}>
-                          {(wh.contact_phone ?? "").trim() || "—"}
-                        </Text>
-                      </View>
-                    </View>
-                  ))}
-                  {row.length < cardColumns
-                    ? Array.from({ length: cardColumns - row.length }, (_, index) => (
-                        <View key={`pad-${row[0]?.id}-${index}`} style={styles.cardPad} />
-                      ))
-                    : null}
+                    );
+                  })}
                 </View>
               ));
             })()}
@@ -316,7 +326,7 @@ export function ClientProfileHubsEditSection({
                   style={[styles.listRow, index === warehouses.length - 1 && styles.listRowLast]}
                 >
                   <View style={styles.hubIcon}>
-                    <FontAwesome name="archive" size={12} color={Theme.textRouteCard} />
+                    <FontAwesome name="archive" size={12} color={Theme.brandBlueInk} />
                   </View>
                   <View style={styles.listName}>
                     <Text style={styles.hubName} numberOfLines={1}>
@@ -523,19 +533,19 @@ function HubActions({
 }) {
   return (
     <View style={styles.actionRow}>
-      <TouchableOpacity onPress={onEdit} style={styles.iconBtn} accessibilityLabel="Edit hub">
-        <FontAwesome name="pencil" size={12} color={Theme.textMuted} />
+      <TouchableOpacity onPress={onEdit} style={styles.iconBtnEdit} accessibilityLabel="Edit hub">
+        <FontAwesome name="pencil" size={12} color={Theme.brandBlueInk} />
       </TouchableOpacity>
       <TouchableOpacity
         onPress={onDelete}
-        style={styles.iconBtn}
+        style={styles.iconBtnDelete}
         disabled={busy}
         accessibilityLabel="Delete hub"
       >
         {busy ? (
-          <LoadingIndicator size="small" color={Theme.negative} />
+          <LoadingIndicator size="small" color={Theme.destructive} />
         ) : (
-          <FontAwesome name="trash-o" size={13} color={Theme.negative} />
+          <FontAwesome name="trash-o" size={13} color={Theme.destructive} />
         )}
       </TouchableOpacity>
     </View>
@@ -575,32 +585,45 @@ function Field({
 
 const styles = StyleSheet.create({
   root: { width: "100%", alignSelf: "stretch" },
-  headerRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 10, flexWrap: "wrap" },
-  editSectionBarAmber: { width: 2, height: 12, borderRadius: 1, backgroundColor: Theme.textPrimaryDark },
+  headerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginBottom: 14,
+    flexWrap: "wrap",
+  },
   sectionTitle: {
-    fontSize: 9,
-    fontWeight: "700",
-    color: Theme.textRouteCard,
+    fontSize: 11,
+    fontWeight: "800",
+    color: Theme.brandBlueInk,
     textTransform: "uppercase",
-    letterSpacing: 0.6,
+    letterSpacing: 0.7,
   },
   sectionHint: {
-    marginTop: 2,
-    fontSize: 9,
-    fontWeight: "500",
+    marginTop: 3,
+    fontSize: 12,
+    fontWeight: "600",
     color: Theme.textMuted,
-    letterSpacing: 0.2,
+    letterSpacing: 0.1,
   },
-  smallCtaAmber: {
+  registerCta: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 6,
-    backgroundColor: Theme.warningMuted,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: Theme.buttonPrimaryRadius,
+    backgroundColor: Theme.brandBlue,
+    borderWidth: Theme.buttonPrimaryBorderWidth,
+    borderColor: Theme.buttonPrimaryBorder,
   },
-  smallCtaAmberText: { fontSize: 9, fontWeight: "700", color: Theme.warning, textTransform: "uppercase", letterSpacing: 0.3 },
+  registerCtaText: {
+    fontSize: 10,
+    fontWeight: "800",
+    color: Theme.buttonPrimaryText,
+    textTransform: "uppercase",
+    letterSpacing: 0.3,
+  },
   backCta: {
     flexDirection: "row",
     alignItems: "center",
@@ -615,74 +638,135 @@ const styles = StyleSheet.create({
   backCtaText: {
     fontSize: 9,
     fontWeight: "700",
-    color: Theme.textPrimaryDark,
+    color: Theme.brandBlueInk,
     textTransform: "uppercase",
     letterSpacing: 0.3,
   },
   headerActions: { flexDirection: "row", alignItems: "center", gap: 8 },
   viewToggle: {
     flexDirection: "row",
-    borderRadius: 8,
+    borderRadius: 999,
     borderWidth: 1,
     borderColor: Theme.borderInput,
-    backgroundColor: Theme.surfaceGray,
+    backgroundColor: Theme.brandBlueMist,
     padding: 2,
     gap: 2,
   },
   viewToggleBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 6,
+    width: 30,
+    height: 30,
+    borderRadius: 999,
     alignItems: "center",
     justifyContent: "center",
   },
-  viewToggleBtnOn: { backgroundColor: Theme.analyticsHeroBg },
-  emptyMuted: { fontSize: 11, fontWeight: "500", color: Theme.textMuted, marginBottom: 8 },
-  cardGrid: { width: "100%", gap: 8 },
-  cardRow: { width: "100%", flexDirection: "row", alignItems: "stretch", gap: 8 },
+  viewToggleBtnOn: {
+    backgroundColor: Theme.brandBlue,
+    borderWidth: 1,
+    borderColor: Theme.buttonPrimaryBorder,
+  },
+  emptyMuted: { fontSize: 12, fontWeight: "500", color: Theme.textMuted, marginBottom: 8 },
+  cardGrid: { width: "100%", gap: 10 },
+  cardRow: { width: "100%", flexDirection: "row", alignItems: "stretch", gap: 10 },
   cardInner: {
     flex: 1,
     minWidth: 0,
-    padding: 10,
     backgroundColor: Theme.cardWhite,
-    borderRadius: 10,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: Theme.borderInput,
+    borderColor: Theme.brandBlue,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    gap: 10,
+  },
+  hubTop: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
+  hubTitleBlock: { flex: 1, minWidth: 0, gap: 4 },
+  hubIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: Theme.brandBlueSoft,
+    borderWidth: 1,
+    borderColor: Theme.brandBlue,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  hubName: { fontSize: 14, fontWeight: "800", color: Theme.brandBlueInk, letterSpacing: 0.1 },
+  gstChip: {
+    alignSelf: "flex-start",
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+    backgroundColor: Theme.brandBlueMist,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.brandBlue,
+  },
+  gstChipText: {
+    fontSize: 10,
+    fontWeight: "700",
+    color: Theme.textRouteCard,
+    letterSpacing: 0.2,
+  },
+  gstLine: { marginTop: 1, fontSize: 10, fontWeight: "600", color: Theme.textRouteCard },
+  actionRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  iconBtnEdit: {
+    width: 30,
+    height: 30,
+    borderRadius: 999,
+    backgroundColor: Theme.brandBlueSoft,
+    borderWidth: 1,
+    borderColor: Theme.brandBlue,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  iconBtnDelete: {
+    width: 30,
+    height: 30,
+    borderRadius: 999,
+    backgroundColor: Theme.destructiveWash,
+    borderWidth: 1,
+    borderColor: "rgba(232, 33, 39, 0.28)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  addrBlock: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 6,
+    minWidth: 0,
+  },
+  hubAddr: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 12,
+    fontWeight: "500",
+    color: Theme.textPrimary,
+    lineHeight: 17,
+  },
+  cardMeta: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+    minWidth: 0,
+    marginTop: 2,
+    paddingTop: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: Theme.brandBlue,
+  },
+  metaPerson: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: "row",
+    alignItems: "center",
     gap: 6,
   },
-  cardPad: { flex: 1, minWidth: 0 },
-  hubTop: { flexDirection: "row", alignItems: "center", gap: 8 },
-  hubTitleBlock: { flex: 1, minWidth: 0 },
-  hubIcon: {
-    width: 28,
-    height: 28,
-    borderRadius: 8,
-    backgroundColor: Theme.surfaceGray,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  hubName: { fontSize: 13, fontWeight: "700", color: Theme.textPrimaryDark },
-  gstLine: { marginTop: 1, fontSize: 10, fontWeight: "600", color: Theme.textRouteCard },
-  actionRow: { flexDirection: "row", alignItems: "center", gap: 4 },
-  iconBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 8,
-    backgroundColor: Theme.surface,
-    borderWidth: 1,
-    borderColor: Theme.borderInput,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  hubAddr: { fontSize: 12, fontWeight: "500", color: Theme.textPrimary, lineHeight: 16 },
-  cardMeta: { flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0 },
-  hubContact: { flexShrink: 1, fontSize: 12, fontWeight: "600", color: Theme.textPrimaryDark },
-  hubPhone: { fontSize: 11, fontWeight: "600", color: Theme.textMuted },
+  hubContact: { flexShrink: 1, fontSize: 12, fontWeight: "700", color: Theme.brandBlueInk },
+  hubPhone: { fontSize: 11, fontWeight: "700", color: Theme.textMuted, letterSpacing: 0.2 },
   listWrap: {
     width: "100%",
     borderWidth: 1,
-    borderColor: Theme.borderInput,
-    borderRadius: 10,
+    borderColor: Theme.brandBlue,
+    borderRadius: 12,
     backgroundColor: Theme.cardWhite,
     overflow: "hidden",
   },
@@ -693,10 +777,10 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    paddingVertical: 8,
-    paddingHorizontal: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Theme.borderInput,
+    borderBottomColor: Theme.brandBlue,
   },
   listRowLast: { borderBottomWidth: 0 },
   listName: { width: 148, flexShrink: 0 },
@@ -706,9 +790,10 @@ const styles = StyleSheet.create({
   formCard: {
     marginTop: 4,
     padding: 14,
-    backgroundColor: Theme.surfaceGray,
+    backgroundColor: Theme.brandBlueMist,
     borderWidth: 1,
-    borderColor: Theme.borderInput,
+    borderColor: Theme.brandBlue,
+    borderRadius: 12,
     width: "100%",
   },
   formTitleRow: {
@@ -720,6 +805,7 @@ const styles = StyleSheet.create({
   formBackBtn: {
     width: 32,
     height: 32,
+    borderRadius: 8,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: Theme.cardWhite,
@@ -729,7 +815,7 @@ const styles = StyleSheet.create({
   formTitle: {
     fontSize: 12,
     fontWeight: "900",
-    color: Theme.textPrimaryDark,
+    color: Theme.brandBlueInk,
     textTransform: "uppercase",
     letterSpacing: 0.6,
     flex: 1,
@@ -772,7 +858,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   fieldInput: {
-    backgroundColor: Theme.surfaceGray,
+    backgroundColor: Theme.cardWhite,
     paddingHorizontal: 10,
     paddingVertical: 8,
     fontSize: 12,
@@ -792,15 +878,24 @@ const styles = StyleSheet.create({
     backgroundColor: Theme.cardWhite,
     borderWidth: 1,
     borderColor: Theme.borderInput,
+    borderRadius: 8,
   },
   cancelBtnText: { fontSize: 11, fontWeight: "800", color: Theme.textMuted, textTransform: "uppercase" },
   saveBtn: {
     flex: 1,
     paddingVertical: 12,
-    backgroundColor: Theme.textPrimaryDark,
+    backgroundColor: Theme.brandBlue,
+    borderWidth: Theme.buttonPrimaryBorderWidth,
+    borderColor: Theme.buttonPrimaryBorder,
+    borderRadius: Theme.buttonPrimaryRadius,
     alignItems: "center",
     justifyContent: "center",
   },
   saveBtnDisabled: { opacity: 0.6 },
-  saveBtnText: { fontSize: 11, fontWeight: "900", color: Theme.textOnPrimary, textTransform: "uppercase" },
+  saveBtnText: {
+    fontSize: 11,
+    fontWeight: "900",
+    color: Theme.buttonPrimaryText,
+    textTransform: "uppercase",
+  },
 });

@@ -608,6 +608,56 @@ export interface UpdateClientData {
   valid_to?: string | null;
 }
 
+/**
+ * Set or clear logo for a non-integrated (offline) client.
+ * Integrated clients always display the linked org / owner profile logo.
+ */
+export async function updateClientLogo(
+  orgId: string,
+  clientId: string,
+  avatarUrl: string | null,
+): Promise<{ error: Error | null; client: ClientRow | null }> {
+  if (!orgId || !clientId) {
+    return { error: new Error("Missing client"), client: null };
+  }
+  const { data: existing, error: existingError } = await supabase()
+    .from("clients")
+    .select("id, is_integrated, linked_organization_id, avatar_url, avatar_seed, name")
+    .eq("organization_id", orgId)
+    .eq("id", clientId)
+    .maybeSingle();
+  if (existingError) {
+    return { error: new Error(existingError.message), client: null };
+  }
+  if (!existing) {
+    return { error: new Error("Client not found"), client: null };
+  }
+  if (
+    isIntegratedClientRow(
+      existing as Pick<ClientRow, "is_integrated" | "linked_organization_id">,
+    )
+  ) {
+    return {
+      error: new Error(
+        "This client is on Pulse — their logo comes from their workspace profile and cannot be changed here.",
+      ),
+      client: null,
+    };
+  }
+  const next = (avatarUrl ?? "").trim() || null;
+  const { data, error } = await supabase()
+    .from("clients")
+    .update({ avatar_url: next, updated_at: new Date().toISOString() })
+    .eq("organization_id", orgId)
+    .eq("id", clientId)
+    .select("*")
+    .maybeSingle();
+  if (error) {
+    return { error: new Error(error.message), client: null };
+  }
+  return { error: null, client: data ? asClientRow(data) : null };
+}
+
 const CLIENT_IDENTITY_FIELDS = [
   "contact_person",
   "phone",

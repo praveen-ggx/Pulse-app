@@ -1,4 +1,12 @@
-# Membership checks once per query (RLS). Not authorized for production or preproduction.
+# Membership checks once per query (RLS).
+# APPLIED to production nafxpivddesgsrthmosv 2026-11-26 ~08:05 UTC on explicit owner GO, via
+#   PULSE_ALLOW_PROD_LINK=1 MIGRATION_APPLY_CONFIRM=membership-checks-once-per-query npm run db:push-set -- membership-checks-once-per-query
+#   from merged V1.0.1 c703a334b (PR #150, approved by nihas-gogox on 06a2bc82f). Only 20271126101500 was pushed.
+# Verified after apply (read-only): 20271126101500 is the only previously pending version now present;
+#   auth_staff_org_ids / auth_member_org_ids match is_org_staff / is_org_member filters, STABLE SECURITY DEFINER,
+#   search_path="", no PUBLIC grant; 242 calls rewritten, all 232 USING / WITH CHECK clauses reverse to the
+#   original text byte-for-byte; original vs live policy text 5,336 checks (23 users + anon), 0 mismatches.
+# Not applied to preproduction.
 # Generated from production policy text of 2026-11-26; the drift guard aborts if any policy changed.
 # Rollback: docs/runbooks/membership-checks-once-per-query-rollback.sql
 # sha256 3edc6a18826f5b87f4389dcae56e78868bfcbbfe8a61c9fc0ad8e3999647065d  20271126101500_membership_checks_once_per_query.sql

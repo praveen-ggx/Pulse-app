@@ -292,7 +292,9 @@ describe('DriverMultiOrderJobCard', () => {
       />,
     );
     expect(getByTestId('commerce-route-timeline')).toBeTruthy();
-    expect(getByText('Customer B')).toBeTruthy();
+    // Timeline primary title is the route caption (Drop B); place name is in the role line.
+    expect(getByText('Drop B')).toBeTruthy();
+    expect(getByText(/Customer B/)).toBeTruthy();
     expect(getByText(/very long industrial estate/)).toBeTruthy();
   });
 
@@ -575,8 +577,10 @@ describe('DriverMultiOrderJobCard', () => {
     );
     expect(getByText('Route setup pending')).toBeTruthy();
     expect(getByTestId('commerce-route-timeline')).toBeTruthy();
-    expect(getAllByText('Warehouse').length).toBeGreaterThan(0);
-    expect(getAllByText('Customer').length).toBeGreaterThan(0);
+    expect(getAllByText('Pickup A').length).toBeGreaterThan(0);
+    expect(getAllByText('Drop A').length).toBeGreaterThan(0);
+    expect(getAllByText(/Warehouse/).length).toBeGreaterThan(0);
+    expect(getAllByText(/Customer/).length).toBeGreaterThan(0);
     expect(getByTestId('multi-order-action-idle')).toBeTruthy();
     expect(queryByLabelText('Ready to pick up')).toBeNull();
     expect(queryByLabelText('Ready to deliver')).toBeNull();

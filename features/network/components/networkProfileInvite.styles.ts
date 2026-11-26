@@ -286,6 +286,19 @@ export const networkProfileInviteStyles = StyleSheet.create({
   statValueLive: {
     color: Theme.positive,
   },
+  avatarCameraBadge: {
+    position: "absolute",
+    right: 0,
+    bottom: 0,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: Theme.primary,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 2,
+    borderColor: Theme.cardWhite,
+  },
   verifiedDot: {
     position: "absolute",
     right: 2,

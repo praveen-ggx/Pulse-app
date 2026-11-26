@@ -324,7 +324,6 @@ export function ClientProfileMarginAnalysisSection({
       onLayout={(e) => setContainerWidth(e.nativeEvent.layout.width)}
     >
       <View style={styles.headingRow}>
-        <View style={styles.accent} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={[styles.heading, isCompact && styles.headingSm]}>
             Margin Analysis

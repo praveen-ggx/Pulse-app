@@ -290,14 +290,14 @@ export function ClientProfileFinanceStatementSection({
           <FontAwesome
             name={desktopExpanded && !isCompact ? "chevron-up" : "chevron-right"}
             size={9}
-            color={Theme.textPrimaryDark}
+            color={Theme.buttonPrimaryText}
           />
         </Pressable>
       </View>
 
       {loading ? (
         <View style={styles.loadingWrap}>
-          <ActivityIndicator color={Theme.accentGold} />
+          <ActivityIndicator color={Theme.brandBlueInk} />
           <Text style={styles.loadingText}>Loading statement…</Text>
         </View>
       ) : (
@@ -319,7 +319,15 @@ export function ClientProfileFinanceStatementSection({
                     : " · nothing past 60 days"}
                 </Text>
               </View>
-              <View style={[styles.healthPill, { borderColor: `${healthColor}55` }]}>
+              <View
+                style={[
+                  styles.healthPill,
+                  {
+                    borderColor: `${healthColor}55`,
+                    backgroundColor: `${healthColor}12`,
+                  },
+                ]}
+              >
                 <View style={[styles.healthDot, { backgroundColor: healthColor }]} />
                 <Text style={[styles.healthText, { color: healthColor }]}>
                   {healthLabel}
@@ -417,7 +425,6 @@ export function ClientProfileFinanceStatementSection({
                       }
                       style={[
                         styles.agingCard,
-                        { borderTopColor: card.color },
                         active && {
                           backgroundColor: `${card.color}14`,
                           borderColor: card.color,
@@ -464,8 +471,18 @@ export function ClientProfileFinanceStatementSection({
           <View style={[styles.metricRow, isCompact && styles.metricRowCompact]}>
             {(
               [
-                { key: "in", label: "Cash in", value: formatInr(totalIn), tone: Theme.positive },
-                { key: "out", label: "Cash out", value: formatInr(totalOut), tone: Theme.chartSeries4 },
+                {
+                  key: "in",
+                  label: "Cash in",
+                  value: formatInr(totalIn),
+                  tone: Theme.positive,
+                },
+                {
+                  key: "out",
+                  label: "Cash out",
+                  value: formatInr(totalOut),
+                  tone: Theme.chartSeries4,
+                },
                 {
                   key: "net",
                   label: "Net cash",
@@ -476,7 +493,7 @@ export function ClientProfileFinanceStatementSection({
                   key: "open",
                   label: openBalanceLabel,
                   value: formatInr(openArDisplay),
-                  tone: Theme.textPrimaryDark,
+                  tone: Theme.brandBlueInk,
                 },
               ] as const
             ).map((kpi) => (
@@ -484,7 +501,6 @@ export function ClientProfileFinanceStatementSection({
                 key={kpi.key}
                 style={[styles.metricChip, isCompact && styles.metricChipCompact]}
               >
-                <View style={styles.metricAccent} />
                 <Text style={[styles.metricLabel, isCompact && styles.metricLabelSm]}>
                   {kpi.label}
                 </Text>
@@ -504,15 +520,22 @@ export function ClientProfileFinanceStatementSection({
           <View style={[styles.gridRow, isCompact && styles.gridStack]}>
             <View style={[styles.ledgerCard, isCompact ? styles.gridFull : styles.gridHalf]}>
               <View style={styles.ledgerHead}>
-                <Text style={[styles.subHeadInline, isCompact && styles.subHeadSm]}>
-                  {agingBucket
-                    ? `${openTripsTitle} · ${agingBucketLabel}`
-                    : openTripsTitle}
-                </Text>
-                <Text style={[styles.ledgerMeta, isCompact && styles.ledgerMetaSm]}>
-                  {openReceivables.length} trip
-                  {openReceivables.length === 1 ? "" : "s"}
-                </Text>
+                <View style={styles.ledgerTitleRow}>
+                  <View style={styles.ledgerIcon}>
+                    <FontAwesome name="truck" size={11} color={Theme.brandBlueInk} />
+                  </View>
+                  <Text style={[styles.subHeadInline, isCompact && styles.subHeadSm]}>
+                    {agingBucket
+                      ? `${openTripsTitle} · ${agingBucketLabel}`
+                      : openTripsTitle}
+                  </Text>
+                </View>
+                <View style={styles.countPill}>
+                  <Text style={[styles.ledgerMeta, isCompact && styles.ledgerMetaSm]}>
+                    {openReceivables.length} trip
+                    {openReceivables.length === 1 ? "" : "s"}
+                  </Text>
+                </View>
               </View>
               {openReceivables.length === 0 ? (
                 <Text style={styles.empty}>{openTripsEmpty}</Text>
@@ -630,12 +653,19 @@ export function ClientProfileFinanceStatementSection({
 
             <View style={[styles.ledgerCard, isCompact ? styles.gridFull : styles.gridHalf]}>
               <View style={styles.ledgerHead}>
-                <Text style={[styles.subHeadInline, isCompact && styles.subHeadSm]}>
-                  {agingBucket ? "Related ledger" : "Cash ledger"}
-                </Text>
-                <Text style={[styles.ledgerMeta, isCompact && styles.ledgerMetaSm]}>
-                  {scopedTxs.length} entries
-                </Text>
+                <View style={styles.ledgerTitleRow}>
+                  <View style={styles.ledgerIcon}>
+                    <FontAwesome name="book" size={11} color={Theme.brandBlueInk} />
+                  </View>
+                  <Text style={[styles.subHeadInline, isCompact && styles.subHeadSm]}>
+                    {agingBucket ? "Related ledger" : "Cash ledger"}
+                  </Text>
+                </View>
+                <View style={styles.countPill}>
+                  <Text style={[styles.ledgerMeta, isCompact && styles.ledgerMetaSm]}>
+                    {scopedTxs.length} entries
+                  </Text>
+                </View>
               </View>
               {previewRows.length === 0 ? (
                 <Text style={styles.empty}>
@@ -753,26 +783,26 @@ export function ClientProfileFinanceStatementSection({
 }
 
 const styles = StyleSheet.create({
-  root: { width: "100%", gap: 12 },
+  root: { width: "100%", gap: 14 },
   headingRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: 8,
+    gap: 10,
   },
   heading: {
     fontSize: 11,
     fontWeight: "800",
-    color: Theme.textMuted,
+    color: Theme.brandBlueInk,
     textTransform: "uppercase",
     letterSpacing: 0.7,
   },
   headingSm: { fontSize: 10, letterSpacing: 0.5 },
   hint: {
-    marginTop: 4,
-    fontSize: 13,
+    marginTop: 3,
+    fontSize: 12,
     fontWeight: "600",
-    color: Theme.textSecondary,
+    color: Theme.textMuted,
   },
   hintSm: { fontSize: 11 },
   openBtn: {
@@ -782,15 +812,15 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 12,
     minHeight: 36,
-    borderRadius: 999,
-    backgroundColor: Theme.accentGold,
-    borderWidth: 1,
-    borderColor: Theme.accentGoldBorder,
+    borderRadius: Theme.buttonPrimaryRadius,
+    backgroundColor: Theme.brandBlue,
+    borderWidth: Theme.buttonPrimaryBorderWidth,
+    borderColor: Theme.buttonPrimaryBorder,
   },
   openBtnText: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: "800",
-    color: Theme.textPrimaryDark,
+    color: Theme.buttonPrimaryText,
     textTransform: "uppercase",
     letterSpacing: 0.3,
   },
@@ -803,9 +833,9 @@ const styles = StyleSheet.create({
   },
   loadingText: { fontSize: 11, fontWeight: "600", color: Theme.textMuted },
   heroCard: {
-    borderRadius: 18,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: Theme.surfaceBorder,
+    borderColor: Theme.brandBlue,
     backgroundColor: Theme.cardWhite,
     paddingHorizontal: 16,
     paddingVertical: 16,
@@ -816,11 +846,11 @@ const styles = StyleSheet.create({
     position: "absolute",
     top: -36,
     right: -28,
-    width: 110,
-    height: 110,
-    borderBottomLeftRadius: 110,
-    backgroundColor: Theme.accentGoldMuted,
-    opacity: 0.55,
+    width: 120,
+    height: 120,
+    borderBottomLeftRadius: 120,
+    backgroundColor: Theme.brandBlueWash,
+    opacity: 0.85,
   },
   heroTop: {
     flexDirection: "row",
@@ -832,12 +862,12 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     letterSpacing: 0.7,
     textTransform: "uppercase",
-    color: Theme.textMuted,
+    color: Theme.textRouteCard,
   },
   heroValue: {
     fontSize: 28,
     fontWeight: "900",
-    color: Theme.textPrimaryDark,
+    color: Theme.brandBlueInk,
     fontVariant: ["tabular-nums"],
     letterSpacing: -0.6,
   },
@@ -854,7 +884,6 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: 999,
     borderWidth: 1,
-    backgroundColor: Theme.cardWhite,
   },
   healthDot: { width: 7, height: 7, borderRadius: 4 },
   healthText: { fontSize: 11, fontWeight: "800" },
@@ -863,7 +892,7 @@ const styles = StyleSheet.create({
     height: 10,
     borderRadius: 999,
     overflow: "hidden",
-    backgroundColor: Theme.screenBackground,
+    backgroundColor: Theme.brandBlueMist,
     gap: 2,
   },
   heroSeg: { height: "100%", borderRadius: 999, minWidth: 6 },
@@ -871,8 +900,8 @@ const styles = StyleSheet.create({
   filterBar: {
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: Theme.accentGoldBorder,
-    backgroundColor: Theme.accentGoldMuted,
+    borderColor: Theme.brandBlue,
+    backgroundColor: Theme.brandBlueSoft,
     paddingHorizontal: 12,
     paddingVertical: 10,
     gap: 6,
@@ -886,14 +915,14 @@ const styles = StyleSheet.create({
   filterBarTitle: {
     fontSize: 10,
     fontWeight: "800",
-    color: Theme.textPrimaryDark,
+    color: Theme.brandBlueInk,
     textTransform: "uppercase",
     letterSpacing: 0.6,
   },
   filterBarMeta: {
     fontSize: 11,
     fontWeight: "700",
-    color: Theme.textPrimaryDark,
+    color: Theme.brandBlueInk,
   },
   clearPill: {
     flexDirection: "row",
@@ -904,31 +933,31 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     backgroundColor: Theme.cardWhite,
     borderWidth: 1,
-    borderColor: Theme.accentGoldBorder,
+    borderColor: Theme.brandBlue,
     minHeight: 28,
   },
   clearPillText: {
     fontSize: 10,
     fontWeight: "800",
-    color: Theme.textPrimaryDark,
+    color: Theme.brandBlueInk,
   },
   agingBlock: { gap: 8 },
   subHead: {
     fontSize: 12,
     fontWeight: "800",
-    color: Theme.textPrimaryDark,
+    color: Theme.brandBlueInk,
   },
   subHeadSm: { fontSize: 11 },
   subHeadInline: {
     fontSize: 13,
     fontWeight: "800",
-    color: Theme.textPrimaryDark,
+    color: Theme.brandBlueInk,
     flex: 1,
     minWidth: 0,
   },
   agingRow: {
     flexDirection: "row",
-    gap: 8,
+    gap: 10,
     flexWrap: "wrap",
   },
   agingCard: {
@@ -938,8 +967,7 @@ const styles = StyleSheet.create({
     backgroundColor: Theme.cardWhite,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: Theme.surfaceBorder,
-    borderTopWidth: 3,
+    borderColor: Theme.brandBlue,
     paddingHorizontal: 12,
     paddingVertical: 12,
     gap: 4,
@@ -971,11 +999,11 @@ const styles = StyleSheet.create({
     marginTop: 4,
     height: 4,
     borderRadius: 2,
-    backgroundColor: Theme.screenBackground,
+    backgroundColor: Theme.brandBlueMist,
     overflow: "hidden",
   },
   shareFill: { height: "100%", borderRadius: 2 },
-  metricRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  metricRow: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   metricRowCompact: { gap: 8 },
   metricChip: {
     flexGrow: 1,
@@ -983,26 +1011,15 @@ const styles = StyleSheet.create({
     minWidth: 72,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: Theme.surfaceBorder,
+    borderColor: Theme.brandBlue,
     backgroundColor: Theme.cardWhite,
-    paddingHorizontal: 10,
-    paddingTop: 10,
-    paddingBottom: 10,
-    overflow: "hidden",
-    position: "relative",
+    paddingHorizontal: 12,
+    paddingVertical: 12,
   },
   metricChipCompact: {
     flexBasis: "47%",
     minWidth: 0,
     maxWidth: "48.5%",
-  },
-  metricAccent: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 3,
-    backgroundColor: Theme.accentGold,
   },
   metricLabel: {
     fontSize: 9,
@@ -1016,7 +1033,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
     fontSize: 15,
     fontWeight: "800",
-    color: Theme.textPrimaryDark,
+    color: Theme.brandBlueInk,
     fontVariant: ["tabular-nums"],
   },
   metricValueSm: { fontSize: 13 },
@@ -1027,7 +1044,7 @@ const styles = StyleSheet.create({
   ledgerCard: {
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: Theme.surfaceBorder,
+    borderColor: Theme.brandBlue,
     backgroundColor: Theme.cardWhite,
     overflow: "hidden",
   },
@@ -1037,16 +1054,44 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingHorizontal: 14,
     paddingTop: 12,
-    paddingBottom: 8,
+    paddingBottom: 10,
+    gap: 8,
+    backgroundColor: Theme.brandBlueMist,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Theme.brandBlue,
+  },
+  ledgerTitleRow: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: "row",
+    alignItems: "center",
     gap: 8,
   },
-  ledgerMeta: { fontSize: 10, fontWeight: "700", color: Theme.textMuted },
+  ledgerIcon: {
+    width: 26,
+    height: 26,
+    borderRadius: 8,
+    backgroundColor: Theme.brandBlueSoft,
+    borderWidth: 1,
+    borderColor: Theme.brandBlue,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  countPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: Theme.cardWhite,
+    borderWidth: 1,
+    borderColor: Theme.brandBlue,
+  },
+  ledgerMeta: { fontSize: 10, fontWeight: "700", color: Theme.brandBlueInk },
   ledgerMetaSm: { fontSize: 9 },
   mobileRow: {
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Theme.surfaceBorder,
+    borderBottomColor: Theme.brandBlue,
     gap: 3,
   },
   mobileRowTop: {
@@ -1060,23 +1105,23 @@ const styles = StyleSheet.create({
     minWidth: 0,
     fontSize: 11,
     fontWeight: "700",
-    color: Theme.textPrimaryDark,
+    color: Theme.brandBlueInk,
   },
   mobileDate: {
     fontSize: 11,
     fontWeight: "700",
-    color: Theme.textPrimaryDark,
+    color: Theme.brandBlueInk,
   },
   mobileAmt: {
     fontSize: 12,
     fontWeight: "800",
-    color: Theme.textPrimaryDark,
+    color: Theme.brandBlueInk,
     fontVariant: ["tabular-nums"],
   },
   mobileDesc: {
     fontSize: 11,
     fontWeight: "600",
-    color: Theme.textPrimaryDark,
+    color: Theme.brandBlueInk,
   },
   mobileMeta: {
     fontSize: 10,
@@ -1091,15 +1136,15 @@ const styles = StyleSheet.create({
     width: "100%",
     gap: 8,
     paddingHorizontal: 14,
-    paddingVertical: 8,
+    paddingVertical: 9,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Theme.surfaceBorder,
-    backgroundColor: Theme.screenBackground,
+    borderBottomColor: Theme.brandBlue,
+    backgroundColor: Theme.brandBlueMist,
   },
   th: {
     fontSize: 9,
     fontWeight: "800",
-    color: Theme.textMuted,
+    color: Theme.textRouteCard,
     textTransform: "uppercase",
     letterSpacing: 0.4,
   },
@@ -1111,13 +1156,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 11,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Theme.surfaceBorder,
+    borderBottomColor: Theme.brandBlue,
     minHeight: 44,
   },
   td: {
     fontSize: 12,
     fontWeight: "600",
-    color: Theme.textPrimaryDark,
+    color: Theme.brandBlueInk,
   },
   tdBal: { fontWeight: "800", fontVariant: ["tabular-nums"] },
   colDate: { width: 92, flexGrow: 0, flexShrink: 0 },
@@ -1152,7 +1197,7 @@ const styles = StyleSheet.create({
   tripId: {
     fontSize: 12,
     fontWeight: "700",
-    color: Theme.textPrimaryDark,
+    color: Theme.brandBlueInk,
   },
   tripRoute: {
     marginTop: 2,
@@ -1170,13 +1215,13 @@ const styles = StyleSheet.create({
   moreRow: {
     paddingVertical: 12,
     alignItems: "center",
-    backgroundColor: Theme.accentGoldMuted,
+    backgroundColor: Theme.brandBlueSoft,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: Theme.accentGoldBorder,
+    borderTopColor: Theme.brandBlue,
   },
   moreText: {
     fontSize: 11,
     fontWeight: "800",
-    color: Theme.textPrimaryDark,
+    color: Theme.brandBlueInk,
   },
 });

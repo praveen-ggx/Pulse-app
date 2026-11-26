@@ -10,9 +10,17 @@ import {
   hubStyles as styles,
   METRONIC,
 } from "@/features/clients/components/desktop/clientProfileHub.styles";
-import { BadgeCheck, Building2, Mail, MapPin, Phone, ArrowLeft } from "lucide-react-native";
+import {
+  ArrowLeft,
+  BadgeCheck,
+  Building2,
+  Camera,
+  Mail,
+  MapPin,
+  Phone,
+} from "lucide-react-native";
 import { Fragment } from "react";
-import { Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
 
 type Props = {
   client: ClientRow;
@@ -20,6 +28,9 @@ type Props = {
   kycScore: number;
   stats?: { value: string; label: string }[];
   onBack?: () => void;
+  /** Offline clients only — tap logo to upload. */
+  onAvatarPress?: () => void;
+  avatarUploading?: boolean;
 };
 
 function StatusPill({ label, tone }: { label: string; tone?: "green" | "muted" | "warn" }) {
@@ -40,6 +51,8 @@ export function ClientProfileHubHero({
   kycScore,
   stats,
   onBack,
+  onAvatarPress,
+  avatarUploading = false,
 }: Props) {
   const displayName = client.name?.trim() || "Client";
   const contactPerson = client.contact_person?.trim();
@@ -47,7 +60,8 @@ export function ClientProfileHubHero({
   const pan = client.pan_number?.trim();
   const industry = (client as { industry?: string | null }).industry?.trim();
   const status = (client as { client_status?: string | null }).client_status ?? "customer";
-  const inApp = client.is_integrated;
+  const inApp = Boolean(client.is_integrated ?? client.linked_organization_id);
+  const canEditLogo = !inApp && Boolean(onAvatarPress);
   const phoneDisplay = formatClientPhoneDisplay(client.phone);
   const phoneLine = phoneDisplay !== "—" ? phoneDisplay : null;
 
@@ -67,7 +81,18 @@ export function ClientProfileHubHero({
       ) : null}
       <View style={styles.heroInner}>
         <View style={[styles.heroCenter, cpStyles.heroCompactCenter]}>
-          <View style={styles.heroAvatarRing}>
+          <Pressable
+            onPress={canEditLogo ? onAvatarPress : undefined}
+            disabled={!canEditLogo || avatarUploading}
+            accessibilityRole={canEditLogo ? "button" : undefined}
+            accessibilityLabel={
+              canEditLogo ? `Update ${displayName} logo` : undefined
+            }
+            style={({ pressed }) => [
+              styles.heroAvatarRing,
+              pressed && canEditLogo ? { opacity: 0.9 } : null,
+            ]}
+          >
             <PartyAvatar
               entityType="client"
               name={displayName}
@@ -79,8 +104,16 @@ export function ClientProfileHubHero({
               <View style={cpStyles.heroVerifiedBadge}>
                 <BadgeCheck size={16} color={Theme.cardWhite} strokeWidth={2.2} />
               </View>
+            ) : canEditLogo ? (
+              <View style={cpStyles.heroVerifiedBadge}>
+                {avatarUploading ? (
+                  <ActivityIndicator size="small" color={Theme.cardWhite} />
+                ) : (
+                  <Camera size={14} color={Theme.cardWhite} strokeWidth={2.2} />
+                )}
+              </View>
             ) : null}
-          </View>
+          </Pressable>
 
           <View style={styles.heroNameRow}>
             <Text style={styles.heroName}>{displayName.toUpperCase()}</Text>

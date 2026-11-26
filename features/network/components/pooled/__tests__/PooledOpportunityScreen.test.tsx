@@ -255,7 +255,10 @@ describe("PooledOpportunityScreen — direct bid", () => {
       resolvePool({ error: null, pool: manifest(LOADS) });
     });
     expect(screen.getByTestId("bid-sheet")).toBeTruthy();
-    expect(screen.queryByText(/Enter your rate now/)).toBeNull();
+    // Pool resolve → readiness.ready → bidTargets; wait for the loading copy to clear.
+    await waitFor(() => {
+      expect(screen.queryByText(/Enter your rate now/)).toBeNull();
+    });
   });
 });
 

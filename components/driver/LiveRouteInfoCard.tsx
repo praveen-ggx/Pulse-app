@@ -96,45 +96,53 @@ export function LiveRouteInfoCard({
           </View>
 
           <View style={styles.compactStats}>
-            <View style={styles.compactStat}>
-              <Navigation size={8} color={MINT} strokeWidth={2.4} />
-              <Text
-                style={styles.compactStatValue}
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.75}
-              >
-                {dist}
-              </Text>
-            </View>
-            <View style={styles.compactStatDiv} />
-            <View style={styles.compactStat}>
-              <Clock size={8} color={MINT} strokeWidth={2.4} />
-              <Text
-                style={styles.compactStatValue}
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.75}
-              >
-                {etaDisplay}
-              </Text>
-            </View>
-            {arrivalClock ? (
+            {dist !== "—" || etaDisplay !== "—" ? (
               <>
-                <View style={styles.compactStatDiv} />
-                <View style={[styles.compactStat, styles.compactStatArrival]}>
-                  <FontAwesome name="flag-checkered" size={7} color={MINT} />
+                <View style={styles.compactStat}>
+                  <Navigation size={8} color={MINT} strokeWidth={2.4} />
                   <Text
                     style={styles.compactStatValue}
                     numberOfLines={1}
                     adjustsFontSizeToFit
-                    minimumFontScale={0.7}
+                    minimumFontScale={0.75}
                   >
-                    ~{arrivalClock}
+                    {dist}
                   </Text>
                 </View>
+                <View style={styles.compactStatDiv} />
+                <View style={styles.compactStat}>
+                  <Clock size={8} color={MINT} strokeWidth={2.4} />
+                  <Text
+                    style={styles.compactStatValue}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.75}
+                  >
+                    {etaDisplay}
+                  </Text>
+                </View>
+                {arrivalClock ? (
+                  <>
+                    <View style={styles.compactStatDiv} />
+                    <View style={[styles.compactStat, styles.compactStatArrival]}>
+                      <FontAwesome name="flag-checkered" size={7} color={MINT} />
+                      <Text
+                        style={styles.compactStatValue}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.7}
+                      >
+                        ~{arrivalClock}
+                      </Text>
+                    </View>
+                  </>
+                ) : null}
               </>
-            ) : null}
+            ) : (
+              <Text style={styles.compactHint} numberOfLines={1}>
+                {bottomHint?.trim() || "Resolving distance…"}
+              </Text>
+            )}
           </View>
         </LinearGradient>
       </View>
@@ -293,11 +301,13 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   compactHint: {
-    fontSize: 7,
-    fontWeight: "600",
+    flex: 1,
+    minWidth: 0,
+    fontSize: 8,
+    fontWeight: "700",
     letterSpacing: 0.1,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
+    color: "rgba(255,255,255,0.88)",
+    textAlign: "right",
   },
   hero: {
     paddingTop: 8,

@@ -6,7 +6,15 @@ import { DriverWalletEarningsPanel } from '@/features/drivers/components/DriverW
 import { DriverSelfLedgerPanel } from '@/features/drivers/components/DriverSelfLedgerPanel';
 import { DriverSelfReceivablesPanel } from '@/features/drivers/components/DriverSelfReceivablesPanel';
 import { DriverLogOfflineTripSheet } from '@/features/drivers/components/DriverLogOfflineTripSheet';
+import { DriverMemoBillSheet } from '@/features/drivers/components/DriverMemoBillSheet';
 import { DriverPreDcoFleetHistoryView } from '@/features/drivers/components/DriverPreDcoFleetHistoryView';
+import { isSelfAccountingTrip } from '@/features/drivers/utils/dcoTripPartyTag.util';
+import {
+  applyMemoBillToNotes,
+  normalizeTripDateYmd,
+  tripDateYmdToIso,
+  type DriverMemoBillExtras,
+} from '@/features/drivers/utils/driverMemoBill.util';
 import {
   buildDriverPartyReceivables,
   preferPartyDisplayName,
@@ -21,6 +29,7 @@ import { listDriverTripExpensesByTripIds } from '@/features/drivers/services/dri
 import {
   listSelfAccountingTripsForUser,
   mergeTripsWithSelfAccountingTips,
+  saveDriverSelfMemoBill,
 } from '@/features/drivers/services/driverOfflinePaymentTrip.service';
 import type { TripRow } from '@/features/trips/services/trips.service';
 import { useCoalescedLoader, type CoalescedRunScope } from '@/features/drivers/hooks/useCoalescedLoader';
@@ -229,6 +238,7 @@ export default function DriverWalletScreen() {
     isDco,
     canManageIndieBook,
     canManageDcoSelfBook,
+    canManageOwnerVehicles,
     canTagOfflineParty,
     operatingMode,
     invalidate: invalidateOperatingMode,
@@ -270,6 +280,11 @@ export default function DriverWalletScreen() {
   const [formerFleetHistoryOpen, setFormerFleetHistoryOpen] = useState(false);
   const [logOfflineTripOpen, setLogOfflineTripOpen] = useState(false);
   const [editSelfTrip, setEditSelfTrip] = useState<TripRow | null>(null);
+  const [memoTrip, setMemoTrip] = useState<TripRow | null>(null);
+  const [memoVehicleTypeFallback, setMemoVehicleTypeFallback] = useState<
+    string | null
+  >(null);
+  const [memoVehiclePresets, setMemoVehiclePresets] = useState<string[]>([]);
 
   const [mainTab, setMainTab] = useState<'fleet' | 'cash' | 'earnings'>('fleet');
   const walletParams = useLocalSearchParams<{ tab?: string }>();
@@ -3248,6 +3263,89 @@ export default function DriverWalletScreen() {
                     }
                   : undefined
               }
+              onMemoTrip={
+                canTagOfflineParty
+                  ? (trip) => {
+                      setMemoVehicleTypeFallback(null);
+                      setMemoVehiclePresets([]);
+                      setMemoTrip(trip);
+                      void (async () => {
+                        try {
+                          // DCO: preset onboarded owner vehicles (type · number).
+                          if (canManageOwnerVehicles && profile?.uid) {
+                            const {
+                              listOwnerVehicles,
+                              ownerVehicleMemoLabel,
+                            } = await import(
+                              '@/features/driver/services/ownerVehicles.service'
+                            );
+                            const res = await listOwnerVehicles(profile.uid);
+                            const rows = (res.vehicles ?? []).filter(
+                              (v) => !v.deleted_at,
+                            );
+                            const active = rows.filter(
+                              (v) => v.status === 'active',
+                            );
+                            const pool = active.length > 0 ? active : rows;
+                            const labels = pool
+                              .map((v) => ownerVehicleMemoLabel(v))
+                              .filter(Boolean);
+                            const preferredId = String(
+                              (trip as { owner_vehicle_id?: string | null })
+                                .owner_vehicle_id ?? '',
+                            ).trim();
+                            const preferred =
+                              pool.find((v) => v.id === preferredId) ??
+                              pool[0] ??
+                              null;
+                            setMemoVehiclePresets(labels);
+                            if (preferred) {
+                              setMemoVehicleTypeFallback(
+                                ownerVehicleMemoLabel(preferred),
+                              );
+                            } else if (labels[0]) {
+                              setMemoVehicleTypeFallback(labels[0]);
+                            }
+                            return;
+                          }
+
+                          // Non-DCO fallback: fleet assigned vehicle type only.
+                          const active =
+                            linkedDrivers.find((d) => !d.left_at) ??
+                            linkedDrivers[0] ??
+                            null;
+                          const vehicleId = String(
+                            active?.assigned_vehicle_id ?? '',
+                          ).trim();
+                          const orgId = String(
+                            active?.organization_id ?? '',
+                          ).trim();
+                          if (!vehicleId || !orgId) return;
+                          const { getVehicleById } = await import(
+                            '@/features/vehicles/services/vehicles.service'
+                          );
+                          const res = await getVehicleById(orgId, vehicleId);
+                          const type = String(
+                            res.vehicle?.vehicle_type ?? '',
+                          ).trim();
+                          const number = String(
+                            res.vehicle?.vehicle_number ?? '',
+                          ).trim();
+                          const label =
+                            type && number
+                              ? `${type} · ${number}`
+                              : type || number;
+                          if (label) {
+                            setMemoVehicleTypeFallback(label);
+                            setMemoVehiclePresets([label]);
+                          }
+                        } catch {
+                          // optional fallback only
+                        }
+                      })();
+                    }
+                  : undefined
+              }
               onOpenTrip={(tripId) => router.push(`/driver-trip/${tripId}` as never)}
             />
           </View>
@@ -4086,6 +4184,90 @@ export default function DriverWalletScreen() {
         }}
       />
     ) : null}
+
+    <DriverMemoBillSheet
+      visible={!!memoTrip}
+      trip={memoTrip}
+      tripDisplay={
+        memoTrip
+          ? getDriverTripDisplayNumber(memoTrip, driverTripNumberById)
+          : null
+      }
+      driverNameFallback={
+        linkedDrivers.find((d) => !d.left_at)?.name ??
+        linkedDrivers[0]?.name ??
+        driverName
+      }
+      businessNameFallback={
+        linkedDrivers.find((d) => !d.left_at)?.name ??
+        linkedDrivers[0]?.name ??
+        driverName
+      }
+      vehicleTypeFallback={memoVehicleTypeFallback}
+      vehiclePresets={memoVehiclePresets}
+      vehicleEditable={!memoTrip || isSelfAccountingTrip(memoTrip)}
+      colors={colors}
+      isDark={isDark}
+      onClose={() => {
+        setMemoTrip(null);
+        setMemoVehicleTypeFallback(null);
+        setMemoVehiclePresets([]);
+      }}
+      onEditLinkedTip={
+        canTagOfflineParty && offlineTripBook && memoTrip
+          ? () => {
+              const tip = memoTrip;
+              setMemoTrip(null);
+              setMemoVehicleTypeFallback(null);
+              setMemoVehiclePresets([]);
+              setEditSelfTrip(tip);
+              setLogOfflineTripOpen(true);
+            }
+          : undefined
+      }
+      onSave={async (extras: DriverMemoBillExtras) => {
+        if (!memoTrip || !profile?.uid) {
+          return { error: new Error('Missing tip or session.') };
+        }
+        const res = await saveDriverSelfMemoBill({
+          tripId: memoTrip.id,
+          userId: profile.uid,
+          extras,
+        });
+        if (res.error) return res;
+        const ymd =
+          normalizeTripDateYmd(extras.issuedAt) ??
+          normalizeTripDateYmd(memoTrip.pickup_date);
+        const atIso = ymd ? tripDateYmdToIso(ymd) : null;
+        const patchTrip = (t: TripRow): TripRow => {
+          if (t.id !== memoTrip.id) return t;
+          return {
+            ...t,
+            notes: applyMemoBillToNotes(t.notes, {
+              ...extras,
+              issuedAt: atIso ?? extras.issuedAt,
+            }),
+            ...(ymd
+              ? {
+                  pickup_date: ymd,
+                  started_at: atIso,
+                  completed_at: atIso,
+                }
+              : null),
+          };
+        };
+        setTrips((prev) => prev.map(patchTrip));
+        setMemoTrip((prev) => (prev ? patchTrip(prev) : prev));
+        if (res.tipDateSynced) {
+          showAppAlert(
+            'Memo & tip linked',
+            'Trip date on this memo updated the Self tip calendar day too.',
+          );
+        }
+        return { error: null };
+      }}
+      onShareWhatsApp={openWhatsAppReminder}
+    />
 
     <Modal
       visible={formerFleetHistoryOpen}

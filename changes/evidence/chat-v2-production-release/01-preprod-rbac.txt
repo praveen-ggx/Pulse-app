@@ -1,0 +1,20 @@
+UTC: 2026-11-26T10:30Z
+Preprod project: xbisiveavvbifbzyfhgy (MCP)
+CLI local: quarantined — no project-ref active
+
+DB applies (MCP names):
+- chat_rbac_tripops_chat_manager_allowlist (20261126102414)
+- chat_rbac_surface_acl_core (20261126102438)
+- chat_rbac_team_rpc_surface_gates (20261126102522)
+- chat_rbac_create_channel_surface_gate (20261126102539)
+
+Verify:
+- manager_department_surfaces('sales') contains tripops.chat = true
+- manager_department_surfaces('tripops') contains tripops.chat = true
+- has_chat_surface(member, team.chat) with null key = true
+- has_chat_surface(member, tripops.chat) with null key = false
+- has_chat_surface(member, sales.chat) with null key = false
+
+Jest: 4 suites / 102 tests PASS
+
+NOT RUN: 3-session matrix, WS harness, typecheck, build:ci, prod migrate, Netlify prod

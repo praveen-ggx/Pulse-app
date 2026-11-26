@@ -73,7 +73,11 @@ export function PulseProductChromeHeader({
   const { can: canSurface, isLoading: accessLoading } = useMemberAccess();
   const hideChat = productId === "finance-pro";
   const canOpenChat =
-    !hideChat && (accessLoading || canSurface("sales.chat"));
+    !hideChat &&
+    (accessLoading ||
+      canSurface("team.chat") ||
+      canSurface("tripops.chat") ||
+      canSurface("sales.chat"));
   const canSeeNotifications =
     accessLoading ||
     canSurface("tripops.trips.view") ||

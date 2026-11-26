@@ -37,7 +37,7 @@ export type PulseBottomTabBarProps = {
   /** Per-domain tab visibility (functional member roles). Omitted → all visible. */
   visibility?: DemoTabVisibility;
   isChatRoute: boolean;
-  /** `sales.chat` grant — without it the Chat slot is a dead end, so it is hidden. */
+  /** Any chat entry surface (`team.chat` / `tripops.chat` / `sales.chat`). */
   showChat?: boolean;
   isCompactMobile: boolean;
   footerPadBottom: number;

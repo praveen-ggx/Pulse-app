@@ -184,10 +184,13 @@ export function DemoTabBar({
   const router = useRouter();
   const pathname = usePathname();
   const { profile } = useAuth();
-  // The header sits above every gate, so the chat icon needs the same
-  // `sales.chat` grant the /chat route enforces — otherwise it's a dead end.
+  // Same entry rule as /chat: any of team / trip / partner chat surfaces.
   const { can: canSurface, isLoading: chatAccessLoading } = useMemberAccess();
-  const canOpenChat = chatAccessLoading || canSurface('sales.chat');
+  const canOpenChat =
+    chatAccessLoading ||
+    canSurface('team.chat') ||
+    canSurface('tripops.chat') ||
+    canSurface('sales.chat');
   /**
    * The bell drawer carries trip alerts + salary items, and the inbox carries
    * partner connection invites — both real data, both above every gate. A member

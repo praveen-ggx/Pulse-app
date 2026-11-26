@@ -122,6 +122,8 @@ const OTHER_SALES_SURFACES = [
   'sales.suppliers.analytics',
   'sales.load_board',
   'sales.chat',
+  'tripops.chat',
+  'team.chat',
 ] as const;
 
 const ALL_SALES_SURFACES = [...INDENT_SURFACES.map((s) => s.key), ...OTHER_SALES_SURFACES];

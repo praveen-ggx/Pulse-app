@@ -4,7 +4,8 @@
  * Canonical bucket: `trip-documents` (same as tripDocuments.service / POD photos).
  * Current objects are signed exactly once — no `documents` / `pod-documents` probing.
  *
- * Signed URLs are valid for 60 min; caching at 50 min avoids serving an about-to-expire URL.
+ * Signed URLs are valid for 5 min; caching at 4 min avoids serving an about-to-expire URL.
+ * Short TTL reduces post-revocation exposure (storage signs are capability URLs until expiry).
  *
  * ONLY plain `/object/sign/` URLs are produced. Two endpoints are unusable here:
  *   • `/render/image/sign/…` (imgproxy transforms) → 403 FeatureNotEnabled,
@@ -17,8 +18,8 @@
  */
 import { supabase } from '@/lib/supabase';
 
-const SIGNED_EXPIRY_SEC = 3600;
-const CACHE_TTL_MS = 50 * 60 * 1000;
+const SIGNED_EXPIRY_SEC = 300;
+const CACHE_TTL_MS = 4 * 60 * 1000;
 
 const CANONICAL_BUCKET = 'trip-documents' as const;
 

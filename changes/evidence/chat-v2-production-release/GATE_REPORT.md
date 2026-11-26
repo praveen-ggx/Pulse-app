@@ -5,12 +5,14 @@
 | Field | Value |
 |---|---|
 | Report UTC | 2026-11-26 |
-| Candidate tip | `1227c3e437059f82ed96d2b6e15232efec5c183b` (docs) |
+| Branch tip | `700d562df47c7b42d4ba3897807e6f31467a1810` |
+| Docs parent | `1227c3e437059f82ed96d2b6e15232efec5c183b` |
 | Implementation | `f738407007a1a09ad3ee22f0803008145ea32c88` |
 | Branch | `release/2026-11-26-chat-v2-rbac` |
-| PR | nihas-gogox/Pulse-app #186 (KEEP OPEN) |
+| PR | https://github.com/nihas-gogox/Pulse-app/pull/186 (KEEP OPEN) |
 | Preprod ref | `xbisiveavvbifbzyfhgy` |
 | Prod ref | `nafxpivddesgsrthmosv` — **untouched** |
+| Netlify deploy ID | n/a (not deployed) |
 
 ---
 
@@ -19,16 +21,16 @@
 **Status: BLOCKED**
 
 - Evidence: `02-three-session-matrix.md`
-- Missing: independent browser sessions for Users A/B/C/N with controlled surface matrices
-- No credentials/identities available to this agent
+- Command/result: not run — no controlled preprod identities A/B/C/N
+- Missing evidence ⇒ **BLOCKED** (not assumed PASS)
 
 ## P0-2 Authenticated Realtime subscribe → revoke → reconnect-deny
 
 **Status: BLOCKED**
 
 - Evidence: `03-realtime-revocation.md`
-- SQL/RLS ACL probes are **not** accepted as live WebSocket revocation proof
-- Missing: authenticated Realtime client harness + independent JWTs
+- Command/result: not run — no authenticated Realtime/JWT harness
+- Note: RLS SQL / `fn_chat_can_access_conversation` probes ≠ live WebSocket revocation
 
 ## P0-3 Typecheck vs comparable baseline
 
@@ -38,10 +40,10 @@
 NODE_OPTIONS=--max-old-space-size=8192 ./node_modules/.bin/tsc --noEmit -p tsconfig.json
 ```
 
-| Metric | Value |
+| Tree | Error count |
 |---|---|
-| Merge-base (`39c4784b4` / nihas V1) | 346 errors |
-| Candidate | 346 errors |
+| Merge-base `39c4784b4` (nihas V1) | 346 |
+| Candidate (impl+docs) | 346 |
 | NEW_ERROR_LOCATIONS | 0 |
 
 Evidence: `04-typecheck.txt`. Historical ~344 re-established as **346**.
@@ -51,35 +53,33 @@ Evidence: `04-typecheck.txt`. Historical ~344 re-established as **346**.
 **Status: PASS**
 
 ```
+# at detached 1227c3e43, outside ~/.cursor (metro blockList /\/\.cursor\//)
 PULSE_SUPABASE_TARGET=preprod npm run build:ci
-# BUILD_EXIT=0; total ~44.6s
-# resolved host: xbisiveavvbifbzyfhgy.supabase.co
+# BUILD_EXIT=0; ~44.6s; host xbisiveavvbifbzyfhgy.supabase.co
 ```
 
-Ran from Desktop worktree `/Users/ggx/Desktop/pulse-build-chat-rbac-1227c3e` at detached `1227c3e43` because `metro.config.js` `blockList` includes `/\/\.cursor\//`, which excludes Cursor worktree paths under `~/.cursor/worktrees/`.
+Evidence: `05-build-ci.txt`. Tip `700d562df` adds only migration SQL + markdown evidence (no app/TS change).
 
-Evidence: `05-build-ci.txt`.
+## P1 Legacy `send_trip_chat_message` host-dispatcher authorization
 
-## P1 Legacy `send_trip_chat_message` / host-dispatcher path
+**Status: PASS (preprod); prod NOT applied**
 
-**Status: PASS (preprod fixed; prod not applied)**
+Audit SQL (preprod): `send_trip_chat_message` lacked `has_chat_surface` / `tripops.chat` — org-membership bypass for host dispatcher.
 
-Audit on preprod: function body uses org membership, **not** `has_chat_surface` / `tripops.chat` → host dispatcher bypass.
+Fix: `supabase/migrations/20271127101645_trip_messages_host_dispatcher_tripops_chat.sql`  
+sha256 `d361f61f559afda73b5f25879527104888d1402ea6b3ed476388ced8bd2a0bb2`
 
-Fix migration: `20271127101645_trip_messages_host_dispatcher_tripops_chat.sql`  
-sha256: `d361f61f559afda73b5f25879527104888d1402ea6b3ed476388ced8bd2a0bb2`
+Preprod verify:
 
-Applied on preprod; trigger verified:
-
-```sql
+```
 select tgname, tgenabled::text from pg_trigger
 where tgname = 'trg_trip_messages_require_host_tripops_chat';
--- tgname=trg_trip_messages_require_host_tripops_chat, tgenabled=O
+→ tgname=trg_trip_messages_require_host_tripops_chat, tgenabled=O
 ```
 
 Evidence: `06-legacy-trip-send.md`.
 
-## Migration checksums (candidate set)
+## Migration checksums
 
 | Version | sha256 |
 |---|---|
@@ -87,17 +87,17 @@ Evidence: `06-legacy-trip-send.md`.
 | `20271127101430` | `d2f3e2a0efe17e5397370b363b094198f763ebef471828423107feff79861b31` |
 | `20271127101645` | `d361f61f559afda73b5f25879527104888d1402ea6b3ed476388ced8bd2a0bb2` |
 
-## Distinctions (do not conflate)
+## Distinctions preserved
 
-- Successful RLS SQL ≠ live WebSocket revocation
+- Successful RLS SQL probe ≠ live WebSocket revocation
 - Signed URL TTL 300s ≠ immediate attachment revocation
 
-## Final release gates (not started — P0 open)
+## Final release (gated — not started)
 
 | Gate | Status |
 |---|---|
-| Independent prod migration target + checksum verify | NOT RUN |
-| Merge PR #186 | NOT RUN (KEEP OPEN) |
-| Netlify production deploy ID verify | NOT RUN |
+| Independent prod migration targets + checksums | NOT RUN |
+| Merge PR #186 | NOT RUN — **KEEP OPEN** |
+| Netlify production deployment ID | NOT RUN |
 
-**Overall: BLOCKED** — missing evidence on P0-1 and P0-2.
+**Overall: BLOCKED** on P0-1 and P0-2.

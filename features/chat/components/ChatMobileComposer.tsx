@@ -21,6 +21,12 @@ import { CHAT_MOBILE } from "@/features/chat/chatMobileLayout";
 import { ChatAnimatedEmoji } from "@/features/chat/components/shared/ChatAnimatedEmoji";
 import { CHAT_QUICK_PANEL_EMOJIS } from "@/features/chat/utils/chatEmojiAnim.util";
 import { ChatComposerMarkdownInput } from "@/features/chat/components/shared/ChatComposerMarkdownInput";
+import { ChatMentionSuggestions } from "@/features/chat/components/shared/ChatMentionSuggestions";
+import {
+  useChatMentionComposer,
+  type ChatComposerSendMeta,
+} from "@/features/chat/hooks/useChatMentionComposer";
+import type { ChatMentionCandidate } from "@/features/chat/utils/chatMentions.util";
 import {
   finalizeOutgoingMarkdown,
   toggleMarkdownFormat,
@@ -54,10 +60,12 @@ const INPUT_WEB: TextStyle =
 export type ChatMobileComposerProps = {
   value: string;
   onChangeText: (text: string) => void;
-  onSend: (text?: string) => void;
+  onSend: (text?: string, meta?: ChatComposerSendMeta) => void;
   onOpenAttach?: () => void;
   quickMessages?: string[];
   hideQuickChips?: boolean;
+  /** People (`@`) and tags (`#`) offered while typing. */
+  mentionCandidates?: ChatMentionCandidate[];
   placeholder?: string;
   variant?: "default" | "slack";
   replyContext?: ReplyPreviewData | null;
@@ -79,6 +87,7 @@ export function ChatMobileComposer({
   onCancelReply,
   onUserTyping,
   maxLength = 4000,
+  mentionCandidates,
 }: ChatMobileComposerProps) {
   const auth = useOptionalAuth();
   const orgCtx = useOptionalOrganization();
@@ -88,6 +97,20 @@ export function ChatMobileComposer({
   const [quickPanelMode, setQuickPanelMode] = useState<"emoji" | "scripts">("emoji");
   const [boldActive, setBoldActive] = useState(false);
   const [italicActive, setItalicActive] = useState(false);
+
+  const inputRef = useRef<TextInput | null>(null);
+  const mention = useChatMentionComposer({
+    value,
+    onChangeText,
+    candidates: mentionCandidates,
+    inputRef,
+  });
+  const { trackChange } = mention;
+
+  useEffect(() => {
+    // Reply picked from long-press / hover menu → jump straight into typing.
+    if (replyContext) inputRef.current?.focus();
+  }, [replyContext]);
 
   const sendScale = useRef(new Animated.Value(1)).current;
   const sendRotate = useRef(new Animated.Value(canSend ? 1 : 0)).current;
@@ -121,16 +144,32 @@ export function ChatMobileComposer({
     });
     setBoldActive(false);
     setItalicActive(false);
-    onSend(outgoing);
-  }, [canSend, onSend, value, boldActive, italicActive]);
+    const meta = mention.buildSendMeta(outgoing);
+    mention.resetCaret();
+    onSend(outgoing, meta);
+  }, [canSend, onSend, value, boldActive, italicActive, mention]);
 
   const handleChangeText = useCallback(
     (text: string) => {
+      trackChange(text);
       onChangeText(text);
       onUserTyping?.();
     },
-    [onChangeText, onUserTyping],
+    [onChangeText, onUserTyping, trackChange],
   );
+
+  const mentionMenu =
+    mention.open && mention.active ? (
+      <ChatMentionSuggestions
+        items={mention.suggestions}
+        activeIndex={mention.activeIndex}
+        trigger={mention.active.trigger}
+        query={mention.active.query}
+        onSelect={mention.select}
+        onHover={mention.setActiveIndex}
+        variant="mobile"
+      />
+    ) : null;
 
   const applyFormat = useCallback(
     (fmt: "bold" | "italic") => {
@@ -186,6 +225,8 @@ export function ChatMobileComposer({
             variant="mobile"
           />
         ) : null}
+
+        {mentionMenu}
 
         {/* Quick panel (emoji / scripts) */}
         {showQuickPanel ? (
@@ -269,6 +310,9 @@ export function ChatMobileComposer({
             </TouchableOpacity>
 
             <ChatComposerMarkdownInput
+              ref={inputRef}
+              onSelectionChange={mention.enabled ? mention.onSelectionChange : undefined}
+              interceptKey={mention.enabled ? mention.handleKey : undefined}
               style={[sl.input, INPUT_WEB]}
               value={value}
               onChangeText={handleChangeText}
@@ -386,6 +430,7 @@ export function ChatMobileComposer({
           variant="mobile"
         />
       ) : null}
+      {mentionMenu}
       {!hideQuickChips && quickMessages.length > 0 ? (
         <ScrollView
           horizontal
@@ -423,6 +468,8 @@ export function ChatMobileComposer({
         />
         <View style={styles.fieldRow}>
           <TextInput
+            ref={inputRef}
+            onSelectionChange={mention.enabled ? mention.onSelectionChange : undefined}
             style={[styles.input, INPUT_WEB]}
             value={value}
             onChangeText={handleChangeText}
@@ -436,17 +483,6 @@ export function ChatMobileComposer({
             autoCorrect
             autoCapitalize="sentences"
             maxLength={maxLength}
-            onKeyPress={(e) => {
-              if (Platform.OS !== "web") return;
-              const key = e.nativeEvent.key;
-              const shiftKey = Boolean(
-                (e.nativeEvent as { shiftKey?: boolean }).shiftKey,
-              );
-              if (key === "Enter" && !shiftKey) {
-                (e as unknown as { preventDefault?: () => void }).preventDefault?.();
-                submit();
-              }
-            }}
             {...(Platform.OS === "web"
               ? ({
                   onKeyDown: (e: {
@@ -456,6 +492,10 @@ export function ChatMobileComposer({
                     preventDefault: () => void;
                   }) => {
                     if (e.isComposing) return;
+                    if (mention.enabled && mention.handleKey(e.key)) {
+                      e.preventDefault();
+                      return;
+                    }
                     if (e.key === "Enter" && !e.shiftKey) {
                       e.preventDefault();
                       submit();

@@ -66,6 +66,57 @@ export function peerUserIdFromDirectChannelKey(
  * Prefers `list_team_chat_eligible_user_ids` so roster matches chat_participants
  * FK (auth.users). Falls back to org roster when the RPC is not deployed yet.
  */
+/**
+ * Overlay avatar_url / avatar_seed from public.profiles so Team chat matches
+ * Workspace Account (profile page) — never invent seeds from user ids.
+ */
+async function enrichTeamMemberAvatars(
+  candidates: TeamMemberCandidate[],
+): Promise<TeamMemberCandidate[]> {
+  const ids = candidates.map((m) => m.userId).filter(Boolean);
+  if (ids.length === 0) return candidates;
+
+  // Cosmetic overlay only — a profiles lookup failure must never drop the roster.
+  let data: unknown[] | null = null;
+  try {
+    const res = await supabase()
+      .from("profiles")
+      .select("id, avatar_url, avatar_seed, full_name")
+      .in("id", ids);
+    if (res.error) return candidates;
+    data = res.data;
+  } catch {
+    return candidates;
+  }
+  if (!data?.length) return candidates;
+
+  const byId = new Map(
+    data.map((row) => [
+      String((row as { id: string }).id),
+      row as {
+        id: string;
+        avatar_url: string | null;
+        avatar_seed: string | null;
+        full_name: string | null;
+      },
+    ]),
+  );
+
+  return candidates.map((m) => {
+    const row = byId.get(m.userId);
+    if (!row) return m;
+    // Prefer live profiles row (source of truth for Account / Edit profile).
+    const avatarUrl = (row.avatar_url ?? "").trim() || (m.avatarUrl ?? "").trim() || null;
+    const avatarSeed =
+      (row.avatar_seed ?? "").trim() || (m.avatarSeed ?? "").trim() || null;
+    const fullName =
+      (row.full_name ?? "").trim() ||
+      (m.fullName.trim() && m.fullName !== "Teammate" ? m.fullName : "") ||
+      m.fullName;
+    return { ...m, avatarUrl, avatarSeed, fullName };
+  });
+}
+
 export async function listTeamChatMembers(
   organizationId: string,
   selfUserId: string,
@@ -79,8 +130,8 @@ export async function listTeamChatMembers(
       userId: m.user_id,
       fullName: (m.full_name || m.email || "Teammate").trim(),
       role: m.role,
-      avatarUrl: m.avatar_url ?? null,
-      avatarSeed: m.avatar_seed ?? null,
+      avatarUrl: (m.avatar_url ?? "").trim() || null,
+      avatarSeed: (m.avatar_seed ?? "").trim() || null,
     }))
     .sort((a, b) => a.fullName.localeCompare(b.fullName));
 
@@ -89,24 +140,25 @@ export async function listTeamChatMembers(
     { p_organization_id: organizationId },
   );
 
-  if (eligibleErr || !Array.isArray(eligibleIds)) {
-    return base;
+  let roster = base;
+  if (!eligibleErr && Array.isArray(eligibleIds)) {
+    // SETOF uuid → string[]; legacy uuid[] scalar also arrives as string[].
+    const allow = new Set(
+      (eligibleIds as unknown[])
+        .map((id) => {
+          if (id == null) return "";
+          if (typeof id === "string" || typeof id === "number") return String(id);
+          if (typeof id === "object" && "user_id" in (id as object)) {
+            return String((id as { user_id: unknown }).user_id ?? "");
+          }
+          return String(id);
+        })
+        .filter(Boolean),
+    );
+    roster = base.filter((m) => allow.has(m.userId));
   }
 
-  // SETOF uuid → string[]; legacy uuid[] scalar also arrives as string[].
-  const allow = new Set(
-    (eligibleIds as unknown[])
-      .map((id) => {
-        if (id == null) return "";
-        if (typeof id === "string" || typeof id === "number") return String(id);
-        if (typeof id === "object" && "user_id" in (id as object)) {
-          return String((id as { user_id: unknown }).user_id ?? "");
-        }
-        return String(id);
-      })
-      .filter(Boolean),
-  );
-  return base.filter((m) => allow.has(m.userId));
+  return enrichTeamMemberAvatars(roster);
 }
 
 /**
@@ -167,4 +219,39 @@ export async function openTeamDirectChat(
   peerUserId: string,
 ): Promise<ChatConversationRow> {
   return ensureDirectChat(organizationId, peerUserId);
+}
+
+/**
+ * Resolve teammate profile avatars for DM peers missing from the eligible roster
+ * (e.g. historical chats). Same fields as Workspace Account.
+ */
+export async function resolveTeamPeerProfiles(
+  userIds: string[],
+): Promise<Map<string, Pick<TeamMemberCandidate, "fullName" | "avatarUrl" | "avatarSeed">>> {
+  const out = new Map<
+    string,
+    Pick<TeamMemberCandidate, "fullName" | "avatarUrl" | "avatarSeed">
+  >();
+  const ids = [...new Set(userIds.map((id) => String(id ?? "").trim()).filter(Boolean))];
+  if (ids.length === 0) return out;
+
+  const { data, error } = await supabase()
+    .from("profiles")
+    .select("id, full_name, avatar_url, avatar_seed")
+    .in("id", ids);
+  if (error || !data?.length) return out;
+
+  for (const row of data as Array<{
+    id: string;
+    full_name: string | null;
+    avatar_url: string | null;
+    avatar_seed: string | null;
+  }>) {
+    out.set(String(row.id), {
+      fullName: (row.full_name ?? "").trim() || "Teammate",
+      avatarUrl: (row.avatar_url ?? "").trim() || null,
+      avatarSeed: (row.avatar_seed ?? "").trim() || null,
+    });
+  }
+  return out;
 }

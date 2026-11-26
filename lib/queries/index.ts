@@ -71,6 +71,7 @@ export {
 } from './useStoryViewsQuery';
 export { useInvalidateSuppliers, useSuppliersQuery } from './useSuppliersQuery';
 export {
+    prefetchTransactionsList,
     useInvalidateTransactions, useTransactionsInfiniteQuery, useTransactionsQuery
 } from './useTransactionsQuery';
 export {
@@ -93,6 +94,8 @@ export {
 export {
     useAssignmentAuditQuery,
     useInvalidateTrips, useOrgIndentIdsWithTripQuery, useOrgHubMetricsQuery, useOrgTripCountsQuery, useShipperDisplayNamesQuery, useTripDetailQuery, useTripPartyCountsQuery,
+    prefetchCompleteTripsList,
+    prefetchTripsList,
     useCompleteTripsQuery, useTripsInfiniteQuery, useTripsQuery
 } from './useTripsQuery';
 export {

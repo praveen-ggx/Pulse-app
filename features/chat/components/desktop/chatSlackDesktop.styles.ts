@@ -71,18 +71,6 @@ export const slackDesktopStyles = StyleSheet.create({
     minHeight: 0,
     minWidth: 0,
   },
-  /** Pulse story reel — left sidebar, under search chrome. */
-  sidebarStoryRail: {
-    width: "100%",
-    paddingTop: 6,
-    paddingBottom: 8,
-    paddingHorizontal: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "rgba(100, 116, 139, 0.18)",
-    backgroundColor: SLACK_DESKTOP.sidebarBg,
-    alignItems: "flex-start",
-    justifyContent: "center",
-  },
   sidebarHeader: {
     flexDirection: "row",
     alignItems: "center",

@@ -35,11 +35,17 @@ export function ChatPartyAvatar({
   let party: AvatarParty;
 
   if (isOwnUser) {
+    // Prefer explicit viewer props; fall back to the row identity so Team chat
+    // (and any caller that only builds `identity`) still shows the real profile.
+    const ownUrl =
+      (userAvatarUrl ?? "").trim() || (identity.avatarUrl ?? "").trim() || null;
+    const ownSeed =
+      (userAvatarSeed ?? "").trim() || (identity.avatarSeed ?? "").trim() || null;
     party = {
       type: "user",
       name: userName ?? identity.displayName,
-      avatarUrl: userAvatarUrl ?? null,
-      avatarSeed: userAvatarSeed ?? null,
+      avatarUrl: ownUrl,
+      avatarSeed: ownSeed,
       orgLogoUrl: userOrgLogoUrl ?? null,
       orgOwnerAvatarSeed: userOrgOwnerAvatarSeed ?? null,
     };

@@ -12,6 +12,7 @@ import {
   listTeamChatMembers,
   listTeamDirectConversations,
   openTeamDirectChat,
+  resolveTeamPeerProfiles,
   type TeamDirectConversation,
   type TeamMemberCandidate,
 } from "@/features/chat/services/teamChat.service";
@@ -63,19 +64,50 @@ export function useTeamConversations(enabledOverride?: boolean) {
     return map;
   }, [membersQuery.data]);
 
+  const orphanPeerIds = useMemo(() => {
+    const convs = conversationsQuery.data ?? [];
+    const ids: string[] = [];
+    for (const c of convs) {
+      const peerId = (c.peerUserId ?? "").trim();
+      if (!peerId) continue;
+      if (!membersById.has(peerId)) ids.push(peerId);
+    }
+    return ids;
+  }, [conversationsQuery.data, membersById]);
+
+  const orphanProfilesQuery = useQuery({
+    queryKey: ["q", "chat-team", "orphan-peers", orgId, userId, orphanPeerIds.join("|")],
+    queryFn: () => resolveTeamPeerProfiles(orphanPeerIds),
+    enabled: enabled && orphanPeerIds.length > 0,
+    staleTime: 60_000,
+    gcTime: 30 * 60_000,
+  });
+
   const rows = useMemo(() => {
     const convs = conversationsQuery.data ?? [];
+    const orphans = orphanProfilesQuery.data;
     return convs.map((c) => {
-      const peer =
-        (c.peerUserId && membersById.get(c.peerUserId)) ||
-        null;
+      let peer =
+        (c.peerUserId && membersById.get(c.peerUserId)) || null;
+      if (!peer && c.peerUserId) {
+        const orphan = orphans?.get(c.peerUserId);
+        if (orphan) {
+          peer = {
+            userId: c.peerUserId,
+            fullName: orphan.fullName,
+            role: "member",
+            avatarUrl: orphan.avatarUrl,
+            avatarSeed: orphan.avatarSeed,
+          };
+        }
+      }
       return {
         conversation: c,
         peer,
         title: peer?.fullName ?? c.title ?? "Teammate",
       };
     });
-  }, [conversationsQuery.data, membersById]);
+  }, [conversationsQuery.data, membersById, orphanProfilesQuery.data]);
 
   const invalidate = useCallback(() => {
     if (!orgId || !userId) return;

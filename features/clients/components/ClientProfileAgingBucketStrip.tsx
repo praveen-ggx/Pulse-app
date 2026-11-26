@@ -130,14 +130,14 @@ export function ClientProfileAgingBucketStrip({
                 styles.cell,
                 compact && styles.cellCompactScroll,
                 !isLast && styles.cellDivider,
-                active && { backgroundColor: card.tint },
+                active && styles.cellActive,
+                active && { borderColor: card.color, backgroundColor: card.tint },
                 muted && styles.cellMuted,
               ]}
               accessibilityRole="button"
               accessibilityState={{ selected: active }}
               accessibilityLabel={`${card.label}, ${formatInr(amount)}. ${active ? "Selected, tap to clear" : "Tap to filter"}`}
             >
-              <View style={[styles.rail, { backgroundColor: card.color }]} />
               <View style={styles.cellBody}>
                 <View style={styles.cellTop}>
                   <Text
@@ -306,8 +306,11 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: "row",
     minWidth: 0,
-    paddingVertical: 8,
-    paddingRight: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "transparent",
   },
   cellCompactScroll: {
     width: 150,
@@ -320,15 +323,11 @@ const styles = StyleSheet.create({
     borderRightWidth: StyleSheet.hairlineWidth,
     borderRightColor: Theme.borderInput,
   },
+  cellActive: {
+    borderWidth: 1,
+  },
   cellMuted: {
     opacity: 0.45,
-  },
-  rail: {
-    width: 3,
-    borderRadius: 2,
-    marginRight: 8,
-    marginLeft: 0,
-    alignSelf: "stretch",
   },
   cellBody: {
     flex: 1,

@@ -104,6 +104,8 @@ interface TripChatContextType {
     messageType?: MessageType,
     replyToId?: string | null,
     replyToPreview?: Record<string, unknown> | null,
+    /** Extra message metadata (e.g. `mention_user_ids`). */
+    metadata?: Record<string, unknown> | null,
   ) => Promise<void>;
   /** Re-attempt a failed optimistic send without creating a second bubble. */
   retryFailedMessage: (conversationId: string, messageId: string) => Promise<void>;
@@ -418,6 +420,7 @@ export function TripChatProvider({
       messageType: MessageType = "text",
       replyToId: string | null = null,
       replyToPreview: Record<string, unknown> | null = null,
+      metadata: Record<string, unknown> | null = null,
     ) => {
       if (!organizationId || !profile) return;
 
@@ -444,6 +447,7 @@ export function TripChatProvider({
         read_at:         null,
         delivery_status: "sending",
         created_at:      new Date().toISOString(),
+        ...(metadata ? { metadata } : {}),
         ...(replyToId ? { reply_to_id: replyToId, reply_to_preview: replyToPreview } : {}),
       } as TripMessageRow;
 
@@ -462,6 +466,7 @@ export function TripChatProvider({
           messageType,
           replyToId,
           replyToPreview,
+          ...(metadata ? { metadata } : {}),
         });
         useChatStore.getState().replaceOptimistic(conversationId, optimisticMsg.id, persisted);
         noteLocalTripSend(conversationId);
@@ -495,6 +500,7 @@ export function TripChatProvider({
           senderName: msg.sender_name,
           senderUserId: profile.uid ?? null,
           messageType: msg.message_type ?? "text",
+          metadata: (msg.metadata as Record<string, unknown> | null) ?? null,
           replyToId: msg.reply_to_id ?? null,
           replyToPreview: (msg.reply_to_preview as Record<string, unknown> | null) ?? null,
         });

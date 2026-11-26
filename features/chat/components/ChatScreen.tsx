@@ -121,6 +121,13 @@ import { ChatHistoryExpiryNotice } from "@/features/chat/components/shared/ChatH
 import { ChatUnreadDivider } from "@/features/chat/components/shared/ChatUnreadDivider";
 import { ChatTypingIndicator } from "@/features/chat/components/shared/ChatTypingIndicator";
 import type { ReplyPreviewData } from "@/features/chat/components/shared/ChatReplyPreview";
+import type { ChatComposerSendMeta } from "@/features/chat/hooks/useChatMentionComposer";
+import type { ChatMentionCandidate } from "@/features/chat/utils/chatMentions.util";
+import { buildMessageReplyMetadata } from "@/features/network/utils/storyReplyPreview.util";
+import {
+  splitMentionSegments,
+  toMentionHandle,
+} from "@/features/chat/utils/chatMentions.util";
 import type { ChatReactions } from "@/features/chat/components/shared/ChatReactionsRow";
 import { useChatTypingPresence } from "@/features/chat/hooks/useChatTypingPresence";
 import { toggleMessageReaction, updateChatMessageContent, deleteChatMessage } from "@/features/chat/services/chat.service";
@@ -1664,9 +1671,8 @@ export function ChatScreen() {
       return new Date(bLast || 0).getTime() - new Date(aLast || 0).getTime();
       });
   }, [netChats]);
-  const shouldLoadStoryFeed =
-    Boolean(currentOrgId) &&
-    (isDesktop || activeTab === "network" || showStoriesSheet);
+  // Story strip removed from the chat sidebar; only the Stories sheet needs the feed.
+  const shouldLoadStoryFeed = Boolean(currentOrgId) && showStoriesSheet;
   const {
     posts: networkStoryPosts,
     indentCountByPostId: networkStoryIndentCounts,
@@ -2506,7 +2512,11 @@ export function ChatScreen() {
   ]);
 
   const isSendingRef = useRef(false);
-  const handleSend = async (overrideText?: string) => {
+  const handleSend = async (
+    overrideText?: string,
+    meta?: ChatComposerSendMeta,
+    netReply?: ReplyPreviewData | null,
+  ) => {
     if (isSendingRef.current) return;
     const text = (overrideText ?? messageInput).trim();
     if (!text) return;
@@ -2526,11 +2536,21 @@ export function ChatScreen() {
           pendingReply
             ? { senderName: pendingReply.senderName, content: pendingReply.content, messageType: pendingReply.messageType ?? null }
             : null,
+          meta?.mentionUserIds?.length
+            ? { mention_user_ids: meta.mentionUserIds }
+            : null,
         );
         // Scroll is handled once by the thread tail effect (no post-send scrollToEnd —
         // that raced replaceOptimistic / contentSize and flickered from the bottom).
       } else if (activeTab === "network" && selectedNetId) {
-        sendNet(selectedNetId, text, "dispatcher");
+        sendNet(
+          selectedNetId,
+          text,
+          "dispatcher",
+          netReply
+            ? { metadata: buildMessageReplyMetadata(netReply) as Record<string, unknown> }
+            : undefined,
+        );
         // One pin after optimistic insert; avoid multi-timeout scroll storms.
         requestAnimationFrame(() => {
           try {
@@ -3324,21 +3344,6 @@ export function ChatScreen() {
               ? "Team"
               : "On trip"
         }
-        networkStoryStrip={
-          activeTab === "network" ? (
-            <View style={s.chatStoryInlineWrap}>
-              <StoryReel
-                posts={networkStoryPosts}
-                orgId={currentOrgId || undefined}
-                orgName={currentOrganization?.name ?? undefined}
-                onCreatePost={() => router.push("/(modals)/create-post")}
-                networkPartnerOrgIds={chatNetworkPartnerOrgIds}
-                indentCountByPostId={networkStoryIndentCounts}
-                embedded
-              />
-            </View>
-          ) : undefined
-        }
         onCompose={slackFabOnPress}
         filterChips={slackFilterChips}
         showPeopleStrip
@@ -3463,20 +3468,6 @@ export function ChatScreen() {
               router.canGoBack() ? router.back() : router.replace(ROUTES.TABS.TRIPS)
             }
           />
-          {currentOrgId ? (
-            <View style={deskSt.sidebarStoryRail}>
-              <StoryReel
-                posts={networkStoryPosts}
-                orgId={currentOrgId}
-                orgName={currentOrganization?.name ?? undefined}
-                onCreatePost={() => router.push("/(modals)/create-post")}
-                networkPartnerOrgIds={chatNetworkPartnerOrgIds}
-                indentCountByPostId={networkStoryIndentCounts}
-                embedded
-                desktopRail
-              />
-            </View>
-          ) : null}
           </>
         ) : (
           <>
@@ -6761,9 +6752,6 @@ const s = StyleSheet.create({
     justifyContent: "center",
   },
   filterResetText: { color: "#334155", fontSize: 14, fontWeight: "700" },
-  chatStoryInlineWrap: {
-    paddingVertical: 2,
-  },
   chatStoryLoadingRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -7469,6 +7457,11 @@ function ChatBubble({
   isEdited,
   onEdit,
   onDelete,
+  onPressReplyPreview,
+  highlighted,
+  mentionsMe,
+  attachment,
+  attachmentKey,
 }: {
   isOwn: boolean;
   content: string;
@@ -7495,6 +7488,11 @@ function ChatBubble({
   isEdited?: boolean;
   onEdit?: (newContent: string) => void;
   onDelete?: () => void;
+  onPressReplyPreview?: () => void;
+  highlighted?: boolean;
+  mentionsMe?: boolean;
+  attachment?: React.ReactNode;
+  attachmentKey?: string | null;
 }) {
   const { profile } = useAuth();
   const { currentOrganization } = useOrganization();
@@ -7566,6 +7564,11 @@ function ChatBubble({
           isEdited={isEdited}
           onEdit={isOwn ? onEdit : undefined}
           onDelete={isOwn ? onDelete : undefined}
+          onPressReplyPreview={onPressReplyPreview}
+          highlighted={highlighted}
+          mentionsMe={mentionsMe}
+          attachment={attachment}
+          attachmentKey={attachmentKey}
         />
         {isOwn && deliveryStatus === "failed" && onRetryFailed ? (
           <Pressable
@@ -7699,6 +7702,7 @@ function ChatInputBar({
   replyContext,
   onCancelReply,
   onUserTyping,
+  mentionCandidates,
 }: {
   quickMsgs: string[];
   messageInput: string;
@@ -7707,7 +7711,7 @@ function ChatInputBar({
   setShowEmoji: React.Dispatch<React.SetStateAction<boolean>>;
   showScripts: boolean;
   setShowScripts: React.Dispatch<React.SetStateAction<boolean>>;
-  onSend: (text?: string) => void;
+  onSend: (text?: string, meta?: ChatComposerSendMeta) => void;
   onOpenDocShare?: () => void;
   /** Caps emoji / quick-message popovers on narrow viewports (mobile web). */
   inputOverlayMaxWidth?: number;
@@ -7720,6 +7724,7 @@ function ChatInputBar({
   replyContext?: ReplyPreviewData | null;
   onCancelReply?: () => void;
   onUserTyping?: () => void;
+  mentionCandidates?: ChatMentionCandidate[];
 }) {
   const overlayW = inputOverlayMaxWidth ?? 300;
   const canSend = messageInput.trim().length > 0;
@@ -7751,6 +7756,7 @@ function ChatInputBar({
         replyContext={replyContext}
         onCancelReply={onCancelReply}
         onUserTyping={onUserTyping}
+        mentionCandidates={mentionCandidates}
       />
     );
   }
@@ -7769,6 +7775,7 @@ function ChatInputBar({
         replyContext={replyContext}
         onCancelReply={onCancelReply}
         onUserTyping={onUserTyping}
+        mentionCandidates={mentionCandidates}
       />
     );
   }
@@ -7977,7 +7984,7 @@ function TripConversationDetailPanel({
   setShowEmoji: React.Dispatch<React.SetStateAction<boolean>>;
   showScripts: boolean;
   setShowScripts: React.Dispatch<React.SetStateAction<boolean>>;
-  onSend: (text?: string) => void;
+  onSend: (text?: string, meta?: ChatComposerSendMeta) => void;
   onOpenDocShare: () => void;
   showDocShare: boolean;
   onCloseDocShare: () => void;
@@ -8082,7 +8089,7 @@ function TripConversationDetailLoaded({
   setShowEmoji: React.Dispatch<React.SetStateAction<boolean>>;
   showScripts: boolean;
   setShowScripts: React.Dispatch<React.SetStateAction<boolean>>;
-  onSend: (text?: string) => void;
+  onSend: (text?: string, meta?: ChatComposerSendMeta) => void;
   onOpenDocShare: () => void;
   showDocShare: boolean;
   onCloseDocShare: () => void;
@@ -8675,6 +8682,68 @@ function TripConversationDetailLoaded({
     liveConv.party_type,
     mediaBurstIndex.skipIds,
   ]);
+
+  // ── Reply jump + @mentions (trip lane) ──────────────────────────────
+  const [tripJumpId, setTripJumpId] = useState<string | null>(null);
+  const tripJumpTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (tripJumpTimerRef.current) clearTimeout(tripJumpTimerRef.current);
+    },
+    [],
+  );
+  const jumpToTripMessage = useCallback(
+    (messageId: string) => {
+      const index = threadListItems.findIndex(
+        (it) => !("__dateDivider" in it) && !("__unreadDivider" in it) && it.id === messageId,
+      );
+      if (index < 0) return;
+      try {
+        messagesRef.current?.scrollToIndex({ index, viewPosition: 0.35, animated: true });
+      } catch {
+        // onScrollToIndexFailed handles the retry.
+      }
+      setTripJumpId(messageId);
+      if (tripJumpTimerRef.current) clearTimeout(tripJumpTimerRef.current);
+      tripJumpTimerRef.current = setTimeout(() => setTripJumpId(null), 1800);
+    },
+    [threadListItems, messagesRef],
+  );
+
+  const tripSelfHandles = useMemo(() => {
+    const full = String(selfName ?? "").trim();
+    if (!full) return new Set<string>();
+    return new Set(
+      [toMentionHandle(full.split(/\s+/)[0] ?? ""), toMentionHandle(full)].map((h) =>
+        h.toLowerCase(),
+      ),
+    );
+  }, [selfName]);
+
+  /** People who have spoken in this lane — ranked by recency in the popover. */
+  const tripMentionCandidates = useMemo((): ChatMentionCandidate[] => {
+    const byKey = new Map<string, ChatMentionCandidate>();
+    for (const m of displayMessages) {
+      if (isMessageFromSelf(m)) continue;
+      const name = String(m.sender_name ?? "").trim();
+      if (!name || m.sender_role === "system") continue;
+      const key = String(m.sender_user_id ?? "").trim() || `${m.sender_role}:${name.toLowerCase()}`;
+      const t = Date.parse(m.created_at);
+      const role = String(m.sender_role ?? "").replace(/_/g, " ");
+      const prev = byKey.get(key);
+      byKey.set(key, {
+        id: key,
+        trigger: "@",
+        label: name,
+        subtitle: role ? role.charAt(0).toUpperCase() + role.slice(1) : null,
+        inThread: true,
+        lastActiveAt: Math.max(prev?.lastActiveAt ?? 0, Number.isNaN(t) ? 0 : t) || null,
+      });
+    }
+    return [...byKey.values()];
+  }, [displayMessages, isMessageFromSelf]);
+
+  const tripListExtraData = `${threadStreamFingerprint}|${tripJumpId ?? ""}`;
 
   // During open pin, follow content-size growth so newest rows aren't left below the fold.
   const onMessagesContentSizeChange = useCallback(() => {
@@ -9301,7 +9370,9 @@ function TripConversationDetailLoaded({
         </View>
       );
     }
-    if (m.message_type === "document_share") {
+    const slackRows = isDesktop || isChatMobileLayout(isDesktop);
+    const isDocShare = m.message_type === "document_share";
+    if (isDocShare && !slackRows) {
       return <DocumentShareCard message={m} isOwn={isMessageFromSelf(m)} />;
     }
     const own = isMessageFromSelf(m);
@@ -9345,7 +9416,15 @@ function TripConversationDetailLoaded({
     return (
       <ChatBubble
         isOwn={own}
-        content={m.content}
+        content={isDocShare ? "" : m.content}
+        attachment={
+          isDocShare ? <DocumentShareCard message={m} isOwn={own} inline /> : undefined
+        }
+        attachmentKey={
+          isDocShare
+            ? String((m.metadata as { storage_path?: unknown } | null)?.storage_path ?? m.id)
+            : null
+        }
         timestamp={m.created_at}
         senderName={own ? undefined : peerLabel}
         peerAvatar={peerAvatar}
@@ -9375,12 +9454,30 @@ function TripConversationDetailLoaded({
             messageType: m.message_type,
           })
         }
+        onPressReplyPreview={
+          m.reply_to_id ? () => jumpToTripMessage(m.reply_to_id!) : undefined
+        }
+        highlighted={tripJumpId === m.id}
+        mentionsMe={
+          !own &&
+          ((Array.isArray((m.metadata as { mention_user_ids?: unknown } | null)?.mention_user_ids) &&
+            Boolean(selfUid) &&
+            ((m.metadata as { mention_user_ids: unknown[] }).mention_user_ids.includes(selfUid))) ||
+            splitMentionSegments(m.content ?? "").some(
+              (seg) =>
+                seg.mention === "@" &&
+                tripSelfHandles.has(seg.text.slice(1).toLowerCase()),
+            ))
+        }
         isEdited={Boolean(m.edited_at)}
         onEdit={own ? (newContent) => handleEditMessage(m.id, newContent) : undefined}
         onDelete={own ? () => handleDeleteMessage(m.id) : undefined}
       />
     );
   }, [
+    jumpToTripMessage,
+    tripJumpId,
+    tripSelfHandles,
     router,
     selfUid,
     selfName,
@@ -9800,7 +9897,24 @@ function TripConversationDetailLoaded({
               return String(m.client_key ?? m.id);
             }}
             renderItem={renderMessage}
-            extraData={threadStreamFingerprint}
+            extraData={tripListExtraData}
+            onScrollToIndexFailed={(info) => {
+              messagesRef.current?.scrollToOffset({
+                offset: Math.max(0, info.averageItemLength * info.index - 120),
+                animated: false,
+              });
+              setTimeout(() => {
+                try {
+                  messagesRef.current?.scrollToIndex({
+                    index: info.index,
+                    viewPosition: 0.35,
+                    animated: true,
+                  });
+                } catch {
+                  // give up quietly
+                }
+              }, 120);
+            }}
             // Desktop web: getItemLayout was previously keyed off displayMessages
             // while data included date dividers — wrong offsets hid newest bubbles.
             // Keep estimates only when lengths match data 1:1 (now threadListItems).
@@ -9931,6 +10045,7 @@ function TripConversationDetailLoaded({
             replyContext={replyContext}
             onCancelReply={onCancelReply}
             onUserTyping={onUserTyping}
+            mentionCandidates={tripMentionCandidates}
           />
         </>
         )
@@ -9975,7 +10090,11 @@ function NetworkDetailPanel({
   setShowEmoji: React.Dispatch<React.SetStateAction<boolean>>;
   showScripts: boolean;
   setShowScripts: React.Dispatch<React.SetStateAction<boolean>>;
-  onSend: () => void;
+  onSend: (
+    text?: string,
+    meta?: ChatComposerSendMeta,
+    reply?: ReplyPreviewData | null,
+  ) => void;
   isDesktop: boolean;
   inputOverlayMaxWidth: number;
   onCloseDetail: () => void;
@@ -10040,6 +10159,57 @@ function NetworkDetailPanel({
       items.push(m);
     }
     return items;
+  }, [selectedNet]);
+
+  // ── Reply jump + @mentions (network DM) ─────────────────────────────
+  const [netJumpId, setNetJumpId] = useState<string | null>(null);
+  const netJumpTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (netJumpTimerRef.current) clearTimeout(netJumpTimerRef.current);
+    },
+    [],
+  );
+  const jumpToNetMessage = useCallback(
+    (messageId: string) => {
+      const index = netThreadListItems.findIndex(
+        (it) => !("__dateDivider" in it) && it.id === messageId,
+      );
+      if (index < 0) return; // story quotes point at posts, not messages
+      try {
+        messagesRef.current?.scrollToIndex({ index, viewPosition: 0.35, animated: true });
+      } catch {
+        // onScrollToIndexFailed retries.
+      }
+      setNetJumpId(messageId);
+      if (netJumpTimerRef.current) clearTimeout(netJumpTimerRef.current);
+      netJumpTimerRef.current = setTimeout(() => setNetJumpId(null), 1800);
+    },
+    [netThreadListItems, messagesRef],
+  );
+  const netMentionCandidates = useMemo((): ChatMentionCandidate[] => {
+    if (!selectedNet) return [];
+    const name = String(selectedNet.partnerName ?? "").trim();
+    if (!name) return [];
+    const lastPeer = [...selectedNet.messages]
+      .reverse()
+      .find((m) => m.senderId !== "dispatcher-1");
+    return [
+      {
+        id: selectedNet.partnerId || selectedNet.id,
+        trigger: "@",
+        label: name,
+        subtitle: selectedNet.organization || "Partner",
+        inThread: true,
+        lastActiveAt: lastPeer ? Date.parse(lastPeer.timestamp) || null : null,
+        avatar: {
+          displayName: name,
+          entityType: selectedNet.partnerPartyType ?? "client",
+          avatarUrl: selectedNet.partnerLogoUrl ?? null,
+          avatarSeed: selectedNet.partnerAvatarSeed ?? null,
+        },
+      },
+    ];
   }, [selectedNet]);
 
   const integratedChat = useOptionalIntegratedChat();
@@ -10198,7 +10368,24 @@ function NetworkDetailPanel({
               : [s.msgsContent, slackSt.threadMsgsContent]
           }
           data={netThreadListItems}
-          extraData={`${selectedNet.messages.length}:${selectedNet.messages[selectedNet.messages.length - 1]?.id ?? ""}`}
+          extraData={`${selectedNet.messages.length}:${selectedNet.messages[selectedNet.messages.length - 1]?.id ?? ""}:${netJumpId ?? ""}`}
+          onScrollToIndexFailed={(info) => {
+            messagesRef.current?.scrollToOffset({
+              offset: Math.max(0, info.averageItemLength * info.index - 120),
+              animated: false,
+            });
+            setTimeout(() => {
+              try {
+                messagesRef.current?.scrollToIndex({
+                  index: info.index,
+                  viewPosition: 0.35,
+                  animated: true,
+                });
+              } catch {
+                // give up quietly
+              }
+            }, 120);
+          }}
           keyExtractor={(m) => ("__dateDivider" in m ? m.id : m.id)}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
@@ -10255,14 +10442,23 @@ function NetworkDetailPanel({
                 reactions={netReactionsByMessageId[m.id] ?? null}
                 onReact={(emoji) => toggleNetReaction(m.id, emoji)}
                 replyPreview={m.replyPreview ?? null}
-                onReply={() =>
-                  setNetReplyContext({
-                    messageId: m.id,
-                    senderName:
-                      m.senderId !== "dispatcher-1" ? selectedNet.partnerName : selfName,
-                    content: m.content,
-                  })
+                onReply={
+                  m.id.startsWith("optimistic-")
+                    ? undefined
+                    : () =>
+                        setNetReplyContext({
+                          messageId: m.id,
+                          senderName:
+                            m.senderId !== "dispatcher-1" ? selectedNet.partnerName : selfName,
+                          content: m.content,
+                        })
                 }
+                onPressReplyPreview={
+                  m.replyPreview?.messageId && m.replyPreview.messageType !== "story"
+                    ? () => jumpToNetMessage(m.replyPreview!.messageId)
+                    : undefined
+                }
+                highlighted={netJumpId === m.id}
               />
             );
           }}
@@ -10307,7 +10503,11 @@ function NetworkDetailPanel({
             setShowEmoji={setShowEmoji}
             showScripts={showScripts}
             setShowScripts={setShowScripts}
-            onSend={() => { clearNetReply(); onSend(); }}
+            onSend={(text, meta) => {
+              const reply = netReplyContext;
+              clearNetReply();
+              onSend(text, meta, reply);
+            }}
             inputOverlayMaxWidth={inputOverlayMaxWidth}
             compact={keyboardOpen}
             minimalChrome={!isDesktop}
@@ -10320,6 +10520,7 @@ function NetworkDetailPanel({
             replyContext={netReplyContext}
             onCancelReply={clearNetReply}
             onUserTyping={netOnUserTyping}
+            mentionCandidates={netMentionCandidates}
           />
         </>
       }

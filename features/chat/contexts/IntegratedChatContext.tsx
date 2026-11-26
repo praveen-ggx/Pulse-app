@@ -76,7 +76,12 @@ interface IntegratedChatContextType {
   chats: IntegratedChat[];
   partners: NetworkPartner[];
   isLoading: boolean;
-  sendMessage: (chatId: string, content: string, viewerRole: "dispatcher" | "owner") => void;
+  sendMessage: (
+    chatId: string,
+    content: string,
+    viewerRole: "dispatcher" | "owner",
+    opts?: { metadata?: Record<string, unknown> | null },
+  ) => void;
   /** Re-attempt a failed optimistic DM without inserting a duplicate bubble. */
   retryFailedMessage: (chatId: string, messageId: string) => void;
   markAsRead: (chatId: string) => void;
@@ -614,8 +619,15 @@ export function IntegratedChatProvider({
   );
 
   const sendMessage = useCallback(
-    (chatId: string, content: string, _viewerRole: "dispatcher" | "owner") => {
+    (
+      chatId: string,
+      content: string,
+      _viewerRole: "dispatcher" | "owner",
+      opts?: { metadata?: Record<string, unknown> | null },
+    ) => {
       if (!orgId || !profile) return;
+      const metadata =
+        opts?.metadata && Object.keys(opts.metadata).length > 0 ? opts.metadata : null;
 
       const senderName =
         profile.full_name || profile.displayName || orgName;
@@ -631,6 +643,7 @@ export function IntegratedChatProvider({
         read_at: null,
         created_at: new Date().toISOString(),
         delivery_status: "sending",
+        ...(metadata ? { metadata } : {}),
       };
 
       setConversations((prev) =>
@@ -653,6 +666,7 @@ export function IntegratedChatProvider({
           senderUserId: profile.uid ?? null,
           senderName,
           content,
+          metadata,
         })
         .then((persisted) => {
           setConversations((prev) =>
@@ -723,6 +737,7 @@ export function IntegratedChatProvider({
           senderUserId: profile.uid ?? null,
           senderName,
           content: msg.content,
+          metadata: msg.metadata ?? null,
         })
         .then((persisted) => {
           setConversations((prev) =>

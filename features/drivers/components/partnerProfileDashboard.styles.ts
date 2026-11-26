@@ -74,6 +74,26 @@ export const partnerProfileDashboardStyles = StyleSheet.create({
       default: {},
     }),
   },
+  payProfileBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    minHeight: 44,
+    borderRadius: 22,
+    backgroundColor: Theme.driverEmerald,
+    ...Platform.select({
+      ios: {
+        shadowColor: Theme.shadow,
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.12,
+        shadowRadius: 10,
+      },
+      android: { elevation: 3 },
+      default: {},
+    }),
+  },
   editProfileBtnText: {
     color: Theme.buttonDarkText,
     fontSize: 11,

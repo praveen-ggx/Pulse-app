@@ -9,8 +9,12 @@ jest.mock("react-native-reanimated", () => {
   return {
     __esModule: true,
     default: { View, Text },
-    Easing: { out: identity, cubic: identity },
+    Easing: { out: identity, cubic: identity, quad: identity },
+    interpolate: () => 0,
     interpolateColor: () => "#0f172a",
+    useReducedMotion: () => false,
+    withRepeat: identity,
+    withSequence: identity,
     useSharedValue: (value: unknown) => ({ value }),
     useAnimatedStyle: () => ({}),
     withTiming: identity,
@@ -41,5 +45,27 @@ describe("WebMarketplaceShortcut", () => {
     expect(getByLabelText("Marketplace").props.accessibilityState).toEqual({
       selected: true,
     });
+  });
+
+  it("shows a live deploy count badge with an announced label", () => {
+    const { getByLabelText, getByText, queryByText, rerender } = render(
+      <WebMarketplaceShortcut active={false} count={3} onPress={jest.fn()} />,
+    );
+    expect(getByText("3")).toBeTruthy();
+    expect(getByLabelText("Marketplace, 3 to deploy")).toBeTruthy();
+    rerender(<WebMarketplaceShortcut active={false} count={140} onPress={jest.fn()} />);
+    expect(getByText("99+")).toBeTruthy();
+    rerender(<WebMarketplaceShortcut active={false} count={0} onPress={jest.fn()} />);
+    expect(queryByText("0")).toBeNull();
+    expect(getByLabelText("Marketplace")).toBeTruthy();
+  });
+
+  it("warms the route on hover", () => {
+    const onPressIn = jest.fn();
+    const { getByLabelText } = render(
+      <WebMarketplaceShortcut active={false} onPress={jest.fn()} onPressIn={onPressIn} />,
+    );
+    fireEvent(getByLabelText("Marketplace"), "hoverIn");
+    expect(onPressIn).toHaveBeenCalledTimes(1);
   });
 });

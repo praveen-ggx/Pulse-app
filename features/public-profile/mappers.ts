@@ -96,7 +96,9 @@ export function clientToPublicEntity(c: ClientRow): PublicProfileEntity {
     entityType: "client",
     name: c.name ?? "—",
     initials: buildInitials(c.name),
-    avatarUrl: null,
+    // Offline clients keep their uploaded logo; integrated logos come from
+    // linked-org enrichment (getLinkedOrgProfile / list coalesce) before render.
+    avatarUrl: isIntegrated ? null : (c.avatar_url ?? "").trim() || null,
     avatarSeed: c.avatar_seed ?? null,
     isIntegrated,
     isVerified: false,

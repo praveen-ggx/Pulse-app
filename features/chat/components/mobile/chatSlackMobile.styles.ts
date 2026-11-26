@@ -351,8 +351,8 @@ export const slackMobileStyles = withWebSafeShadows(
   },
   peopleStripHint: {
     fontSize: SLACK_TYPE.peopleSection,
-    fontWeight: "500",
-    color: PULSE_CHAT.accent,
+    fontWeight: "600",
+    color: "#C9A227",
   },
   peopleStripContent: {
     paddingHorizontal: PEOPLE_STRIP_PAD_H,

@@ -184,3 +184,271 @@ export async function uploadChatHubTripDocument(params: {
     error: null,
   };
 }
+
+export type ChatHubPartyKind = "client" | "supplier";
+
+export type ChatHubParty = {
+  id: string;
+  name: string;
+  kind: ChatHubPartyKind;
+  /** Trips for this party inside the recent-activity window (not an all-time total). */
+  recentTripCount: number;
+  lastTripAt: string | null;
+};
+
+export type ChatHubTripStage = "active" | "done" | "cancelled";
+
+export type ChatHubTripSummary = {
+  id: string;
+  label: string;
+  route: string;
+  status: string | null;
+  stage: ChatHubTripStage;
+  party_name: string | null;
+  vehicle_number: string | null;
+  /** Pickup date when set, otherwise trip creation time. */
+  date: string | null;
+  vehicle_id: string | null;
+  driver_id: string | null;
+  organization_id: string | null;
+};
+
+const TRIP_LIST_LIMIT = 60;
+const PARTY_LIST_LIMIT = 200;
+/** Bounded window used to rank parties by recent trip activity. */
+const PARTY_ACTIVITY_WINDOW = 300;
+
+const TRIP_SUMMARY_COLUMNS =
+  "id, organization_id, trip_operational_code, trip_number, trip_code, status, vehicle_id, driver_id, pickup_area, drop_location, client_name, vehicle_display_number, pickup_date, created_at";
+
+function tripDisplayLabel(row: {
+  trip_operational_code?: string | null;
+  trip_number?: string | number | null;
+  trip_code?: string | null;
+  id: string;
+}): string {
+  const code =
+    String(row.trip_operational_code ?? "").trim() ||
+    String(row.trip_number ?? "").trim() ||
+    String(row.trip_code ?? "").trim();
+  if (code) return code;
+  return `Trip ${row.id.slice(0, 8)}`;
+}
+
+function tripRouteLabel(row: {
+  pickup_area?: string | null;
+  drop_location?: string | null;
+}): string {
+  const from = String(row.pickup_area ?? "").trim();
+  const to = String(row.drop_location ?? "").trim();
+  if (from && to) return `${from} → ${to}`;
+  return from || to || "Route not set";
+}
+
+export function chatHubTripStage(status: string | null | undefined): ChatHubTripStage {
+  const raw = String(status ?? "").trim().toLowerCase();
+  if (raw.includes("cancel") || raw.includes("reject") || raw.includes("fail")) {
+    return "cancelled";
+  }
+  if (
+    raw.includes("complete") ||
+    raw.includes("deliver") ||
+    raw.includes("closed") ||
+    raw.includes("settled") ||
+    raw === "pod"
+  ) {
+    return "done";
+  }
+  return "active";
+}
+
+function trimOrNull(v: unknown): string | null {
+  const t = String(v ?? "").trim();
+  return t || null;
+}
+
+function mapTripSummary(row: Record<string, unknown>): ChatHubTripSummary {
+  const status = (row.status as string | null) ?? null;
+  return {
+    id: String(row.id),
+    label: tripDisplayLabel(row as Parameters<typeof tripDisplayLabel>[0]),
+    route: tripRouteLabel(row as Parameters<typeof tripRouteLabel>[0]),
+    status,
+    stage: chatHubTripStage(status),
+    party_name: trimOrNull(row.client_name),
+    vehicle_number: trimOrNull(row.vehicle_display_number),
+    date: trimOrNull(row.pickup_date) ?? trimOrNull(row.created_at),
+    vehicle_id: (row.vehicle_id as string | null) ?? null,
+    driver_id: (row.driver_id as string | null) ?? null,
+    organization_id: (row.organization_id as string | null) ?? null,
+  };
+}
+
+async function listPartyActivity(
+  orgId: string,
+  kind: ChatHubPartyKind,
+): Promise<Map<string, { count: number; lastAt: string | null }>> {
+  const column = kind === "client" ? "client_id" : "supplier_id";
+  const out = new Map<string, { count: number; lastAt: string | null }>();
+  const { data, error } = await supabase()
+    .from("trips")
+    .select(`${column}, created_at`)
+    .eq("organization_id", orgId)
+    .is("deleted_at", null)
+    .not(column, "is", null)
+    .order("created_at", { ascending: false })
+    .limit(PARTY_ACTIVITY_WINDOW);
+  // Activity only ranks the list — never block the picker on it.
+  if (error) return out;
+  for (const row of (data ?? []) as Record<string, unknown>[]) {
+    const id = row[column];
+    if (typeof id !== "string" || !id) continue;
+    const prev = out.get(id);
+    if (prev) {
+      prev.count += 1;
+    } else {
+      out.set(id, { count: 1, lastAt: (row.created_at as string | null) ?? null });
+    }
+  }
+  return out;
+}
+
+/**
+ * Clients or suppliers for the attach flow, ranked: parties with recent trips
+ * first (newest activity on top), then the rest A–Z.
+ */
+export async function listChatHubParties(
+  orgId: string,
+  kind: ChatHubPartyKind,
+): Promise<ChatHubParty[]> {
+  if (!orgId) return [];
+  const loadParties = async (): Promise<{ id: string; name: string }[]> => {
+    if (kind === "client") {
+      const { getClientsByOrganization } = await import(
+        "@/features/clients/services/clients.service"
+      );
+      const { clients } = await getClientsByOrganization(orgId, {
+        limit: PARTY_LIST_LIMIT,
+        offset: 0,
+      });
+      return (clients ?? []).map((c) => ({
+        id: c.id,
+        name: String(c.name ?? "").trim() || "Client",
+      }));
+    }
+    const { getSuppliersByOrganization } = await import(
+      "@/features/suppliers/services/suppliers.service"
+    );
+    const { suppliers } = await getSuppliersByOrganization(orgId, {
+      limit: PARTY_LIST_LIMIT,
+      offset: 0,
+    });
+    return (suppliers ?? []).map((sp) => ({
+      id: sp.id,
+      name:
+        String(sp.name ?? sp.company_name ?? sp.contact_person ?? "").trim() ||
+        "Supplier",
+    }));
+  };
+
+  const [parties, activity] = await Promise.all([
+    loadParties(),
+    listPartyActivity(orgId, kind),
+  ]);
+
+  return parties
+    .map((p) => {
+      const a = activity.get(p.id);
+      return {
+        ...p,
+        kind,
+        recentTripCount: a?.count ?? 0,
+        lastTripAt: a?.lastAt ?? null,
+      };
+    })
+    .sort((a, b) => {
+      if (a.lastTripAt && b.lastTripAt) return b.lastTripAt.localeCompare(a.lastTripAt);
+      if (a.lastTripAt) return -1;
+      if (b.lastTripAt) return 1;
+      return a.name.localeCompare(b.name);
+    });
+}
+
+/** Trips for a client/supplier (newest first, bounded page). */
+export async function listChatHubTripsForParty(params: {
+  orgId: string;
+  kind: ChatHubPartyKind;
+  partyId: string;
+}): Promise<ChatHubTripSummary[]> {
+  if (!params.orgId || !params.partyId) return [];
+  let q = supabase()
+    .from("trips")
+    .select(TRIP_SUMMARY_COLUMNS)
+    .eq("organization_id", params.orgId)
+    .is("deleted_at", null)
+    .order("created_at", { ascending: false })
+    .limit(TRIP_LIST_LIMIT);
+  q =
+    params.kind === "client"
+      ? q.eq("client_id", params.partyId)
+      : q.eq("supplier_id", params.partyId);
+  const { data, error } = await q;
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as unknown as Record<string, unknown>[]).map(mapTripSummary);
+}
+
+/** Recent org trips for the Trips source (no party selected). */
+export async function listChatHubRecentTrips(
+  orgId: string,
+): Promise<ChatHubTripSummary[]> {
+  if (!orgId) return [];
+  const { data, error } = await supabase()
+    .from("trips")
+    .select(TRIP_SUMMARY_COLUMNS)
+    .eq("organization_id", orgId)
+    .is("deleted_at", null)
+    .order("created_at", { ascending: false })
+    .limit(TRIP_LIST_LIMIT);
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as unknown as Record<string, unknown>[]).map(mapTripSummary);
+}
+
+/** Upload a free-form file into chat storage (`trip_chat/{conversationId}/…`). */
+export async function uploadChatConversationDocument(params: {
+  conversationId: string;
+  file: { arrayBuffer: ArrayBuffer; fileName: string; mimeType: string };
+}): Promise<{ doc: ChatHubDocument | null; error: Error | null }> {
+  const conversationId = params.conversationId?.trim();
+  if (!conversationId) {
+    return { doc: null, error: new Error("Missing conversation") };
+  }
+  const safeName =
+    params.file.fileName.replace(/[^\w.\-]+/g, "_").slice(0, 80) ||
+    `file-${Date.now()}.pdf`;
+  const uuid =
+    typeof crypto !== "undefined" && "randomUUID" in crypto
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  const storagePath = `trip_chat/${conversationId}/${uuid}-${safeName}`;
+  const { error } = await supabase()
+    .storage.from("trip-documents")
+    .upload(storagePath, params.file.arrayBuffer, {
+      contentType: params.file.mimeType || "application/octet-stream",
+      upsert: false,
+    });
+  if (error) return { doc: null, error: new Error(error.message) };
+  return {
+    doc: {
+      id: `chat-upload-${uuid}`,
+      key: `chat-upload-${uuid}`,
+      label: params.file.fileName || safeName,
+      storage_path: storagePath,
+      entity_type: "trip",
+      entity_id: conversationId,
+      mime_type: params.file.mimeType || null,
+      document_type: "Attachment",
+      uploaded_at: new Date().toISOString(),
+    },
+    error: null,
+  };
+}

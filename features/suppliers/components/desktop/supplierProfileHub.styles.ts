@@ -857,20 +857,74 @@ export const supplierStyles = StyleSheet.create({
   },
 
   // ── Two-column desktop body layout ─────────────────────────────────────────
+  hubRoot: {
+    flex: 1,
+    backgroundColor: Theme.surface,
+  },
   hubBodyRow: {
     flexDirection: "row",
     flex: 1,
-    minHeight: 400,
+    minHeight: 0,
   },
   hubSidebarCol: {
-    width: 280,
+    width: 248,
+    flexShrink: 0,
     borderRightWidth: 1,
     borderRightColor: METRONIC.border,
     backgroundColor: Theme.cardWhite,
   },
+  hubSidebarScroll: {
+    paddingBottom: 24,
+  },
   hubMainCol: {
     flex: 1,
     minWidth: 0,
+    backgroundColor: Theme.surface,
+  },
+  hubMainScroll: {
+    flexGrow: 1,
+  },
+  sideTabNav: {
+    paddingTop: 16,
+    paddingBottom: 8,
+    paddingHorizontal: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: METRONIC.border,
+    gap: 3,
+  },
+  sideTabEyebrow: {
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 0.7,
+    textTransform: "uppercase",
+    color: METRONIC.muted,
+    paddingHorizontal: 10,
+    marginBottom: 8,
+  },
+  sideTabItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    minHeight: 42,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "transparent",
+  },
+  sideTabItemActive: {
+    backgroundColor: Theme.accentGold,
+    borderColor: Theme.accentGoldBorder,
+  },
+  sideTabText: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: "600",
+    color: METRONIC.subtle,
+    letterSpacing: -0.1,
+  },
+  sideTabTextActive: {
+    color: Theme.textPrimaryDark,
+    fontWeight: "800",
   },
 
   // ── Sidebar atoms ───────────────────────────────────────────────────────────

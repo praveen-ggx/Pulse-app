@@ -237,20 +237,23 @@ export function ChatMessageHoverActions({
   return (
     <View style={hover.wrap} {...hoverProps}>
       {/* Quick reaction buttons */}
-      {CHAT_QUICK_REACTION_EMOJIS.slice(0, 3).map((emoji) => (
-        <TouchableOpacity
-          key={emoji}
-          style={[hover.btn, !onReact && hover.btnDisabled]}
-          onPress={() => onReact?.(emoji)}
-          activeOpacity={0.75}
-          disabled={!onReact}
-          accessibilityRole="button"
-          accessibilityLabel={`React ${emoji}`}
-        >
-          <ChatAnimatedEmoji emoji={emoji} size="sm" />
-        </TouchableOpacity>
-      ))}
-      <View style={hover.sep} />
+      {onReact ? (
+        <>
+          {CHAT_QUICK_REACTION_EMOJIS.map((emoji) => (
+            <TouchableOpacity
+              key={emoji}
+              style={hover.btn}
+              onPress={() => onReact(emoji)}
+              activeOpacity={0.75}
+              accessibilityRole="button"
+              accessibilityLabel={`React ${emoji}`}
+            >
+              <ChatAnimatedEmoji emoji={emoji} size="sm" />
+            </TouchableOpacity>
+          ))}
+          <View style={hover.sep} />
+        </>
+      ) : null}
       <TouchableOpacity
         style={[hover.btn, !onReply && hover.btnDisabled]}
         onPress={() => onReply?.()}

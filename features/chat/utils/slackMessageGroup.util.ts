@@ -109,7 +109,8 @@ const NON_GROUPABLE_TRIP_TYPES = new Set([
   "ledger",
   "payment",
   "ledger_update",
-  "document_share",
+  // document_share is groupable: file cards render inside the standard row
+  // (avatar + header), so consecutive files collapse under one sender header.
   "feedback_request",
   "feedback",
 ]);

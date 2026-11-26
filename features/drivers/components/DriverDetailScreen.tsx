@@ -1636,8 +1636,11 @@ export default function DriverDetailScreen({
               onPress={() => {
                 void openDriverPayment();
               }}
-              accessibilityLabel={t("addTransaction")}
+              accessibilityLabel="Pay driver"
               icon="receipt-text"
+              label="Pay"
+              tone="driver"
+              testID="driver-payroll-pay-fab"
             />
           </View>
         ) : undefined
@@ -2080,6 +2083,13 @@ export default function DriverDetailScreen({
                 : "View identity"
           }
           hideEditProfile={driverHasLeft}
+          onPayPress={
+            canAddTransaction && !driverHasLeft
+              ? () => {
+                  void openDriverPayment();
+                }
+              : undefined
+          }
           driver={driver}
           profileAvatarUri={profileAvatarUri}
           businessVolumeLabel={formatINR(totalDriverEarnings)}

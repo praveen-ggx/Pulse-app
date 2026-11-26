@@ -498,10 +498,19 @@ export function DriverSelfLedgerPanel({
                       activeOpacity={0.82}
                       accessibilityRole="button"
                       accessibilityLabel={`Self tip ${tripDisplay}, ${party.name}, ${amountLabel}`}
-                      onPress={() =>
-                        onEditTrip ? onEditTrip(trip) : onOpenTrip?.(trip.id)
-                      }
-                      disabled={!onEditTrip && !onOpenTrip}
+                      onPress={() => {
+                        // Memo first — row taps near Due must not open Add party / tip wizard.
+                        if (onMemoTrip) {
+                          onMemoTrip(trip);
+                          return;
+                        }
+                        if (onOpenTrip) {
+                          onOpenTrip(trip.id);
+                          return;
+                        }
+                        onEditTrip?.(trip);
+                      }}
+                      disabled={!onMemoTrip && !onEditTrip && !onOpenTrip}
                       style={styles.rowMain}
                     >
                       <View style={styles.routeRail}>
@@ -600,7 +609,7 @@ export function DriverSelfLedgerPanel({
                     </TouchableOpacity>
 
                     {canManage ? (
-                      <View style={styles.actions}>
+                      <View style={styles.actions} pointerEvents="box-none">
                         {onMemoTrip ? (
                           <TouchableOpacity
                             onPress={() => onMemoTrip(trip)}
@@ -611,7 +620,7 @@ export function DriverSelfLedgerPanel({
                                 ? `View memo for ${tripDisplay}`
                                 : `Create memo for ${tripDisplay}`
                             }
-                            hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                             style={[
                               styles.actionBtn,
                               {
@@ -623,11 +632,12 @@ export function DriverSelfLedgerPanel({
                                 borderColor: hasMemoBill(trip.notes)
                                   ? Theme.driverEmeraldBorderSoft
                                   : colors.border,
+                                zIndex: 2,
                               },
                             ]}
                           >
                             <FileText
-                              size={13}
+                              size={14}
                               color={
                                 hasMemoBill(trip.notes)
                                   ? colors.emerald
@@ -643,17 +653,18 @@ export function DriverSelfLedgerPanel({
                             activeOpacity={0.85}
                             accessibilityRole="button"
                             accessibilityLabel={`Edit Self tip ${tripDisplay}`}
-                            hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                             style={[
                               styles.actionBtn,
                               {
                                 backgroundColor: colors.emeraldMuted,
                                 borderColor: Theme.driverEmeraldBorderSoft,
+                                zIndex: 2,
                               },
                             ]}
                           >
                             <Pencil
-                              size={13}
+                              size={14}
                               color={colors.emerald}
                               strokeWidth={2.4}
                             />
@@ -665,17 +676,18 @@ export function DriverSelfLedgerPanel({
                             activeOpacity={0.85}
                             accessibilityRole="button"
                             accessibilityLabel={`Delete Self tip ${tripDisplay}`}
-                            hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                             style={[
                               styles.actionBtn,
                               {
                                 backgroundColor: Theme.negativeMuted,
                                 borderColor: 'rgba(232,33,39,0.35)',
+                                zIndex: 2,
                               },
                             ]}
                           >
                             <Trash2
-                              size={13}
+                              size={14}
                               color={Theme.negative}
                               strokeWidth={2.4}
                             />
@@ -1030,15 +1042,16 @@ const styles = StyleSheet.create({
     letterSpacing: -0.2,
   },
   actions: {
-    flexDirection: 'column',
+    flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     flexShrink: 0,
+    zIndex: 2,
   },
   actionBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
+    width: 36,
+    height: 36,
+    borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: StyleSheet.hairlineWidth,

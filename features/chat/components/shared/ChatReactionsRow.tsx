@@ -5,6 +5,9 @@ import {
   CHAT_ACCENT_SOFT,
   CHAT_TEXT_SECONDARY,
 } from "@/features/chat/chatTheme";
+import { CHAT_QUICK_REACTION_EMOJIS } from "@/features/chat/utils/chatEmojiAnim.util";
+import { SmilePlus } from "lucide-react-native";
+import { useState } from "react";
 import { Platform, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
 export type ChatReactions = Record<string, string[]>;
@@ -36,6 +39,8 @@ export function ChatReactionsRow({
   avatarOffset = 36,
   variant = "mobile",
   align = "left",
+  inline = false,
+  showAdd = true,
 }: {
   reactions: ChatReactions | null | undefined;
   selfUserId: string | null | undefined;
@@ -43,7 +48,12 @@ export function ChatReactionsRow({
   avatarOffset?: number;
   variant?: "mobile" | "desktop";
   align?: "left" | "right";
+  /** Rendered inside the message body column — aligns with the text, no offset. */
+  inline?: boolean;
+  /** Trailing "add reaction" chip with a quick picker. */
+  showAdd?: boolean;
 }) {
+  const [picking, setPicking] = useState(false);
   const entries = parseReactions(reactions, selfUserId);
   if (entries.length === 0) return null;
 
@@ -55,7 +65,9 @@ export function ChatReactionsRow({
         styles.row,
         align === "right"
           ? styles.rowRight
-          : { marginLeft: avatarOffset },
+          : inline
+            ? null
+            : { marginLeft: avatarOffset },
       ]}
     >
       {entries.map((entry) => (
@@ -85,6 +97,36 @@ export function ChatReactionsRow({
           </Text>
         </TouchableOpacity>
       ))}
+      {showAdd && !picking ? (
+        <TouchableOpacity
+          style={[styles.chip, compact && styles.chipCompact, styles.chipAdd]}
+          onPress={() => setPicking(true)}
+          activeOpacity={0.78}
+          accessibilityRole="button"
+          accessibilityLabel="Add reaction"
+        >
+          <SmilePlus size={compact ? 13 : 14} color={CHAT_TEXT_SECONDARY} strokeWidth={2} />
+        </TouchableOpacity>
+      ) : null}
+      {showAdd && picking ? (
+        <View style={[styles.picker, compact && styles.chipCompact]}>
+          {CHAT_QUICK_REACTION_EMOJIS.map((emoji) => (
+            <TouchableOpacity
+              key={emoji}
+              style={styles.pickerBtn}
+              onPress={() => {
+                setPicking(false);
+                onToggle(emoji);
+              }}
+              activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel={`React ${emoji}`}
+            >
+              <ChatAnimatedEmoji emoji={emoji} size="xs" loop={false} />
+            </TouchableOpacity>
+          ))}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -135,6 +177,32 @@ const styles = StyleSheet.create({
     paddingRight: 8,
     paddingVertical: 2,
     gap: 3,
+  },
+  chipAdd: {
+    borderColor: "#E2E8F0",
+    borderStyle: "dashed",
+    backgroundColor: "transparent",
+    paddingLeft: 8,
+    paddingRight: 8,
+  },
+  picker: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 2,
+    paddingHorizontal: 4,
+    minHeight: 28,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "#E2E8F0",
+    backgroundColor: "#FFFFFF",
+    ...CHIP_SHADOW,
+  },
+  pickerBtn: {
+    width: 26,
+    height: 26,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 13,
   },
   chipDefault: {
     borderColor: "#E2E8F0",

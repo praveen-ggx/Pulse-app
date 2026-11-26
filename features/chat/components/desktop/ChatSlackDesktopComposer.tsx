@@ -26,6 +26,12 @@ import {
 } from "react-native";
 import { ChatAnimatedEmoji } from "@/features/chat/components/shared/ChatAnimatedEmoji";
 import { ChatComposerMarkdownInput } from "@/features/chat/components/shared/ChatComposerMarkdownInput";
+import { ChatMentionSuggestions } from "@/features/chat/components/shared/ChatMentionSuggestions";
+import {
+  useChatMentionComposer,
+  type ChatComposerSendMeta,
+} from "@/features/chat/hooks/useChatMentionComposer";
+import type { ChatMentionCandidate } from "@/features/chat/utils/chatMentions.util";
 import { CHAT_DESKTOP_COMPOSER_EMOJIS } from "@/features/chat/utils/chatEmojiAnim.util";
 import {
   finalizeOutgoingMarkdown,
@@ -55,10 +61,11 @@ export function ChatSlackDesktopComposer({
   replyContext,
   onCancelReply,
   onUserTyping,
+  mentionCandidates,
 }: {
   value: string;
   onChangeText: (v: string) => void;
-  onSend: (text?: string) => void;
+  onSend: (text?: string, meta?: ChatComposerSendMeta) => void;
   onOpenAttach?: () => void;
   quickMessages?: string[];
   placeholder?: string;
@@ -68,6 +75,8 @@ export function ChatSlackDesktopComposer({
   onCancelReply?: () => void;
   /** Called on every keystroke for typing indicator. */
   onUserTyping?: () => void;
+  /** People (`@`) and tags (`#`) offered while typing. */
+  mentionCandidates?: ChatMentionCandidate[];
 }) {
   const canSend = value.trim().length > 0 && value.length <= MAX_LENGTH;
   const charCount = value.length;
@@ -85,12 +94,21 @@ export function ChatSlackDesktopComposer({
     inputRef.current?.focus();
   }, [replyContext]);
 
+  const mention = useChatMentionComposer({
+    value,
+    onChangeText,
+    candidates: mentionCandidates,
+    inputRef,
+  });
+  const { trackChange } = mention;
+
   const handleChangeText = useCallback(
     (text: string) => {
+      trackChange(text);
       onChangeText(text);
       onUserTyping?.();
     },
-    [onChangeText, onUserTyping],
+    [onChangeText, onUserTyping, trackChange],
   );
 
   const applySuggestion = () => {
@@ -128,8 +146,10 @@ export function ChatSlackDesktopComposer({
     });
     setFormatActive(null);
     setShowEmojiPanel(false);
-    onSend(outgoing);
-  }, [value, formatActive, onSend]);
+    const meta = mention.buildSendMeta(outgoing);
+    mention.resetCaret();
+    onSend(outgoing, meta);
+  }, [value, formatActive, onSend, mention]);
 
   /** Toggle markdown format — highlight for next send, or wrap existing text. */
   const applyFormat = (fmt: "bold" | "italic" | "code") => {
@@ -150,6 +170,17 @@ export function ChatSlackDesktopComposer({
         <ChatReplyComposerBanner
           reply={replyContext}
           onCancel={() => onCancelReply?.()}
+          variant="desktop"
+        />
+      ) : null}
+      {mention.open && mention.active ? (
+        <ChatMentionSuggestions
+          items={mention.suggestions}
+          activeIndex={mention.activeIndex}
+          trigger={mention.active.trigger}
+          query={mention.active.query}
+          onSelect={mention.select}
+          onHover={mention.setActiveIndex}
           variant="desktop"
         />
       ) : null}
@@ -175,6 +206,15 @@ export function ChatSlackDesktopComposer({
             maxLength={MAX_LENGTH + 50}
             submitOnEnter
             onSubmit={submitMessage}
+            onSelectionChange={mention.enabled ? mention.onSelectionChange : undefined}
+            interceptKey={(key) => {
+              if (mention.enabled && mention.handleKey(key)) return true;
+              if (key === "Escape" && replyContext && onCancelReply) {
+                onCancelReply();
+                return true;
+              }
+              return false;
+            }}
           />
           {showEmojiPanel ? (
             <View style={styles.emojiPanel}>

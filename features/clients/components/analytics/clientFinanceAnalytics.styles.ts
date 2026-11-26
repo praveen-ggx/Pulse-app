@@ -83,8 +83,8 @@ export const clientFinanceAnalyticsStyles = StyleSheet.create({
     marginRight: 8,
   },
   mobileFilterChipOn: {
-    borderColor: METRONIC.link,
-    backgroundColor: "#EEF6FF",
+    borderColor: Theme.accentGoldBorder,
+    backgroundColor: Theme.accentGoldMuted,
   },
   mobileFilterChipText: {
     fontSize: 12,
@@ -92,7 +92,7 @@ export const clientFinanceAnalyticsStyles = StyleSheet.create({
     color: METRONIC.subtle,
   },
   mobileFilterChipTextOn: {
-    color: METRONIC.link,
+    color: Theme.textPrimaryDark,
     fontWeight: "700",
   },
   mobileClearBtn: {
@@ -105,7 +105,7 @@ export const clientFinanceAnalyticsStyles = StyleSheet.create({
   mobileClearBtnText: {
     fontSize: 12,
     fontWeight: "700",
-    color: METRONIC.link,
+    color: Theme.textPrimaryDark,
   },
   kpiGridMobile: {
     flexDirection: "row",
@@ -139,9 +139,9 @@ export const clientFinanceAnalyticsStyles = StyleSheet.create({
     width: 52,
     height: 52,
     borderRadius: 16,
-    backgroundColor: Theme.brandBlueWashSubtle,
+    backgroundColor: Theme.accentGoldMuted,
     borderWidth: 1,
-    borderColor: Theme.brandBlueWash,
+    borderColor: Theme.accentGoldBorder,
     alignItems: "center",
     justifyContent: "center",
     flexShrink: 0,
@@ -156,7 +156,7 @@ export const clientFinanceAnalyticsStyles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 10,
-    backgroundColor: Theme.brandBlueWashSubtle,
+    backgroundColor: Theme.accentGoldMuted,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 6,
@@ -284,21 +284,19 @@ export const clientFinanceAnalyticsStyles = StyleSheet.create({
     justifyContent: "center",
   },
   healthBadge: {
-    alignSelf: "flex-start",
-    marginTop: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
     borderRadius: 999,
-    backgroundColor: "#F3E8FF",
+    backgroundColor: Theme.accentGoldMuted,
     borderWidth: 1,
-    borderColor: "#E9D5FF",
+    borderColor: Theme.accentGoldBorder,
   },
   healthBadgeText: {
     fontSize: 10,
-    fontWeight: "700",
-    color: "#6B21A8",
+    fontWeight: "800",
+    color: Theme.textPrimaryDark,
+    letterSpacing: 0.3,
     textTransform: "uppercase",
-    letterSpacing: 0.4,
   },
   healthHeader: {
     flexDirection: "row",

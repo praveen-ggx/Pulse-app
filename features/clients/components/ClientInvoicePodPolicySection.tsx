@@ -289,8 +289,8 @@ const styles = StyleSheet.create({
     borderColor: Theme.borderFocus,
   },
   optionSelected: {
-    backgroundColor: Theme.brandBlueWashSubtle,
-    borderColor: Theme.analyticsHeroBg,
+    backgroundColor: Theme.accentGoldMuted,
+    borderColor: Theme.accentGold,
   },
   optionLabel: {
     flex: 1,
@@ -312,13 +312,13 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   radioOn: {
-    borderColor: Theme.analyticsHeroBg,
+    borderColor: Theme.accentGold,
   },
   radioDot: {
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: Theme.analyticsHeroBg,
+    backgroundColor: Theme.accentGold,
   },
   reset: {
     flexShrink: 0,

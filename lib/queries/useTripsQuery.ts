@@ -67,13 +67,34 @@ export function prefetchTripsList(queryClient: QueryClient, orgId: string): Prom
   });
 }
 
+/** Full trip history for party intelligence — warm in parallel with the newest catalog. */
+export function prefetchCompleteTripsList(
+  queryClient: QueryClient,
+  orgId: string,
+): Promise<void> {
+  return queryClient.prefetchQuery({
+    queryKey: queryKeys.trips.complete(orgId),
+    staleTime: STALE.realtime,
+    queryFn: async () => {
+      const res = await getAllTripsForOrg(orgId);
+      if (res.error) throw res.error;
+      return res.trips;
+    },
+  });
+}
+
 /**
  * Totals and analytics. Walks past the newest-400 catalog so sales, cost, and
  * trip counts are the org's real history.
+ * Pass `{ urgent: true }` on feature entry (e.g. Customer Intelligence) so the
+ * post-bootstrap quiet window does not pad the first paint.
  */
-export function useCompleteTripsQuery(orgId: string | null) {
+export function useCompleteTripsQuery(
+  orgId: string | null,
+  options?: { urgent?: boolean },
+) {
   const { status } = useAuth();
-  const bootQuietOpen = useAppQueryGate(orgId);
+  const bootQuietOpen = useAppQueryGate(orgId, { urgent: options?.urgent === true });
   return useQuery<TripRow[], Error>({
     queryKey: queryKeys.trips.complete(orgId ?? ''),
     queryFn: async () => {

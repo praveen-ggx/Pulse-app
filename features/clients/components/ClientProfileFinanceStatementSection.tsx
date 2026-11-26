@@ -1,6 +1,8 @@
 /**
  * Client profile — Finance / Statement tab.
- * Compact receivable aging + recent cash ledger; opens full-page statement.
+ * Compact receivable aging + recent cash ledger.
+ * Desktop: “Full statement” expands inline in this panel (no takeover page).
+ * Mobile: opens the full-screen statement modal.
  * Aging cards toggle-filter open AR trips + related ledger rows.
  */
 import Theme from "@/constants/Theme";
@@ -104,8 +106,16 @@ export function ClientProfileFinanceStatementSection({
   const { width } = useWindowDimensions();
   const [containerWidth, setContainerWidth] = useState(0);
   const isCompact = (containerWidth > 0 ? containerWidth : width) < 560;
-  const [fullOpen, setFullOpen] = useState(false);
+  /** Mobile full-screen modal only. Desktop expands the same panel layout. */
+  const [mobileFullOpen, setMobileFullOpen] = useState(false);
+  const [desktopExpanded, setDesktopExpanded] = useState(false);
   const [agingBucket, setAgingBucket] = useState<AgingBucketKey | null>(null);
+
+  const openFullStatement = () => {
+    if (isCompact) setMobileFullOpen(true);
+    else setDesktopExpanded(true);
+  };
+  const showFullList = isCompact ? false : desktopExpanded;
 
   // Same realtime as Finance Hub / Compliance Settlement — ledger + trip flags
   // (amount_paid, verify, POD) refresh this statement without a manual reload.
@@ -191,9 +201,17 @@ export function ClientProfileFinanceStatementSection({
     ? "No open payables in this bucket."
     : "No open receivables in this bucket.";
 
-  const previewRows = useMemo(
-    () => buildRunningBalanceRows(scopedTxs).slice(0, 5),
+  const ledgerRows = useMemo(
+    () => buildRunningBalanceRows(scopedTxs),
     [scopedTxs],
+  );
+  const previewRows = useMemo(
+    () => (showFullList ? ledgerRows : ledgerRows.slice(0, 5)),
+    [ledgerRows, showFullList],
+  );
+  const openTripRows = useMemo(
+    () => (showFullList ? openReceivables : openReceivables.slice(0, 6)),
+    [openReceivables, showFullList],
   );
 
   const totalIn = useMemo(
@@ -211,6 +229,31 @@ export function ClientProfileFinanceStatementSection({
 
   const loading = txQ.isLoading || tripsQ.isLoading;
   const agingBucketLabel = agingBucket ? AGING_LABELS[agingBucket] : null;
+  const totalOutstanding = aging.outstanding;
+  const overdueHeavy = aging.bucket61_90 + aging.bucket90Plus;
+  const overdueShare =
+    totalOutstanding > 0
+      ? Math.round((overdueHeavy / totalOutstanding) * 100)
+      : 0;
+  const healthLabel =
+    totalOutstanding <= 0
+      ? "Clear"
+      : overdueShare >= 40
+        ? "At risk"
+        : overdueShare >= 15
+          ? "Watch"
+          : "Healthy";
+  const healthColor =
+    healthLabel === "Clear" || healthLabel === "Healthy"
+      ? Theme.positive
+      : healthLabel === "Watch"
+        ? Theme.accentGold
+        : Theme.destructive;
+  const allOpenCount = Object.values(agingTripCounts).reduce(
+    (s, n) => s + (n ?? 0),
+    0,
+  );
+  const netCash = totalIn - totalOut;
 
   return (
     <View
@@ -218,38 +261,131 @@ export function ClientProfileFinanceStatementSection({
       onLayout={(e) => setContainerWidth(e.nativeEvent.layout.width)}
     >
       <View style={styles.headingRow}>
-        <View style={styles.headingLeft}>
-          <View style={styles.accent} />
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={[styles.heading, isCompact && styles.headingSm]}>
-              Finance · Statement
-            </Text>
-            <Text style={[styles.hint, isCompact && styles.hintSm]} numberOfLines={1}>
-              {statementHint}
-            </Text>
-          </View>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={[styles.heading, isCompact && styles.headingSm]}>
+            Finance · Statement
+          </Text>
+          <Text style={[styles.hint, isCompact && styles.hintSm]} numberOfLines={1}>
+            {clientName.trim() || (isSupplier ? "Partner" : "Client")} · {statementHint}
+          </Text>
         </View>
         <Pressable
-          onPress={() => setFullOpen(true)}
+          onPress={() => {
+            if (isCompact) openFullStatement();
+            else if (desktopExpanded) setDesktopExpanded(false);
+            else openFullStatement();
+          }}
           hitSlop={8}
           style={styles.openBtn}
           accessibilityRole="button"
-          accessibilityLabel="Open full statement"
+          accessibilityLabel={
+            desktopExpanded && !isCompact
+              ? "Collapse statement"
+              : "Open full statement"
+          }
         >
           <Text style={[styles.openBtnText, isCompact && styles.openBtnTextSm]}>
-            Full statement
+            {desktopExpanded && !isCompact ? "Show less" : "Full statement"}
           </Text>
-          <FontAwesome name="chevron-right" size={9} color={Theme.primary} />
+          <FontAwesome
+            name={desktopExpanded && !isCompact ? "chevron-up" : "chevron-right"}
+            size={9}
+            color={Theme.textPrimaryDark}
+          />
         </Pressable>
       </View>
 
       {loading ? (
         <View style={styles.loadingWrap}>
-          <ActivityIndicator color={Theme.primary} />
+          <ActivityIndicator color={Theme.accentGold} />
           <Text style={styles.loadingText}>Loading statement…</Text>
         </View>
       ) : (
         <>
+          <View style={styles.heroCard}>
+            <View style={styles.heroBlob} />
+            <View style={styles.heroTop}>
+              <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+                <Text style={styles.heroEyebrow}>
+                  {isSupplier ? "Open payables" : "Open receivables"}
+                </Text>
+                <Text style={styles.heroValue} numberOfLines={1}>
+                  {formatInr(totalOutstanding)}
+                </Text>
+                <Text style={styles.heroMeta} numberOfLines={2}>
+                  {allOpenCount} open trip{allOpenCount === 1 ? "" : "s"}
+                  {overdueHeavy > 0
+                    ? ` · ${formatInr(overdueHeavy)} past 60d (${overdueShare}%)`
+                    : " · nothing past 60 days"}
+                </Text>
+              </View>
+              <View style={[styles.healthPill, { borderColor: `${healthColor}55` }]}>
+                <View style={[styles.healthDot, { backgroundColor: healthColor }]} />
+                <Text style={[styles.healthText, { color: healthColor }]}>
+                  {healthLabel}
+                </Text>
+              </View>
+            </View>
+            {totalOutstanding > 0 ? (
+              <View style={styles.heroTrack}>
+                {DESKTOP_AGING_CARDS.map((card) => {
+                  const share =
+                    totalOutstanding > 0
+                      ? Math.max(
+                          aging[card.key] > 0 ? 4 : 0,
+                          Math.round((aging[card.key] / totalOutstanding) * 100),
+                        )
+                      : 0;
+                  if (share <= 0) return null;
+                  return (
+                    <Pressable
+                      key={card.key}
+                      onPress={() =>
+                        setAgingBucket((prev) =>
+                          prev === card.key ? null : card.key,
+                        )
+                      }
+                      style={[
+                        styles.heroSeg,
+                        {
+                          flex: share,
+                          backgroundColor: card.color,
+                          opacity: agingBucket && agingBucket !== card.key ? 0.35 : 1,
+                        },
+                      ]}
+                      accessibilityLabel={`${card.label} ${formatInr(aging[card.key])}`}
+                    />
+                  );
+                })}
+              </View>
+            ) : null}
+          </View>
+
+          {agingBucket ? (
+            <View style={styles.filterBar}>
+              <View style={styles.filterBarHead}>
+                <Text style={styles.filterBarTitle}>Cross-filter</Text>
+                <Pressable
+                  onPress={() => setAgingBucket(null)}
+                  style={styles.clearPill}
+                  hitSlop={6}
+                >
+                  <Text style={styles.clearPillText}>Clear</Text>
+                  <FontAwesome name="times" size={9} color={Theme.textPrimaryDark} />
+                </Pressable>
+              </View>
+              <Text style={styles.filterBarMeta}>
+                {agingBucketLabel} · {openReceivables.length} trip
+                {openReceivables.length === 1 ? "" : "s"} · {formatInr(openArDisplay)}{" "}
+                {isSupplier ? "AP" : "AR"} · {scopedTxs.length} ledger rows
+              </Text>
+            </View>
+          ) : (
+            <Text style={styles.filterHint}>
+              Tap an aging bucket to cross-filter open trips and related ledger
+            </Text>
+          )}
+
           {isCompact ? (
             <ClientProfileAgingBucketStrip
               aging={aging}
@@ -260,27 +396,17 @@ export function ClientProfileFinanceStatementSection({
               title={agingTitle}
             />
           ) : (
-            <>
-              <View style={styles.subHeadRow}>
-                <Text style={styles.subHead}>{agingTitle}</Text>
-                {agingBucket ? (
-                  <Pressable
-                    onPress={() => setAgingBucket(null)}
-                    style={styles.clearPill}
-                    hitSlop={6}
-                  >
-                    <Text style={styles.clearPillText}>
-                      {AGING_LABELS[agingBucket]} · Clear
-                    </Text>
-                    <FontAwesome name="times" size={9} color={Theme.primary} />
-                  </Pressable>
-                ) : (
-                  <Text style={styles.filterHint}>Tap a bucket to filter</Text>
-                )}
-              </View>
+            <View style={styles.agingBlock}>
+              <Text style={styles.subHead}>{agingTitle}</Text>
               <View style={styles.agingRow}>
                 {DESKTOP_AGING_CARDS.map((card) => {
                   const active = agingBucket === card.key;
+                  const amount = aging[card.key];
+                  const trips = agingTripCounts[card.key] ?? 0;
+                  const share =
+                    totalOutstanding > 0
+                      ? Math.round((amount / totalOutstanding) * 100)
+                      : 0;
                   return (
                     <Pressable
                       key={card.key}
@@ -300,60 +426,88 @@ export function ClientProfileFinanceStatementSection({
                       accessibilityRole="button"
                       accessibilityState={{ selected: active }}
                     >
+                      <View style={styles.agingCardTop}>
+                        <Text style={styles.agingLabel}>{card.label}</Text>
+                        {active ? (
+                          <FontAwesome name="check-circle" size={12} color={card.color} />
+                        ) : null}
+                      </View>
                       <Text
                         style={[styles.agingValue, { color: card.color }]}
                         numberOfLines={1}
                       >
-                        {formatInr(aging[card.key])}
+                        {formatInr(amount)}
                       </Text>
-                      <Text style={styles.agingLabel}>{card.label}</Text>
+                      <Text style={styles.agingMeta}>
+                        {trips} trip{trips === 1 ? "" : "s"}
+                        {share > 0 ? ` · ${share}%` : ""}
+                      </Text>
+                      <View style={styles.shareTrack}>
+                        <View
+                          style={[
+                            styles.shareFill,
+                            {
+                              width: `${Math.min(100, share)}%`,
+                              backgroundColor: card.color,
+                              opacity: amount > 0 ? 0.9 : 0.2,
+                            },
+                          ]}
+                        />
+                      </View>
                     </Pressable>
                   );
                 })}
               </View>
-            </>
+            </View>
           )}
 
           <View style={[styles.metricRow, isCompact && styles.metricRowCompact]}>
-            <View style={[styles.metricChip, isCompact && styles.metricChipCompact]}>
-              <Text style={[styles.metricLabel, isCompact && styles.metricLabelSm]}>
-                Cash in
-              </Text>
-              <Text style={[styles.metricValue, isCompact && styles.metricValueSm]}>
-                {formatInr(totalIn)}
-              </Text>
-            </View>
-            <View style={[styles.metricChip, isCompact && styles.metricChipCompact]}>
-              <Text style={[styles.metricLabel, isCompact && styles.metricLabelSm]}>
-                Cash out
-              </Text>
-              <Text style={[styles.metricValue, isCompact && styles.metricValueSm]}>
-                {formatInr(totalOut)}
-              </Text>
-            </View>
-            <View style={[styles.metricChip, isCompact && styles.metricChipCompact]}>
-              <Text style={[styles.metricLabel, isCompact && styles.metricLabelSm]}>
-                Net
-              </Text>
-              <Text style={[styles.metricValue, isCompact && styles.metricValueSm]}>
-                {formatInr(totalIn - totalOut)}
-              </Text>
-            </View>
-            <View style={[styles.metricChip, isCompact && styles.metricChipCompact]}>
-              <Text style={[styles.metricLabel, isCompact && styles.metricLabelSm]}>
-                {openBalanceLabel}
-              </Text>
-              <Text style={[styles.metricValue, isCompact && styles.metricValueSm]}>
-                {formatInr(openArDisplay)}
-              </Text>
-            </View>
+            {(
+              [
+                { key: "in", label: "Cash in", value: formatInr(totalIn), tone: Theme.positive },
+                { key: "out", label: "Cash out", value: formatInr(totalOut), tone: Theme.chartSeries4 },
+                {
+                  key: "net",
+                  label: "Net cash",
+                  value: formatInr(netCash),
+                  tone: netCash >= 0 ? Theme.positive : Theme.destructive,
+                },
+                {
+                  key: "open",
+                  label: openBalanceLabel,
+                  value: formatInr(openArDisplay),
+                  tone: Theme.textPrimaryDark,
+                },
+              ] as const
+            ).map((kpi) => (
+              <View
+                key={kpi.key}
+                style={[styles.metricChip, isCompact && styles.metricChipCompact]}
+              >
+                <View style={styles.metricAccent} />
+                <Text style={[styles.metricLabel, isCompact && styles.metricLabelSm]}>
+                  {kpi.label}
+                </Text>
+                <Text
+                  style={[
+                    styles.metricValue,
+                    isCompact && styles.metricValueSm,
+                    { color: kpi.tone },
+                  ]}
+                >
+                  {kpi.value}
+                </Text>
+              </View>
+            ))}
           </View>
 
-          {agingBucket ? (
-            <View style={styles.ledgerCard}>
+          <View style={[styles.gridRow, isCompact && styles.gridStack]}>
+            <View style={[styles.ledgerCard, isCompact ? styles.gridFull : styles.gridHalf]}>
               <View style={styles.ledgerHead}>
                 <Text style={[styles.subHeadInline, isCompact && styles.subHeadSm]}>
-                  {openTripsTitle} · {agingBucketLabel}
+                  {agingBucket
+                    ? `${openTripsTitle} · ${agingBucketLabel}`
+                    : openTripsTitle}
                 </Text>
                 <Text style={[styles.ledgerMeta, isCompact && styles.ledgerMetaSm]}>
                   {openReceivables.length} trip
@@ -363,7 +517,7 @@ export function ClientProfileFinanceStatementSection({
               {openReceivables.length === 0 ? (
                 <Text style={styles.empty}>{openTripsEmpty}</Text>
               ) : isCompact ? (
-                openReceivables.slice(0, 6).map((row) => {
+                openTripRows.map((row) => {
                   const trip = row.trip;
                   const tripLabel = getTripOperationalDisplay({
                     trip_operational_code: trip.trip_operational_code ?? null,
@@ -380,7 +534,7 @@ export function ClientProfileFinanceStatementSection({
                   return (
                     <Pressable
                       key={trip.id}
-                      onPress={() => setFullOpen(true)}
+                      onPress={openFullStatement}
                       style={styles.mobileRow}
                     >
                       <View style={styles.mobileRowTop}>
@@ -406,7 +560,7 @@ export function ClientProfileFinanceStatementSection({
                     <Text style={[styles.th, styles.colDays]}>Days</Text>
                     <Text style={[styles.th, styles.colBal]}>Outstanding</Text>
                   </View>
-                  {openReceivables.slice(0, 6).map((row) => {
+                  {openTripRows.map((row) => {
                     const trip = row.trip;
                     const tripLabel = getTripOperationalDisplay({
                       trip_operational_code: trip.trip_operational_code ?? null,
@@ -420,10 +574,13 @@ export function ClientProfileFinanceStatementSection({
                       pickup && drop ? `${pickup} → ${drop}` : pickup || drop || "";
                     const date =
                       (trip.pickup_date || trip.created_at || "").slice(0, 10) || "—";
+                    const bucketColor =
+                      DESKTOP_AGING_CARDS.find((c) => c.key === row.bucket)?.color ??
+                      Theme.textMuted;
                     return (
                       <Pressable
                         key={trip.id}
-                        onPress={() => setFullOpen(true)}
+                        onPress={openFullStatement}
                         style={styles.tr}
                       >
                         <Text style={[styles.td, styles.colDate]} numberOfLines={1}>
@@ -439,9 +596,18 @@ export function ClientProfileFinanceStatementSection({
                             </Text>
                           ) : null}
                         </View>
-                        <Text style={[styles.td, styles.colDays]} numberOfLines={1}>
-                          {row.daysOld}d
-                        </Text>
+                        <View style={styles.colDaysWrap}>
+                          <View
+                            style={[
+                              styles.daysPill,
+                              { backgroundColor: `${bucketColor}18` },
+                            ]}
+                          >
+                            <Text style={[styles.daysPillText, { color: bucketColor }]}>
+                              {row.daysOld}d
+                            </Text>
+                          </View>
+                        </View>
                         <Text
                           style={[styles.td, styles.colBal, styles.tdBal]}
                           numberOfLines={1}
@@ -453,245 +619,312 @@ export function ClientProfileFinanceStatementSection({
                   })}
                 </>
               )}
-              {openReceivables.length > 6 ? (
-                <Pressable onPress={() => setFullOpen(true)} style={styles.moreRow}>
+              {!showFullList && openReceivables.length > 6 ? (
+                <Pressable onPress={openFullStatement} style={styles.moreRow}>
                   <Text style={styles.moreText}>
                     View all {openReceivables.length} open trips
                   </Text>
                 </Pressable>
               ) : null}
             </View>
-          ) : null}
 
-          <View style={styles.ledgerCard}>
-            <View style={styles.ledgerHead}>
-              <Text style={[styles.subHeadInline, isCompact && styles.subHeadSm]}>
-                {agingBucket ? "Related ledger" : "Ledger"}
-              </Text>
-              <Text style={[styles.ledgerMeta, isCompact && styles.ledgerMetaSm]}>
-                {scopedTxs.length} entries
-              </Text>
-            </View>
-            {previewRows.length === 0 ? (
-              <Text style={styles.empty}>
-                {agingBucket
-                  ? "No ledger entries linked to this aging bucket."
-                  : "No ledger entries for this client yet."}
-              </Text>
-            ) : isCompact ? (
-              previewRows.map((row) => {
-                const tripCell = ledgerTripRouteCell(row, tripById);
-                return (
-                  <Pressable
-                    key={row.id}
-                    onPress={() => setFullOpen(true)}
-                    style={styles.mobileRow}
-                  >
-                    <View style={styles.mobileRowTop}>
-                      <Text style={styles.mobileDate}>{txDay(row) || "—"}</Text>
-                      <Text style={styles.mobileAmt}>{formatInr(row.balance)}</Text>
-                    </View>
-                    <Text style={styles.mobileDesc} numberOfLines={1}>
-                      {row.description?.trim() || "—"}
-                    </Text>
-                    <Text style={styles.mobileMeta} numberOfLines={1}>
-                      {tripCell
-                        ? `${tripCell.tripIdLabel}${tripCell.routeLabel ? ` · ${tripCell.routeLabel}` : ""}`
-                        : "No trip"}
-                      {" · "}
-                      In {Number(row.amount_in) > 0 ? formatInr(Number(row.amount_in)) : "—"}
-                      {" · "}
-                      Out {Number(row.amount_out) > 0 ? formatInr(Number(row.amount_out)) : "—"}
-                    </Text>
-                  </Pressable>
-                );
-              })
-            ) : (
-              <View style={styles.tableFull}>
+            <View style={[styles.ledgerCard, isCompact ? styles.gridFull : styles.gridHalf]}>
+              <View style={styles.ledgerHead}>
+                <Text style={[styles.subHeadInline, isCompact && styles.subHeadSm]}>
+                  {agingBucket ? "Related ledger" : "Cash ledger"}
+                </Text>
+                <Text style={[styles.ledgerMeta, isCompact && styles.ledgerMetaSm]}>
+                  {scopedTxs.length} entries
+                </Text>
+              </View>
+              {previewRows.length === 0 ? (
+                <Text style={styles.empty}>
+                  {agingBucket
+                    ? "No ledger entries linked to this aging bucket."
+                    : isSupplier
+                      ? "No ledger entries for this partner yet."
+                      : "No ledger entries for this client yet."}
+                </Text>
+              ) : isCompact ? (
+                previewRows.map((row) => {
+                  const tripCell = ledgerTripRouteCell(row, tripById);
+                  return (
+                    <Pressable
+                      key={row.id}
+                      onPress={openFullStatement}
+                      style={styles.mobileRow}
+                    >
+                      <View style={styles.mobileRowTop}>
+                        <Text style={styles.mobileDate}>{txDay(row) || "—"}</Text>
+                        <Text style={styles.mobileAmt}>{formatInr(row.balance)}</Text>
+                      </View>
+                      <Text style={styles.mobileDesc} numberOfLines={1}>
+                        {row.description?.trim() || "—"}
+                      </Text>
+                      <Text style={styles.mobileMeta} numberOfLines={1}>
+                        {tripCell
+                          ? `${tripCell.tripIdLabel}${tripCell.routeLabel ? ` · ${tripCell.routeLabel}` : ""}`
+                          : "No trip"}
+                        {" · "}
+                        In {Number(row.amount_in) > 0 ? formatInr(Number(row.amount_in)) : "—"}
+                        {" · "}
+                        Out {Number(row.amount_out) > 0 ? formatInr(Number(row.amount_out)) : "—"}
+                      </Text>
+                    </Pressable>
+                  );
+                })
+              ) : (
+                <View style={styles.tableFull}>
                   <View style={styles.tableHead}>
                     <Text style={[styles.th, styles.colDate]}>Date</Text>
                     <Text style={[styles.th, styles.colDesc]}>Description</Text>
-                    <Text style={[styles.th, styles.colTrip]}>Trip</Text>
                     <Text style={[styles.th, styles.colAmt]}>In</Text>
                     <Text style={[styles.th, styles.colAmt]}>Out</Text>
                     <Text style={[styles.th, styles.colBal]}>Balance</Text>
                   </View>
-                  {previewRows.map((row) => {
-                    const tripCell = ledgerTripRouteCell(row, tripById);
-                    return (
-                      <Pressable
-                        key={row.id}
-                        onPress={() => setFullOpen(true)}
-                        style={styles.tr}
-                      >
-                        <Text style={[styles.td, styles.colDate]} numberOfLines={1}>
-                          {txDay(row) || "—"}
-                        </Text>
-                        <Text style={[styles.td, styles.colDesc]} numberOfLines={1}>
+                  {previewRows.map((row) => (
+                    <View key={row.id} style={styles.tr}>
+                      <Text style={[styles.td, styles.colDate]} numberOfLines={1}>
+                        {txDay(row) || "—"}
+                      </Text>
+                      <View style={styles.colDesc}>
+                        <Text style={styles.tripId} numberOfLines={1}>
                           {row.description?.trim() || "—"}
                         </Text>
-                        <View style={styles.colTrip}>
-                          {tripCell ? (
-                            <>
-                              <Text style={styles.tripId} numberOfLines={1}>
-                                {tripCell.tripIdLabel}
-                              </Text>
-                              {tripCell.routeLabel ? (
-                                <Text style={styles.tripRoute} numberOfLines={1}>
-                                  {tripCell.routeLabel}
-                                </Text>
-                              ) : null}
-                            </>
-                          ) : (
-                            <Text style={styles.tripEmpty}>—</Text>
-                          )}
-                        </View>
-                        <Text style={[styles.td, styles.colAmt]} numberOfLines={1}>
-                          {Number(row.amount_in) > 0
-                            ? formatInr(Number(row.amount_in))
-                            : "—"}
-                        </Text>
-                        <Text style={[styles.td, styles.colAmt]} numberOfLines={1}>
-                          {Number(row.amount_out) > 0
-                            ? formatInr(Number(row.amount_out))
-                            : "—"}
-                        </Text>
-                        <Text
-                          style={[styles.td, styles.colBal, styles.tdBal]}
-                          numberOfLines={1}
-                        >
-                          {formatInr(row.balance)}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-              </View>
-            )}
-            {scopedTxs.length > previewRows.length ? (
-              <Pressable onPress={() => setFullOpen(true)} style={styles.moreRow}>
-                <Text style={styles.moreText}>
-                  View all {scopedTxs.length} transactions
-                </Text>
-              </Pressable>
-            ) : null}
+                        {(() => {
+                          const tripCell = ledgerTripRouteCell(row, tripById);
+                          if (!tripCell) return null;
+                          return (
+                            <Text style={styles.tripRoute} numberOfLines={1}>
+                              {tripCell.tripIdLabel}
+                              {tripCell.routeLabel ? ` · ${tripCell.routeLabel}` : ""}
+                            </Text>
+                          );
+                        })()}
+                      </View>
+                      <Text style={[styles.td, styles.colAmt]} numberOfLines={1}>
+                        {Number(row.amount_in) > 0
+                          ? formatInr(Number(row.amount_in))
+                          : "—"}
+                      </Text>
+                      <Text style={[styles.td, styles.colAmt]} numberOfLines={1}>
+                        {Number(row.amount_out) > 0
+                          ? formatInr(Number(row.amount_out))
+                          : "—"}
+                      </Text>
+                      <Text
+                        style={[styles.td, styles.colBal, styles.tdBal]}
+                        numberOfLines={1}
+                      >
+                        {formatInr(row.balance)}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              )}
+              {!showFullList && scopedTxs.length > previewRows.length ? (
+                <Pressable onPress={openFullStatement} style={styles.moreRow}>
+                  <Text style={styles.moreText}>
+                    View all {scopedTxs.length} transactions
+                  </Text>
+                </Pressable>
+              ) : null}
+            </View>
           </View>
         </>
       )}
 
-      <ClientProfileFinanceStatementModal
-        visible={fullOpen}
-        onClose={() => setFullOpen(false)}
-        clientName={clientName}
-        organizationId={organizationId}
-        clientId={clientId}
-        transactions={txs}
-        aging={aging}
-        tripById={tripById}
-        clientTrips={clientTrips}
-        initialAgingBucket={agingBucket}
-      />
+      {isCompact ? (
+        <ClientProfileFinanceStatementModal
+          visible={mobileFullOpen}
+          onClose={() => setMobileFullOpen(false)}
+          clientName={clientName}
+          organizationId={organizationId}
+          clientId={clientId}
+          transactions={txs}
+          aging={aging}
+          tripById={tripById}
+          clientTrips={clientTrips}
+          initialAgingBucket={agingBucket}
+        />
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { width: "100%", gap: 10 },
+  root: { width: "100%", gap: 12 },
   headingRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     gap: 8,
   },
-  headingLeft: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 6,
-    flex: 1,
-    minWidth: 0,
-  },
-  accent: {
-    width: 2,
-    height: 12,
-    borderRadius: 1,
-    backgroundColor: Theme.textPrimaryDark,
-    marginTop: 2,
-  },
   heading: {
-    fontSize: 9,
-    fontWeight: "700",
-    color: Theme.textRouteCard,
-    textTransform: "uppercase",
-    letterSpacing: 0.6,
-  },
-  headingSm: { fontSize: 8, letterSpacing: 0.45 },
-  hint: {
-    marginTop: 2,
-    fontSize: 10,
-    fontWeight: "500",
+    fontSize: 11,
+    fontWeight: "800",
     color: Theme.textMuted,
+    textTransform: "uppercase",
+    letterSpacing: 0.7,
   },
-  hintSm: { fontSize: 9 },
+  headingSm: { fontSize: 10, letterSpacing: 0.5 },
+  hint: {
+    marginTop: 4,
+    fontSize: 13,
+    fontWeight: "600",
+    color: Theme.textSecondary,
+  },
+  hintSm: { fontSize: 11 },
   openBtn: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
-    paddingVertical: 6,
-    paddingHorizontal: 8,
-    minHeight: 32,
+    gap: 6,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    minHeight: 36,
+    borderRadius: 999,
+    backgroundColor: Theme.accentGold,
+    borderWidth: 1,
+    borderColor: Theme.accentGoldBorder,
   },
   openBtnText: {
-    fontSize: 10,
-    fontWeight: "700",
-    color: Theme.primary,
+    fontSize: 11,
+    fontWeight: "800",
+    color: Theme.textPrimaryDark,
+    textTransform: "uppercase",
+    letterSpacing: 0.3,
   },
-  openBtnTextSm: { fontSize: 9 },
+  openBtnTextSm: { fontSize: 10 },
   loadingWrap: {
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
-    paddingVertical: 20,
+    paddingVertical: 28,
   },
-  loadingText: { fontSize: 11, fontWeight: "500", color: Theme.textMuted },
-  subHeadRow: {
+  loadingText: { fontSize: 11, fontWeight: "600", color: Theme.textMuted },
+  heroCard: {
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: Theme.surfaceBorder,
+    backgroundColor: Theme.cardWhite,
+    paddingHorizontal: 16,
+    paddingVertical: 16,
+    gap: 12,
+    overflow: "hidden",
+  },
+  heroBlob: {
+    position: "absolute",
+    top: -36,
+    right: -28,
+    width: 110,
+    height: 110,
+    borderBottomLeftRadius: 110,
+    backgroundColor: Theme.accentGoldMuted,
+    opacity: 0.55,
+  },
+  heroTop: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 12,
+  },
+  heroEyebrow: {
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 0.7,
+    textTransform: "uppercase",
+    color: Theme.textMuted,
+  },
+  heroValue: {
+    fontSize: 28,
+    fontWeight: "900",
+    color: Theme.textPrimaryDark,
+    fontVariant: ["tabular-nums"],
+    letterSpacing: -0.6,
+  },
+  heroMeta: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: Theme.textSecondary,
+  },
+  healthPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+    backgroundColor: Theme.cardWhite,
+  },
+  healthDot: { width: 7, height: 7, borderRadius: 4 },
+  healthText: { fontSize: 11, fontWeight: "800" },
+  heroTrack: {
+    flexDirection: "row",
+    height: 10,
+    borderRadius: 999,
+    overflow: "hidden",
+    backgroundColor: Theme.screenBackground,
+    gap: 2,
+  },
+  heroSeg: { height: "100%", borderRadius: 999, minWidth: 6 },
+  filterHint: { fontSize: 11, fontWeight: "600", color: Theme.textMuted },
+  filterBar: {
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Theme.accentGoldBorder,
+    backgroundColor: Theme.accentGoldMuted,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 6,
+  },
+  filterBarHead: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     gap: 8,
   },
-  subHead: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: Theme.textPrimaryDark,
-  },
-  subHeadSm: { fontSize: 11 },
-  subHeadInline: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: Theme.textPrimaryDark,
-    flex: 1,
-    minWidth: 0,
-  },
-  filterHint: {
+  filterBarTitle: {
     fontSize: 10,
-    fontWeight: "500",
-    color: Theme.textMuted,
+    fontWeight: "800",
+    color: Theme.textPrimaryDark,
+    textTransform: "uppercase",
+    letterSpacing: 0.6,
+  },
+  filterBarMeta: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: Theme.textPrimaryDark,
   },
   clearPill: {
     flexDirection: "row",
     alignItems: "center",
     gap: 5,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
     borderRadius: 999,
-    backgroundColor: Theme.surfaceGray,
+    backgroundColor: Theme.cardWhite,
     borderWidth: 1,
-    borderColor: Theme.borderInput,
-    minHeight: 26,
+    borderColor: Theme.accentGoldBorder,
+    minHeight: 28,
   },
   clearPillText: {
     fontSize: 10,
-    fontWeight: "700",
-    color: Theme.primary,
+    fontWeight: "800",
+    color: Theme.textPrimaryDark,
+  },
+  agingBlock: { gap: 8 },
+  subHead: {
+    fontSize: 12,
+    fontWeight: "800",
+    color: Theme.textPrimaryDark,
+  },
+  subHeadSm: { fontSize: 11 },
+  subHeadInline: {
+    fontSize: 13,
+    fontWeight: "800",
+    color: Theme.textPrimaryDark,
+    flex: 1,
+    minWidth: 0,
   },
   agingRow: {
     flexDirection: "row",
@@ -701,70 +934,100 @@ const styles = StyleSheet.create({
   agingCard: {
     flexGrow: 1,
     flexBasis: "22%",
-    minWidth: 100,
+    minWidth: 120,
     backgroundColor: Theme.cardWhite,
-    borderRadius: 8,
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: Theme.borderInput,
+    borderColor: Theme.surfaceBorder,
     borderTopWidth: 3,
-    paddingHorizontal: 10,
-    paddingVertical: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    gap: 4,
+  },
+  agingCardTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 6,
   },
   agingValue: {
-    fontSize: 15,
+    fontSize: 18,
     fontWeight: "800",
     fontVariant: ["tabular-nums"],
   },
   agingLabel: {
-    marginTop: 3,
+    fontSize: 10,
+    fontWeight: "800",
+    color: Theme.textMuted,
+    textTransform: "uppercase",
+    letterSpacing: 0.4,
+  },
+  agingMeta: {
     fontSize: 10,
     fontWeight: "600",
     color: Theme.textMuted,
   },
-  metricRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 6,
+  shareTrack: {
+    marginTop: 4,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: Theme.screenBackground,
+    overflow: "hidden",
   },
-  metricRowCompact: { gap: 6 },
+  shareFill: { height: "100%", borderRadius: 2 },
+  metricRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  metricRowCompact: { gap: 8 },
   metricChip: {
     flexGrow: 1,
     flexBasis: "22%",
-    minWidth: 70,
-    borderRadius: 6,
+    minWidth: 72,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: Theme.borderInput,
-    backgroundColor: Theme.surfaceGray,
-    paddingHorizontal: 8,
-    paddingVertical: 6,
+    borderColor: Theme.surfaceBorder,
+    backgroundColor: Theme.cardWhite,
+    paddingHorizontal: 10,
+    paddingTop: 10,
+    paddingBottom: 10,
+    overflow: "hidden",
+    position: "relative",
   },
   metricChipCompact: {
     flexBasis: "47%",
     minWidth: 0,
     maxWidth: "48.5%",
-    paddingHorizontal: 7,
-    paddingVertical: 5,
+  },
+  metricAccent: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 3,
+    backgroundColor: Theme.accentGold,
   },
   metricLabel: {
-    fontSize: 8,
-    fontWeight: "700",
-    color: Theme.textRouteCard,
+    fontSize: 9,
+    fontWeight: "800",
+    color: Theme.textMuted,
     textTransform: "uppercase",
-    letterSpacing: 0.4,
+    letterSpacing: 0.5,
   },
-  metricLabelSm: { fontSize: 7, letterSpacing: 0.3 },
+  metricLabelSm: { fontSize: 8 },
   metricValue: {
-    marginTop: 2,
-    fontSize: 11,
-    fontWeight: "700",
+    marginTop: 4,
+    fontSize: 15,
+    fontWeight: "800",
     color: Theme.textPrimaryDark,
     fontVariant: ["tabular-nums"],
   },
-  metricValueSm: { fontSize: 10, marginTop: 1 },
+  metricValueSm: { fontSize: 13 },
+  gridRow: { flexDirection: "row", gap: 12, alignItems: "stretch" },
+  gridStack: { flexDirection: "column" },
+  gridHalf: { flex: 1, minWidth: 0 },
+  gridFull: { width: "100%" },
   ledgerCard: {
-    borderRadius: 8,
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: Theme.borderInput,
+    borderColor: Theme.surfaceBorder,
     backgroundColor: Theme.cardWhite,
     overflow: "hidden",
   },
@@ -772,19 +1035,19 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 10,
-    paddingTop: 8,
-    paddingBottom: 4,
+    paddingHorizontal: 14,
+    paddingTop: 12,
+    paddingBottom: 8,
     gap: 8,
   },
-  ledgerMeta: { fontSize: 10, fontWeight: "600", color: Theme.textMuted },
+  ledgerMeta: { fontSize: 10, fontWeight: "700", color: Theme.textMuted },
   ledgerMetaSm: { fontSize: 9 },
   mobileRow: {
-    paddingHorizontal: 10,
-    paddingVertical: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Theme.borderInput,
-    gap: 2,
+    borderBottomColor: Theme.surfaceBorder,
+    gap: 3,
   },
   mobileRowTop: {
     flexDirection: "row",
@@ -795,51 +1058,48 @@ const styles = StyleSheet.create({
   mobileTripId: {
     flex: 1,
     minWidth: 0,
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "700",
     color: Theme.textPrimaryDark,
   },
   mobileDate: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "700",
     color: Theme.textPrimaryDark,
   },
   mobileAmt: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: "800",
     color: Theme.textPrimaryDark,
     fontVariant: ["tabular-nums"],
   },
   mobileDesc: {
-    fontSize: 10,
-    fontWeight: "500",
+    fontSize: 11,
+    fontWeight: "600",
     color: Theme.textPrimaryDark,
   },
   mobileMeta: {
-    fontSize: 8,
+    fontSize: 10,
     fontWeight: "500",
     color: Theme.textMuted,
-    lineHeight: 11,
+    lineHeight: 13,
   },
-  tableFull: {
-    width: "100%",
-    alignSelf: "stretch",
-  },
+  tableFull: { width: "100%", alignSelf: "stretch" },
   tableHead: {
     flexDirection: "row",
     alignItems: "center",
     width: "100%",
     gap: 8,
-    paddingHorizontal: 12,
+    paddingHorizontal: 14,
     paddingVertical: 8,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Theme.borderInput,
-    backgroundColor: Theme.surfaceGray,
+    borderBottomColor: Theme.surfaceBorder,
+    backgroundColor: Theme.screenBackground,
   },
   th: {
-    fontSize: 8,
-    fontWeight: "700",
-    color: Theme.textRouteCard,
+    fontSize: 9,
+    fontWeight: "800",
+    color: Theme.textMuted,
     textTransform: "uppercase",
     letterSpacing: 0.4,
   },
@@ -848,24 +1108,35 @@ const styles = StyleSheet.create({
     alignItems: "center",
     width: "100%",
     gap: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Theme.borderInput,
-    minHeight: 40,
+    borderBottomColor: Theme.surfaceBorder,
+    minHeight: 44,
   },
   td: {
     fontSize: 12,
-    fontWeight: "500",
+    fontWeight: "600",
     color: Theme.textPrimaryDark,
   },
-  tdBal: { fontWeight: "700", fontVariant: ["tabular-nums"] },
+  tdBal: { fontWeight: "800", fontVariant: ["tabular-nums"] },
   colDate: { width: 92, flexGrow: 0, flexShrink: 0 },
   colDesc: { flex: 1.4, minWidth: 0 },
-  colTrip: { flex: 1.15, minWidth: 0 },
   colDays: { width: 48, flexGrow: 0, flexShrink: 0, textAlign: "right" },
+  colDaysWrap: {
+    width: 56,
+    flexGrow: 0,
+    flexShrink: 0,
+    alignItems: "flex-end",
+  },
+  daysPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  daysPillText: { fontSize: 10, fontWeight: "800" },
   colAmt: {
-    width: 96,
+    width: 88,
     flexGrow: 0,
     flexShrink: 0,
     textAlign: "right",
@@ -879,10 +1150,9 @@ const styles = StyleSheet.create({
     fontVariant: ["tabular-nums"],
   },
   tripId: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: "700",
     color: Theme.textPrimaryDark,
-    letterSpacing: 0.1,
   },
   tripRoute: {
     marginTop: 2,
@@ -891,25 +1161,22 @@ const styles = StyleSheet.create({
     color: Theme.textMuted,
     lineHeight: 13,
   },
-  tripEmpty: {
-    fontSize: 11,
-    fontWeight: "500",
-    color: Theme.textMuted,
-  },
   empty: {
-    fontSize: 11,
-    fontWeight: "500",
+    fontSize: 12,
+    fontWeight: "600",
     color: Theme.textMuted,
-    padding: 12,
+    padding: 16,
   },
   moreRow: {
-    paddingVertical: 10,
+    paddingVertical: 12,
     alignItems: "center",
-    backgroundColor: Theme.surfaceGray,
+    backgroundColor: Theme.accentGoldMuted,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: Theme.accentGoldBorder,
   },
   moreText: {
-    fontSize: 10,
-    fontWeight: "700",
-    color: Theme.primary,
+    fontSize: 11,
+    fontWeight: "800",
+    color: Theme.textPrimaryDark,
   },
 });

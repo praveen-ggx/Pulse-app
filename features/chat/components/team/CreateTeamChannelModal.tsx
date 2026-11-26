@@ -43,11 +43,12 @@ type Props = {
 };
 
 function memberIdentity(m: TeamMemberCandidate): ResolvedPartyAvatarIdentity {
+  // Never fall back to userId — that hashes to a random Memoji.
   return {
     displayName: m.fullName,
     entityType: "client",
     avatarUrl: m.avatarUrl,
-    avatarSeed: m.avatarSeed || m.userId || m.fullName,
+    avatarSeed: m.avatarSeed,
   };
 }
 

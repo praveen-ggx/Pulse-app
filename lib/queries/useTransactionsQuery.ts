@@ -2,7 +2,12 @@
  * TanStack Query hooks for ledger/transactions. Cached by orgId.
  */
 import { useCallback } from 'react';
-import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query';
 import {
   getAllTransactionsByOrganizationForTotals,
   getTransactionsByOrganization,
@@ -29,6 +34,22 @@ export function useTransactionsQuery(orgId: string | null) {
     enabled: !!orgId,
     staleTime: STALE.realtime,
     refetchOnMount: refetchOnMountIfEntityListEmpty<LedgerRow[]>(),
+  });
+}
+
+/** Warm ledger cache before Customer / Partner intelligence mounts. */
+export function prefetchTransactionsList(
+  queryClient: QueryClient,
+  orgId: string,
+): Promise<void> {
+  return queryClient.prefetchQuery({
+    queryKey: queryKeys.transactions.finite(orgId),
+    staleTime: STALE.realtime,
+    queryFn: async () => {
+      const res = await getTransactionsByOrganization(orgId);
+      if (res.error) throw res.error;
+      return res.transactions;
+    },
   });
 }
 

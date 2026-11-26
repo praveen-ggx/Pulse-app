@@ -1096,6 +1096,15 @@ export default function VehicleDetailScreen({
               onDocumentsUpdated={(docs) =>
                 setVehicle((v) => (v ? { ...v, documents: docs } : null))
               }
+              presentation="sheet"
+              missionRows={missionRows.map((row) => ({
+                trip: row.trip,
+                sales: row.sales,
+                expense: row.expense,
+                profit: row.profit,
+                margin: row.margin,
+                expenseLines: row.expenseLines,
+              }))}
             />
           ) : null}
         </View>

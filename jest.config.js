@@ -75,6 +75,7 @@ module.exports = {
         '^@sentry/react-native$': '<rootDir>/__mocks__/@sentry/react-native.js',
         '^react-native-svg$': '<rootDir>/__mocks__/react-native-svg.js',
         '^lucide-react-native$': '<rootDir>/__mocks__/lucide-react-native.js',
+        '^react-native-webview$': '<rootDir>/__mocks__/react-native-webview.js',
       },
       // moti / react-native-reanimated / lottie ship untranspiled ESM, so they
       // must be transformed rather than passed through — otherwise any test

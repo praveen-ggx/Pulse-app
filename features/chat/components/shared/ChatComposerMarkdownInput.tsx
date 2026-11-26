@@ -39,6 +39,11 @@ type ChatComposerMarkdownInputProps = {
   /** Web: Enter sends; Shift+Enter inserts a newline. */
   submitOnEnter?: boolean;
   onSubmit?: () => void;
+  /**
+   * Called first for every key (web / hardware keyboard). Return true to
+   * consume it — e.g. Enter / arrows while the mention menu is open.
+   */
+  interceptKey?: (key: string) => boolean;
 } & Omit<TextInputProps, "value" | "onChangeText" | "style">;
 
 export const ChatComposerMarkdownInput = React.forwardRef<
@@ -54,6 +59,7 @@ export const ChatComposerMarkdownInput = React.forwardRef<
     submitOnEnter = false,
     onSubmit,
     onKeyPress,
+    interceptKey,
     ...rest
   },
   ref,
@@ -77,27 +83,15 @@ export const ChatComposerMarkdownInput = React.forwardRef<
 
   const handleKeyPress = useCallback(
     (e: Parameters<NonNullable<TextInputProps["onKeyPress"]>>[0]) => {
+      // Enter-to-send and mention keys are handled in the web onKeyDown below
+      // (fires earlier and is reliably cancellable). Native users tap instead.
       onKeyPress?.(e);
-      if (!submitOnEnter || !onSubmit) return;
-      if (Platform.OS !== "web") return;
-      const key = e.nativeEvent.key;
-      const shiftKey = Boolean(
-        (e.nativeEvent as { shiftKey?: boolean }).shiftKey,
-      );
-      if (key === "Enter" && !shiftKey) {
-        // Prevent newline; send instead.
-        (
-          e as unknown as { preventDefault?: () => void }
-        ).preventDefault?.();
-        onSubmit();
-      }
     },
-    [onKeyPress, onSubmit, submitOnEnter],
+    [onKeyPress],
   );
 
-  // RN-web: onKeyPress sometimes misses preventDefault for Enter; also handle onKeyDown.
-  const webEnterProps =
-    submitOnEnter && onSubmit && Platform.OS === "web"
+  const webKeyProps =
+    Platform.OS === "web" && ((submitOnEnter && onSubmit) || interceptKey)
       ? ({
           onKeyDown: (e: {
             key: string;
@@ -106,7 +100,11 @@ export const ChatComposerMarkdownInput = React.forwardRef<
             preventDefault: () => void;
           }) => {
             if (e.isComposing) return;
-            if (e.key === "Enter" && !e.shiftKey) {
+            if (interceptKey?.(e.key)) {
+              e.preventDefault();
+              return;
+            }
+            if (submitOnEnter && onSubmit && e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();
               onSubmit();
             }
@@ -129,7 +127,7 @@ export const ChatComposerMarkdownInput = React.forwardRef<
       <TextInput
         ref={ref}
         {...rest}
-        {...(webEnterProps as object)}
+        {...(webKeyProps as object)}
         value={value}
         onChangeText={onChangeText}
         onKeyPress={handleKeyPress}

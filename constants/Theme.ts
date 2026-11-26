@@ -241,8 +241,8 @@ export const Theme = {
   tabUnderline: "#FFCE44",
   /** Trips hub: unassigned pill — soft slate wash, black border (Tesla-like, not amber) */
   tripHubUnassignedPillBg: "rgba(15, 23, 42, 0.06)",
-  /** Treasury/Fiscal bottom nav active pill background (light blue) */
-  fiscalTabActiveBg: "#E5F4FB",
+  /** Active tab / fiscal pill wash — app gold (not legacy blue) */
+  fiscalTabActiveBg: "rgba(255, 206, 68, 0.22)",
 
   /** Pulse loader + mobile tab bar accent (brand ink on light / blue fills) */
   pulseIndigo: "#4D3636",

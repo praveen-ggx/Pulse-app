@@ -25,6 +25,8 @@ export type RouteTimelineStop = {
   sequence: number;
   typeLabel: string;
   location: string;
+  /** Route step label e.g. "Pickup A" / "Drop D" — shown as the primary title. */
+  caption?: string | null;
   statusLabel: string;
   statusTone: StatusTone;
   progress: RouteTimelineProgress;
@@ -164,15 +166,20 @@ export function RouteTimeline({ colors, stops, onOpenStop, onViewAll }: Props) {
                     ]}
                     numberOfLines={2}
                   >
-                    {stop.location}
+                    {stop.caption?.trim() || stop.location}
                   </Text>
                   <Text style={[styles.role, { color: colors.textMuted }]} numberOfLines={1}>
-                    {`${stop.sequence} · ${stop.typeLabel}`}
+                    {`${stop.sequence} · ${stop.typeLabel}${
+                      stop.caption?.trim() && stop.location !== stop.caption.trim()
+                        ? ` · ${stop.location}`
+                        : ''
+                    }`}
                   </Text>
                   <Text style={[styles.counts, { color: colors.textMuted }]}>
                     {countLine(stop.orderCount, stop.productCount)}
                   </Text>
-                  {!expanded && hasOrders ? (
+                  {/* Collapsed brief only for non-current stops — current expands orders. */}
+                  {!expanded && !current && hasOrders ? (
                     <Text
                       testID={`commerce-timeline-brief-${stop.id}`}
                       style={[styles.brief, { color: colors.text }]}
@@ -286,10 +293,14 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   bodyCurrent: {
-    paddingVertical: 4,
+    paddingVertical: 8,
+    marginVertical: 2,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(16, 185, 129, 0.35)',
+    backgroundColor: 'rgba(16, 185, 129, 0.06)',
   },
   bodySpaced: {
-    marginBottom: 4,
+    marginBottom: 6,
   },
   head: {
     flexDirection: 'row',

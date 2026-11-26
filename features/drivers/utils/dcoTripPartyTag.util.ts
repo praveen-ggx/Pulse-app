@@ -4,6 +4,14 @@ const DCO_PARTY_NOTE_RE =
   /<!--pulse-dco-party:(\{[^<]*\})-->/;
 
 /**
+ * Offline Wallet → Add trip accounting tip (payment-only, no tracking).
+ * Used for DCO Self and independent DRIVER indie books.
+ * Must not inflate the main Trips count on receivables / history.
+ */
+export const SELF_ACCOUNTING_NOTE_MARKER = "<!--pulse-self-accounting:1-->";
+const SELF_ACCOUNTING_NOTE_RE = /<!--pulse-self-accounting:1-->/;
+
+/**
  * `entered` = the driver typed `billed` by hand (offline flow, 2026-11-25).
  * Older tags without it carry an app-suggested amount (10% guess / trip price).
  */
@@ -129,4 +137,28 @@ export function stripDcoPartyTagFromNotes(
     .replace(DCO_PARTY_NOTE_RE, "")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
+}
+
+export function applySelfAccountingMarkerToNotes(
+  notes: string | null | undefined,
+): string {
+  const raw = String(notes ?? "").trim();
+  if (SELF_ACCOUNTING_NOTE_RE.test(raw)) return raw;
+  return raw ? `${raw}\n${SELF_ACCOUNTING_NOTE_MARKER}` : SELF_ACCOUNTING_NOTE_MARKER;
+}
+
+export function hasSelfAccountingMarker(
+  notes: string | null | undefined,
+): boolean {
+  return SELF_ACCOUNTING_NOTE_RE.test(String(notes ?? ""));
+}
+
+/**
+ * Payment-only offline accounting tip from Wallet → Add trip (DCO or indie).
+ * Marker-only so existing operational / tagged offline trips keep their Trips count.
+ */
+export function isSelfAccountingTrip(trip: {
+  notes?: string | null;
+}): boolean {
+  return hasSelfAccountingMarker(trip.notes);
 }

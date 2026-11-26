@@ -1,0 +1,5 @@
+# Membership checks once per query (RLS). Not authorized for production or preproduction.
+# Generated from production policy text of 2026-11-26; the drift guard aborts if any policy changed.
+# Rollback: docs/runbooks/membership-checks-once-per-query-rollback.sql
+# sha256 3edc6a18826f5b87f4389dcae56e78868bfcbbfe8a61c9fc0ad8e3999647065d  20271126101500_membership_checks_once_per_query.sql
+20271126101500

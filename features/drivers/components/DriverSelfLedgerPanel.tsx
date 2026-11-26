@@ -1,6 +1,6 @@
 /**
- * Fleet Owner Cash → SELF — full driver_ledger list (Business Finance-like).
- * Employer / open-trips blocks stay on Fleet for employed drivers only.
+ * Wallet Self / Receivables — offline accounting tips from Add trip.
+ * Settlement ledger rows stay off this surface; tips never inflate Trips counts.
  */
 import {
   driverBodySecondary,
@@ -8,35 +8,20 @@ import {
   driverUISemiBold,
 } from '@/constants/DriverTypography';
 import Theme from '@/constants/Theme';
-import { DriverLedgerReceiptPreviewModal, type DriverLedgerReceiptPreview } from '@/features/drivers/components/DriverLedgerReceiptPreviewModal';
-import type { DriverLedgerRow } from '@/features/drivers/services/drivers.service';
-import {
-  buildDriverLedgerReceiptDetails,
-  deriveDriverPaymentMode,
-  extractDriverPaymentUtr,
-} from '@/features/driver/tripSettlement/driverTripSettlement.util';
 import { phonePeMetaDate } from '@/features/driver/utils/driverGpayTransactions.util';
+import {
+  isSelfAccountingTrip,
+  parseDcoPartyTagFromNotes,
+} from '@/features/drivers/utils/dcoTripPartyTag.util';
+import { tripReceivableBilled } from '@/features/drivers/utils/driverPartyReceivables.util';
+import type { TripRow } from '@/features/trips/services/trips.service';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-
-const LEDGER_TYPE_LABELS: Record<string, string> = {
-  settlement: 'Settlement',
-  salary: 'Salary',
-  advance: 'Advance',
-  reimbursement: 'Reimbursement',
-  adjustment: 'Adjustment',
-  deduction: 'Deduction',
-  incentive: 'Incentive',
-  reward: 'Reward',
-};
-
-function ledgerTypeLabel(type: string): string {
-  return LEDGER_TYPE_LABELS[type] ?? (type || 'Transaction').replace(/_/g, ' ');
-}
 
 function formatSectionLabel(dateStr: string): string {
   const d = new Date(dateStr);
+  if (!Number.isFinite(d.getTime())) return 'Undated';
   const today = new Date();
   const yesterday = new Date(today);
   yesterday.setDate(yesterday.getDate() - 1);
@@ -57,9 +42,32 @@ function formatSectionLabel(dateStr: string): string {
   return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
+function tripWhen(trip: TripRow): string {
+  return (
+    String(trip.completed_at ?? '').trim() ||
+    String(trip.pickup_date ?? '').trim() ||
+    String(trip.created_at ?? '').trim() ||
+    ''
+  );
+}
+
+function cleanPlace(raw: string | null | undefined): string {
+  return String(raw ?? '')
+    .replace(/\s+/g, ' ')
+    .replace(/\s*·\s*/g, ', ')
+    .trim();
+}
+
+function partyLabel(trip: TripRow): string {
+  const noted = parseDcoPartyTagFromNotes(trip.notes)?.name?.trim();
+  if (noted) return noted;
+  const client = String(trip.client_name ?? '').trim();
+  return client || 'Untagged';
+}
+
 type Props = {
-  entries: DriverLedgerRow[];
-  orgNameById: Record<string, string>;
+  trips: TripRow[];
+  receivedByTripId?: Record<string, number>;
   tripNumberById?: Record<string, string>;
   colors: {
     text: string;
@@ -71,57 +79,114 @@ type Props = {
     borderSubtle?: string;
   };
   isDark: boolean;
+  /** Opens the payment-only offline trip sheet (party · yield · route). */
+  onAddTrip?: () => void;
+  onEditTrip?: (trip: TripRow) => void;
+  onDeleteTrip?: (trip: TripRow) => void | Promise<void>;
+  onOpenTrip?: (tripId: string) => void;
 };
 
-export function DriverSelfLedgerPanel({ entries, orgNameById, tripNumberById, colors, isDark }: Props) {
-  const [preview, setPreview] = useState<DriverLedgerReceiptPreview | null>(null);
+export function DriverSelfLedgerPanel({
+  trips,
+  receivedByTripId = {},
+  tripNumberById,
+  colors,
+  isDark,
+  onAddTrip,
+  onEditTrip,
+  onDeleteTrip,
+  onOpenTrip,
+}: Props) {
+  const selfTrips = useMemo(() => {
+    return trips
+      .filter((trip) => isSelfAccountingTrip(trip))
+      .sort((a, b) => {
+        const ta = new Date(tripWhen(a)).getTime();
+        const tb = new Date(tripWhen(b)).getTime();
+        return (Number.isFinite(tb) ? tb : 0) - (Number.isFinite(ta) ? ta : 0);
+      });
+  }, [trips]);
+
   const sections = useMemo(() => {
-    const sorted = [...entries].sort(
-      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
-    );
-    const map = new Map<string, DriverLedgerRow[]>();
-    for (const e of sorted) {
-      const key = formatSectionLabel(e.created_at);
+    const map = new Map<string, TripRow[]>();
+    for (const trip of selfTrips) {
+      const key = formatSectionLabel(tripWhen(trip) || new Date().toISOString());
       const list = map.get(key);
-      if (list) list.push(e);
-      else map.set(key, [e]);
+      if (list) list.push(trip);
+      else map.set(key, [trip]);
     }
     return [...map.entries()].map(([label, rows]) => ({ label, rows }));
-  }, [entries]);
+  }, [selfTrips]);
 
   const totals = useMemo(() => {
-    let inAmt = 0;
-    let outAmt = 0;
-    for (const e of entries) {
-      const n = Number(e.amount) || 0;
-      if (n >= 0) inAmt += n;
-      else outAmt += Math.abs(n);
+    let billed = 0;
+    let received = 0;
+    for (const trip of selfTrips) {
+      billed += tripReceivableBilled(trip);
+      received += Math.max(0, Math.round(Number(receivedByTripId[trip.id] ?? 0) || 0));
     }
-    return { inAmt: Math.round(inAmt), outAmt: Math.round(outAmt), net: Math.round(inAmt - outAmt) };
-  }, [entries]);
+    billed = Math.round(billed);
+    received = Math.round(received);
+    return { billed, received, due: Math.max(0, billed - received) };
+  }, [receivedByTripId, selfTrips]);
 
-  if (entries.length === 0) {
+  const hairline = isDark ? colors.borderSubtle ?? colors.border : Theme.borderLight;
+
+  const header = (
+    <View style={styles.titleRow}>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={[styles.title, { color: colors.text }]}>Self trips</Text>
+        <Text style={[styles.sub, { color: colors.textMuted }]}>
+          Offline accounting tips from Add trip — not in operational Trips count.
+        </Text>
+      </View>
+      {onAddTrip ? (
+        <TouchableOpacity
+          onPress={onAddTrip}
+          activeOpacity={0.88}
+          accessibilityRole="button"
+          accessibilityLabel="Add offline trip"
+          style={[
+            styles.addTripBtn,
+            { backgroundColor: colors.emeraldMuted, borderColor: colors.emerald },
+          ]}
+        >
+          <FontAwesome name="plus" size={11} color={colors.emerald} />
+          <Text style={[styles.addTripBtnText, { color: colors.emerald }]}>Add trip</Text>
+        </TouchableOpacity>
+      ) : null}
+    </View>
+  );
+
+  if (selfTrips.length === 0) {
     return (
       <View style={styles.wrap}>
-        <Text style={[styles.title, { color: colors.text }]}>Self transactions</Text>
-        <Text style={[styles.sub, { color: colors.textMuted }]}>
-          Settlements, salary, and adjustments from your ledger — same cash movements Business
-          Finance tracks.
-        </Text>
+        {header}
         <View
           style={[
             styles.emptyCard,
             {
               backgroundColor: colors.surface,
-              borderColor: isDark ? colors.borderSubtle ?? colors.border : Theme.borderLight,
+              borderColor: hairline,
             },
           ]}
         >
-          <FontAwesome name="list-alt" size={22} color={colors.textMuted} />
-          <Text style={[styles.emptyTitle, { color: colors.text }]}>No transactions yet</Text>
+          <FontAwesome name="truck" size={22} color={colors.textMuted} />
+          <Text style={[styles.emptyTitle, { color: colors.text }]}>No Self trips yet</Text>
           <Text style={[styles.emptyBody, { color: colors.textMuted }]}>
-            When trips settle or salary/incentives post, they appear here.
+            Log a payment-only tip to open receivables against a party on your book.
           </Text>
+          {onAddTrip ? (
+            <TouchableOpacity
+              onPress={onAddTrip}
+              activeOpacity={0.9}
+              accessibilityRole="button"
+              accessibilityLabel="Log offline trip"
+              style={[styles.emptyCta, { backgroundColor: colors.emerald }]}
+            >
+              <Text style={styles.emptyCtaText}>Log offline trip</Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
       </View>
     );
@@ -129,43 +194,40 @@ export function DriverSelfLedgerPanel({ entries, orgNameById, tripNumberById, co
 
   return (
     <View style={styles.wrap}>
-      <Text style={[styles.title, { color: colors.text }]}>Self transactions</Text>
-      <Text style={[styles.sub, { color: colors.textMuted }]}>
-        Your driver ledger — in, out, and adjustments.
-      </Text>
+      {header}
 
       <View
         style={[
           styles.summaryRow,
           {
             backgroundColor: colors.surface,
-            borderColor: isDark ? colors.borderSubtle ?? colors.border : Theme.borderLight,
+            borderColor: hairline,
           },
         ]}
       >
         <View style={styles.summaryCell}>
-          <Text style={[styles.summaryLabel, { color: colors.textMuted }]}>In</Text>
-          <Text style={[styles.summaryValue, { color: colors.emerald }]}>
-            ₹{totals.inAmt.toLocaleString('en-IN')}
-          </Text>
-        </View>
-        <View style={[styles.summaryDivider, { backgroundColor: isDark ? colors.borderSubtle : Theme.borderLight }]} />
-        <View style={styles.summaryCell}>
-          <Text style={[styles.summaryLabel, { color: colors.textMuted }]}>Out</Text>
+          <Text style={[styles.summaryLabel, { color: colors.textMuted }]}>Billed</Text>
           <Text style={[styles.summaryValue, { color: colors.text }]}>
-            ₹{totals.outAmt.toLocaleString('en-IN')}
+            ₹{totals.billed.toLocaleString('en-IN')}
           </Text>
         </View>
-        <View style={[styles.summaryDivider, { backgroundColor: isDark ? colors.borderSubtle : Theme.borderLight }]} />
+        <View style={[styles.summaryDivider, { backgroundColor: hairline }]} />
         <View style={styles.summaryCell}>
-          <Text style={[styles.summaryLabel, { color: colors.textMuted }]}>Net</Text>
+          <Text style={[styles.summaryLabel, { color: colors.textMuted }]}>Received</Text>
+          <Text style={[styles.summaryValue, { color: colors.emerald }]}>
+            ₹{totals.received.toLocaleString('en-IN')}
+          </Text>
+        </View>
+        <View style={[styles.summaryDivider, { backgroundColor: hairline }]} />
+        <View style={styles.summaryCell}>
+          <Text style={[styles.summaryLabel, { color: colors.textMuted }]}>Due</Text>
           <Text
             style={[
               styles.summaryValue,
-              { color: totals.net >= 0 ? colors.emerald : Theme.negative },
+              { color: totals.due > 0 ? Theme.negative : colors.emerald },
             ]}
           >
-            ₹{Math.abs(totals.net).toLocaleString('en-IN')}
+            ₹{totals.due.toLocaleString('en-IN')}
           </Text>
         </View>
       </View>
@@ -178,119 +240,143 @@ export function DriverSelfLedgerPanel({ entries, orgNameById, tripNumberById, co
               styles.group,
               {
                 backgroundColor: colors.surface,
-                borderColor: isDark ? colors.borderSubtle ?? colors.border : Theme.borderLight,
+                borderColor: hairline,
               },
             ]}
           >
-            {rows.map((entry, idx) => {
-              const raw = Number(entry.amount) || 0;
-              const isCredit = raw >= 0;
-              const abs = Math.abs(Math.round(raw));
-              const typeLabel = ledgerTypeLabel(entry.type);
-              const desc = (entry.description ?? '').trim();
-              const orgName =
-                orgNameById[String(entry.organization_id ?? '')]?.trim() || 'Self / fleet';
-              const amountLabel = `${isCredit ? '+' : '−'} ₹${abs.toLocaleString('en-IN')}`;
+            {rows.map((trip, idx) => {
+              const billed = tripReceivableBilled(trip);
+              const received = Math.max(
+                0,
+                Math.round(Number(receivedByTripId[trip.id] ?? 0) || 0),
+              );
+              const due = Math.max(0, billed - received);
+              const party = partyLabel(trip);
+              const tripDisplay =
+                tripNumberById?.[trip.id] ||
+                String(trip.trip_number ?? '').trim() ||
+                trip.id.slice(0, 8).toUpperCase();
+              const from = cleanPlace(trip.pickup_area) || '—';
+              const to = cleanPlace(trip.drop_location) || '—';
               const isLast = idx === rows.length - 1;
-              const tripId = String(entry.trip_id ?? '').trim();
-              const tripDisplay = tripId
-                ? tripNumberById?.[tripId] ?? tripId.slice(0, 8).toUpperCase()
-                : null;
-              const paymentMode = deriveDriverPaymentMode(desc) ?? '—';
-              const reference = extractDriverPaymentUtr(desc) ?? '—';
+              const amountLabel =
+                due > 0
+                  ? `Due ₹${due.toLocaleString('en-IN')}`
+                  : `+ ₹${received.toLocaleString('en-IN')}`;
+              const amountColor =
+                due > 0 ? Theme.negative : colors.emerald;
+
+              const canManage = Boolean(onEditTrip || onDeleteTrip);
+
               return (
-                <TouchableOpacity
-                  key={entry.id}
-                  activeOpacity={0.82}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${typeLabel} ${amountLabel}`}
-                  onPress={() =>
-                    setPreview({
-                      statusLabel: isCredit ? 'Payment received' : 'Payment sent',
-                      title: typeLabel,
-                      amount: abs,
-                      isIn: isCredit,
-                      partyAvatar: {
-                        name: orgName,
-                        entityType: 'supplier',
-                        initialsColorSeed: String(entry.organization_id ?? orgName),
-                      },
-                      details: buildDriverLedgerReceiptDetails({
-                        paymentDateRaw: entry.created_at,
-                        partyName: orgName,
-                        tripDisplay,
-                        paymentMode,
-                        reference,
-                      }),
-                    })
-                  }
+                <View
+                  key={trip.id}
                   style={[
                     styles.row,
                     !isLast && {
                       borderBottomWidth: StyleSheet.hairlineWidth,
-                      borderBottomColor: isDark
-                        ? colors.borderSubtle ?? colors.border
-                        : Theme.borderLight,
+                      borderBottomColor: hairline,
                     },
                   ]}
                 >
-                  <View
-                    style={[
-                      styles.iconSq,
-                      {
-                        backgroundColor: isCredit
-                          ? colors.emeraldMuted
-                          : isDark
-                            ? 'rgba(248,113,113,0.12)'
-                            : Theme.negativeMuted,
-                      },
-                    ]}
+                  <TouchableOpacity
+                    activeOpacity={0.82}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Self tip ${tripDisplay}, ${party}, ${amountLabel}`}
+                    onPress={() =>
+                      onEditTrip ? onEditTrip(trip) : onOpenTrip?.(trip.id)
+                    }
+                    disabled={!onEditTrip && !onOpenTrip}
+                    style={styles.rowMain}
                   >
-                    <FontAwesome
-                      name={isCredit ? 'arrow-down' : 'arrow-up'}
-                      size={14}
-                      color={isCredit ? colors.emerald : Theme.negative}
-                    />
-                  </View>
-                  <View style={styles.mid}>
-                    <Text style={[styles.primary, { color: colors.text }]} numberOfLines={1}>
-                      {typeLabel}
+                    <View
+                      style={[
+                        styles.iconSq,
+                        { backgroundColor: colors.emeraldMuted },
+                      ]}
+                    >
+                      <FontAwesome name="truck" size={13} color={colors.emerald} />
+                    </View>
+                    <View style={styles.mid}>
+                      <Text style={[styles.primary, { color: colors.text }]} numberOfLines={1}>
+                        {party}
+                      </Text>
+                      <Text
+                        style={[styles.secondary, { color: colors.textMuted }]}
+                        numberOfLines={2}
+                      >
+                        {tripDisplay} · {from} → {to}
+                      </Text>
+                      <Text style={[styles.meta, { color: colors.textMuted }]} numberOfLines={1}>
+                        {phonePeMetaDate(tripWhen(trip))}
+                        {` · Billed ₹${billed.toLocaleString('en-IN')}`}
+                        {received > 0 ? ` · Recd ₹${received.toLocaleString('en-IN')}` : ''}
+                      </Text>
+                    </View>
+                    <Text
+                      style={[styles.amount, { color: amountColor }]}
+                      numberOfLines={2}
+                    >
+                      {amountLabel}
                     </Text>
-                    <Text style={[styles.secondary, { color: colors.textMuted }]} numberOfLines={2}>
-                      {desc || orgName}
-                    </Text>
-                    <Text style={[styles.meta, { color: colors.textMuted }]} numberOfLines={1}>
-                      {phonePeMetaDate(entry.created_at)}
-                      {desc ? ` · ${orgName}` : ''}
-                    </Text>
-                  </View>
-                  <Text
-                    style={[
-                      styles.amount,
-                      { color: isCredit ? colors.emerald : colors.text },
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {amountLabel}
-                  </Text>
-                </TouchableOpacity>
+                  </TouchableOpacity>
+                  {canManage ? (
+                    <View style={styles.actions}>
+                      {onEditTrip ? (
+                        <TouchableOpacity
+                          onPress={() => onEditTrip(trip)}
+                          activeOpacity={0.85}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Edit Self tip ${tripDisplay}`}
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                          style={[
+                            styles.actionBtn,
+                            {
+                              backgroundColor: colors.emeraldMuted,
+                              borderColor: colors.emerald,
+                            },
+                          ]}
+                        >
+                          <FontAwesome name="pencil" size={12} color={colors.emerald} />
+                        </TouchableOpacity>
+                      ) : null}
+                      {onDeleteTrip ? (
+                        <TouchableOpacity
+                          onPress={() => void onDeleteTrip(trip)}
+                          activeOpacity={0.85}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Delete Self tip ${tripDisplay}`}
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                          style={[
+                            styles.actionBtn,
+                            {
+                              backgroundColor: Theme.negativeMuted,
+                              borderColor: Theme.negative,
+                            },
+                          ]}
+                        >
+                          <FontAwesome name="trash-o" size={12} color={Theme.negative} />
+                        </TouchableOpacity>
+                      ) : null}
+                    </View>
+                  ) : null}
+                </View>
               );
             })}
           </View>
         </View>
       ))}
-
-      <DriverLedgerReceiptPreviewModal
-        visible={!!preview}
-        receipt={preview}
-        onClose={() => setPreview(null)}
-      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   wrap: { gap: 10 },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
   title: {
     ...driverUIBold,
     fontSize: 12,
@@ -301,7 +387,36 @@ const styles = StyleSheet.create({
     ...driverBodySecondary,
     fontSize: 11,
     lineHeight: 15,
-    marginTop: -4,
+    marginTop: 2,
+  },
+  addTripBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    minHeight: 32,
+  },
+  addTripBtnText: {
+    ...driverUISemiBold,
+    fontSize: 11,
+    letterSpacing: 0.2,
+  },
+  emptyCta: {
+    marginTop: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 10,
+    minHeight: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyCtaText: {
+    ...driverUIBold,
+    fontSize: 13,
+    color: Theme.buttonDarkText,
   },
   summaryRow: {
     flexDirection: 'row',
@@ -346,11 +461,14 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   row: {
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    gap: 8,
+  },
+  rowMain: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 11,
   },
   iconSq: {
     width: 32,
@@ -376,10 +494,25 @@ const styles = StyleSheet.create({
   },
   amount: {
     ...driverUIBold,
-    fontSize: 12,
+    fontSize: 11,
     letterSpacing: -0.2,
     maxWidth: 110,
     textAlign: 'right',
+  },
+  actions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 8,
+    paddingLeft: 42,
+  },
+  actionBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: StyleSheet.hairlineWidth,
   },
   emptyCard: {
     alignItems: 'center',

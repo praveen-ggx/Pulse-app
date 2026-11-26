@@ -2274,12 +2274,18 @@ export default function DriverRadarScreen() {
   const canPeekAssignmentSheet = Boolean(showNewAssignmentCard && !otpClaimTripId);
   const canPeekSheetForMap = canMinimizeMissionSheet || canPeekAssignmentSheet;
   const missionSheetCollapsed = canPeekSheetForMap && missionSheetIndex <= 0;
-  const commerceOnMap = Boolean(
-    (activeMission && isCommerceDriverTrip(activeMission)) ||
-      (isAcceptedIncomingFlow &&
-        effectiveFirstIncoming &&
-        isCommerceDriverTrip(effectiveFirstIncoming)),
-  );
+  /** Active commerce multi-order job — full-page flow, never the map sheet. */
+  const commerceJobTrip =
+    activeMission && isCommerceDriverTrip(activeMission)
+      ? activeMission
+      : effectiveFirstIncoming &&
+          acceptedTripId &&
+          String(effectiveFirstIncoming.id).toLowerCase() ===
+            String(acceptedTripId).toLowerCase() &&
+          isCommerceDriverTrip(effectiveFirstIncoming)
+        ? effectiveFirstIncoming
+        : null;
+  const commerceOnMap = Boolean(commerceJobTrip);
   useEffect(() => {
     if (!canMinimizeMissionSheet) return;
     const start = 1;
@@ -2366,16 +2372,17 @@ export default function DriverRadarScreen() {
     };
   }, [activeMission, showNewAssignmentCard, effectiveFirstIncoming?.id]);
 
-  // Show map shell for active mission, incoming assignment (including load-based pending OTP),
-  // or assignment feedback. Commerce uses the same map, with a summary sheet.
+  // Show map shell for FTL / assignment flows only. Commerce multi-order is a
+  // full-page job flow (no map peek / sheet) — same contract as DriverDashboard.
   const shouldShowMap = Boolean(
-    activeMission ||
-      isAcceptedIncomingFlow ||
-      otpClaimTripId ||
-      (effectiveFirstIncoming &&
-        !assignableTripsNotifyOnlyAfterMission &&
-        (hasSingleAssignableIncomingTrip || hasAssignableIncomingTrip)) ||
-      assignmentFeedback != null,
+    !commerceJobTrip &&
+      (activeMission ||
+        isAcceptedIncomingFlow ||
+        otpClaimTripId ||
+        (effectiveFirstIncoming &&
+          !assignableTripsNotifyOnlyAfterMission &&
+          (hasSingleAssignableIncomingTrip || hasAssignableIncomingTrip)) ||
+        assignmentFeedback != null),
   );
 
   /** Idle dashboard map card — preview current area when not in trip map mode. */
@@ -5312,7 +5319,13 @@ export default function DriverRadarScreen() {
                     collapsed: missionSheetCollapsed,
                     onToggleCollapse: expandMissionSheetFromPeek,
                   }
-                : {})}
+                : isCommerceDriverTrip(activeMission)
+                  ? {
+                      edgeToEdge: true,
+                      variant: "page" as const,
+                      collapsed: false,
+                    }
+                  : {})}
               onExpense={() => {
                 router.push(ROUTES.tripOtherExpenseEntry(activeMission.id) as Href);
               }}
@@ -5366,7 +5379,13 @@ export default function DriverRadarScreen() {
                     collapsed: missionSheetCollapsed,
                     onToggleCollapse: expandMissionSheetFromPeek,
                   }
-                : {})}
+                : isCommerceDriverTrip(effectiveFirstIncoming)
+                  ? {
+                      edgeToEdge: true,
+                      variant: "page" as const,
+                      collapsed: false,
+                    }
+                  : {})}
               onExpense={() => {
                 router.push(
                   ROUTES.tripOtherExpenseEntry(effectiveFirstIncoming.id) as Href,

@@ -16,26 +16,47 @@ export type TagPartyListRow = {
   phone?: string | null;
 };
 
-/** Device-saved parties plus parties already on this driver's Self trips. */
+function mergePartyRow(
+  byName: Map<string, TagPartyListRow>,
+  row: { id?: string | null; name?: string | null; phone?: string | null },
+) {
+  const name = String(row.name ?? "").trim();
+  if (!name) return;
+  const key = name.toLowerCase();
+  const id = String(row.id ?? "").trim() || key;
+  const phone = row.phone ?? null;
+  const prev = byName.get(key);
+  if (!prev) {
+    byName.set(key, { id, name, phone });
+    return;
+  }
+  // Prefer real book/server ids over local offline keys; keep a phone if we learn one.
+  const preferId =
+    (/^[0-9a-f-]{36}$/i.test(id) && !/^[0-9a-f-]{36}$/i.test(prev.id)) || !prev.id;
+  byName.set(key, {
+    id: preferId ? id : prev.id,
+    name: prev.name || name,
+    phone: prev.phone || phone,
+  });
+}
+
+/**
+ * Parties for offline Add trip / tag pickers.
+ * Local cache + trip shippers. Book parties (DCO Self / indie) are merged by the
+ * caller so this util stays free of receivable-service import edges.
+ */
 export async function listTagPartyChoices(
   userId: string | undefined,
+  bookParties: readonly TagPartyListRow[] = [],
 ): Promise<TagPartyListRow[]> {
   const [local, fromTrips] = await Promise.all([
     listDriverOfflineParties().catch(() => []),
     listSelectableShippers(userId),
   ]);
   const byName = new Map<string, TagPartyListRow>();
-  for (const row of local) {
-    const name = row.name.trim();
-    if (!name) continue;
-    byName.set(name.toLowerCase(), { id: row.id, name, phone: row.phone ?? null });
-  }
-  for (const row of fromTrips) {
-    const name = row.name.trim();
-    const key = name.toLowerCase();
-    if (!name || byName.has(key)) continue;
-    byName.set(key, { id: row.id, name, phone: null });
-  }
+  for (const row of local) mergePartyRow(byName, row);
+  for (const row of bookParties) mergePartyRow(byName, row);
+  for (const row of fromTrips) mergePartyRow(byName, row);
   return [...byName.values()];
 }
 

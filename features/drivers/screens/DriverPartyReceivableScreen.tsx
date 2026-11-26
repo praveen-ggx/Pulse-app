@@ -26,6 +26,7 @@ import {
 } from "@/features/drivers/utils/driverPartyAvatar.util";
 import {
   buildDriverPartyReceivables,
+  isSelfAccountingTrip,
   isTripTaggedToParty,
   preferPartyDisplayName,
   tripNeedsPartyTag,
@@ -176,6 +177,8 @@ export default function DriverPartyReceivableScreen() {
   const [partyNameByTripId, setPartyNameByTripId] = useState<Record<string, string>>({});
   const [linkedDrivers, setLinkedDrivers] = useState<driversService.DriverRow[]>([]);
   const [tagTrip, setTagTrip] = useState<tripsService.TripRow | null>(null);
+  /** Default = operational trips only; Self/Offline tips are opt-in. */
+  const [listFilter, setListFilter] = useState<"trips" | "self">("trips");
   const hasLoadedRef = useRef(false);
 
   const load = useCallback(async () => {
@@ -276,6 +279,23 @@ export default function DriverPartyReceivableScreen() {
         : [],
     [trips, receivedByTripId, isFleetDispatched, partyId],
   );
+
+  const operationalPartyTrips = useMemo(
+    () => partyTrips.filter((line) => !isSelfAccountingTrip(line.trip)),
+    [partyTrips],
+  );
+  const selfPartyTrips = useMemo(
+    () => partyTrips.filter((line) => isSelfAccountingTrip(line.trip)),
+    [partyTrips],
+  );
+  const visiblePartyTrips =
+    listFilter === "self" ? selfPartyTrips : operationalPartyTrips;
+
+  useEffect(() => {
+    if (listFilter === "self" && selfPartyTrips.length === 0) {
+      setListFilter("trips");
+    }
+  }, [listFilter, selfPartyTrips.length]);
 
   const tripNumbers = useMemo(() => buildDriverTripNumberMap(trips), [trips]);
   const [avatar, setAvatar] = useState<DriverPartyAvatarFields>(EMPTY_DRIVER_PARTY_AVATAR);
@@ -385,7 +405,67 @@ export default function DriverPartyReceivableScreen() {
         </View>
       </View>
 
-      <Text style={styles.sectionTitle}>Receivables</Text>
+      <View style={styles.sectionHeader}>
+        <Text style={styles.sectionTitle}>Receivables</Text>
+        {selfPartyTrips.length > 0 ? (
+          <View
+            style={styles.filterRow}
+            accessibilityRole="tablist"
+            accessibilityLabel="Receivable trip filter"
+          >
+            {(
+              [
+                {
+                  id: "trips" as const,
+                  label: "Trips",
+                  count: operationalPartyTrips.length,
+                },
+                {
+                  id: "self" as const,
+                  label: "Self",
+                  count: selfPartyTrips.length,
+                },
+              ] as const
+            ).map((tab) => {
+              const active = listFilter === tab.id;
+              return (
+                <Pressable
+                  key={tab.id}
+                  onPress={() => setListFilter(tab.id)}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: active }}
+                  accessibilityLabel={`${tab.label}, ${tab.count}`}
+                  style={({ pressed }) => [
+                    styles.filterChip,
+                    active && styles.filterChipActive,
+                    pressed && { opacity: 0.88 },
+                  ]}
+                  hitSlop={4}
+                >
+                  <Text
+                    style={[styles.filterChipLabel, active && styles.filterChipLabelActive]}
+                    numberOfLines={1}
+                  >
+                    {tab.label}
+                  </Text>
+                  <View
+                    style={[styles.filterCount, active && styles.filterCountActive]}
+                  >
+                    <Text
+                      style={[
+                        styles.filterCountText,
+                        active && styles.filterCountTextActive,
+                      ]}
+                    >
+                      {tab.count}
+                    </Text>
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : null}
+      </View>
       <View style={styles.table}>
         <View style={styles.head}>
           <View style={styles.missionHead}>
@@ -396,11 +476,15 @@ export default function DriverPartyReceivableScreen() {
             <Text style={[styles.headCell, styles.moneyHeadCell]}>Due</Text>
           </View>
         </View>
-        {partyTrips.length === 0 ? (
-          <Text style={styles.empty}>No trips for this party.</Text>
+        {visiblePartyTrips.length === 0 ? (
+          <Text style={styles.empty}>
+            {listFilter === "self"
+              ? "No Self / offline tips for this party."
+              : "No trips for this party."}
+          </Text>
         ) : (
-          partyTrips.map((line, idx) => {
-            const last = idx === partyTrips.length - 1;
+          visiblePartyTrips.map((line, idx) => {
+            const last = idx === visiblePartyTrips.length - 1;
             const tripNo = getDriverTripDisplayNumber(line.trip, tripNumbers);
             const partyName = tripReceivablePartyName(line.trip);
             const showParty =
@@ -413,6 +497,7 @@ export default function DriverPartyReceivableScreen() {
             // still records what they got — the amount is never calculated.
             const amountNotEntered =
               !isMarketplace && line.billed === 0 && line.received === 0;
+            const isSelfTip = listFilter === "self";
             const canCapture =
               !needsTag &&
               (line.due > 0 || amountNotEntered) &&
@@ -430,7 +515,7 @@ export default function DriverPartyReceivableScreen() {
                   style={styles.missionCell}
                   onPress={() => router.push(`/driver-trip/${line.trip.id}`)}
                   accessibilityRole="button"
-                  accessibilityLabel={`Open trip ${tripNo}${showParty ? `, ${partyName}` : ""}`}
+                  accessibilityLabel={`Open trip ${tripNo}${isSelfTip ? ", self accounting" : ""}${showParty ? `, ${partyName}` : ""}`}
                 >
                   <View style={styles.rowAvatar}>
                     <EntityAvatar
@@ -662,13 +747,76 @@ const styles = StyleSheet.create({
     letterSpacing: -0.35,
     fontVariant: ["tabular-nums"],
   },
+  sectionHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+    marginBottom: 8,
+    minHeight: 28,
+  },
   sectionTitle: {
     fontSize: 10,
     fontWeight: "800",
     letterSpacing: 0.6,
     textTransform: "uppercase",
     color: Theme.textMuted,
-    marginBottom: 8,
+    flexShrink: 0,
+  },
+  filterRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    flexShrink: 1,
+  },
+  filterChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    minHeight: 28,
+    paddingLeft: 10,
+    paddingRight: 6,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: Theme.surfaceGray,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+  },
+  filterChipActive: {
+    backgroundColor: Theme.driverEmeraldMuted,
+    borderColor: Theme.driverEmerald,
+  },
+  filterChipLabel: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: Theme.textMuted,
+  },
+  filterChipLabelActive: {
+    color: Theme.driverEmeraldDark,
+  },
+  filterCount: {
+    minWidth: 18,
+    height: 18,
+    paddingHorizontal: 5,
+    borderRadius: 9,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: Theme.cardWhite,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+  },
+  filterCountActive: {
+    backgroundColor: Theme.driverEmerald,
+    borderColor: Theme.driverEmerald,
+  },
+  filterCountText: {
+    fontSize: 10,
+    fontWeight: "800",
+    color: Theme.textMuted,
+    fontVariant: ["tabular-nums"],
+  },
+  filterCountTextActive: {
+    color: Theme.textOnPrimary,
   },
   table: {
     backgroundColor: Theme.screenBackground,

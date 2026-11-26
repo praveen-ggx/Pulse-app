@@ -55,3 +55,8 @@ Server + app three-surface RBAC is implemented and applied on **preprod**. Criti
 ## Update 2026-11-26 — P0 closure
 
 P0-1 three-session matrix **PASS**; P0-2 authenticated Realtime revoke **PASS**; P1 host-dispatcher **PASS** on preprod. See `changes/evidence/chat-v2-production-release/GATE_REPORT.md`. Production migrate/merge/deploy still gated on verified prod apply.
+
+
+## Update 2026-11-26 — CI billing block
+
+**BLOCKED — ACTIONS BILLING.** Security P0/P1 PASS; required GitHub Actions jobs do not start (payment/spending limit on Actions-paying account). Owner `nihas-gogox` (repo admin) must fix Billing & plans, then re-run checks. Production migrate/merge/deploy not started. See `changes/evidence/chat-v2-production-release/GATE_REPORT.md`.

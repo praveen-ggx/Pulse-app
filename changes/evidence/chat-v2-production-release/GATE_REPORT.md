@@ -5,7 +5,7 @@
 | Field | Value |
 |---|---|
 | Report UTC | 2026-11-26 |
-| Branch tip | `700d562df47c7b42d4ba3897807e6f31467a1810` |
+| Branch tip | `ef4c2c1f0e3ff4c21f4968aceeb059785a2f0e0f` |
 | Docs parent | `1227c3e437059f82ed96d2b6e15232efec5c183b` |
 | Implementation | `f738407007a1a09ad3ee22f0803008145ea32c88` |
 | Branch | `release/2026-11-26-chat-v2-rbac` |
@@ -32,9 +32,11 @@
 - Command/result: not run — no authenticated Realtime/JWT harness
 - Note: RLS SQL / `fn_chat_can_access_conversation` probes ≠ live WebSocket revocation
 
-## P0-3 Typecheck vs comparable baseline
+## P0-3 Typecheck regression (not clean)
 
-**Status: PASS**
+**Status: Typecheck regression: PASS (346 baseline, NEW=0)**
+
+This is a **baseline match**, not a clean typecheck. `tsc` exit 2; 346 existing `error TS` locations remain.
 
 ```
 NODE_OPTIONS=--max-old-space-size=8192 ./node_modules/.bin/tsc --noEmit -p tsconfig.json
@@ -45,6 +47,7 @@ NODE_OPTIONS=--max-old-space-size=8192 ./node_modules/.bin/tsc --noEmit -p tscon
 | Merge-base `39c4784b4` (nihas V1) | 346 |
 | Candidate (impl+docs) | 346 |
 | NEW_ERROR_LOCATIONS | 0 |
+| tsc exit (candidate) | 2 |
 
 Evidence: `04-typecheck.txt`. Historical ~344 re-established as **346**.
 
@@ -100,4 +103,4 @@ Evidence: `06-legacy-trip-send.md`.
 | Merge PR #186 | NOT RUN — **KEEP OPEN** |
 | Netlify production deployment ID | NOT RUN |
 
-**Overall: BLOCKED** on P0-1 and P0-2.
+**Overall: BLOCKED** on P0-1 (three-session) and P0-2 (Realtime WS revocation). P0-3 regression PASS; P0-4 `build:ci` PASS. PR #186 stays open.

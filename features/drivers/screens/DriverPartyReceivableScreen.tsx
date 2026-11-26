@@ -28,6 +28,7 @@ import {
   buildDriverPartyReceivables,
   isSelfAccountingTrip,
   isTripTaggedToParty,
+  normalizePartyNameKey,
   preferPartyDisplayName,
   tripNeedsPartyTag,
   tripReceivablePartyName,
@@ -36,7 +37,6 @@ import {
 import * as tripsService from "@/features/trips/services/trips.service";
 import { showAppAlert } from "@/lib/appAlert";
 import { ROUTES } from "@/lib/routes";
-import { useSafeBack } from "@/lib/useSafeBack";
 import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { ArrowDownLeft, ArrowUpRight, Tag, type LucideIcon } from "lucide-react-native";
@@ -164,9 +164,21 @@ function ScoreMoneyCell({
   );
 }
 
+function partyIdNameSlug(partyId: string): string | null {
+  const rest = partyId.startsWith("shipper:")
+    ? partyId.slice("shipper:".length)
+    : partyId;
+  if (rest.startsWith("name:")) return rest.slice("name:".length) || null;
+  if (rest.startsWith("offline:")) return rest.slice("offline:".length) || null;
+  return null;
+}
+
 export default function DriverPartyReceivableScreen() {
   const router = useRouter();
-  const onBack = useSafeBack(ROUTES.driverWalletSelf());
+  /** Always return to Self earnings — never pop onto a stacked empty receivable. */
+  const onBack = useCallback(() => {
+    router.replace(ROUTES.driverWalletSelf() as never);
+  }, [router]);
   const { partyId: partyIdParam } = useLocalSearchParams<{ partyId?: string }>();
   const partyId = decodePartyId(partyIdParam);
   const { profile } = useAuth();
@@ -261,23 +273,57 @@ export default function DriverPartyReceivableScreen() {
     [linkedDrivers],
   );
 
-  const party = useMemo(
+  const partyRows = useMemo(
     () =>
       buildDriverPartyReceivables(
         trips,
         receivedByTripId,
         isFleetDispatched,
         partyNameByTripId,
-      ).find((row) => row.id === partyId) ?? null,
-    [trips, receivedByTripId, isFleetDispatched, partyNameByTripId, partyId],
+      ),
+    [trips, receivedByTripId, isFleetDispatched, partyNameByTripId],
   );
+
+  const party = useMemo(() => {
+    const exact = partyRows.find((row) => row.id === partyId) ?? null;
+    if (exact) return exact;
+    // Stale offline:/name: ids after coalesce — recover by commercial name slug.
+    const slug = partyIdNameSlug(partyId);
+    if (!slug) return null;
+    return (
+      partyRows.find((row) => {
+        const key = normalizePartyNameKey(row.name).replace(/\s+/g, "-");
+        return key === slug || key.startsWith(`${slug}-`) || slug.startsWith(`${key}-`);
+      }) ?? null
+    );
+  }, [partyId, partyRows]);
+
+  // Empty orphan receivable (no matching party) — leave the stack; go to Self.
+  useEffect(() => {
+    if (loading) return;
+    if (!partyId) {
+      router.replace(ROUTES.driverWalletSelf() as never);
+      return;
+    }
+    if (!party) {
+      router.replace(ROUTES.driverWalletSelf() as never);
+    }
+  }, [loading, party, partyId, router]);
+
+  const resolvedPartyId = party?.id ?? partyId;
 
   const partyTrips = useMemo(
     () =>
-      partyId
-        ? tripsForDriverParty(trips, receivedByTripId, isFleetDispatched, partyId)
+      resolvedPartyId
+        ? tripsForDriverParty(
+            trips,
+            receivedByTripId,
+            isFleetDispatched,
+            resolvedPartyId,
+            party?.name,
+          )
         : [],
-    [trips, receivedByTripId, isFleetDispatched, partyId],
+    [trips, receivedByTripId, isFleetDispatched, resolvedPartyId, party?.name],
   );
 
   const operationalPartyTrips = useMemo(

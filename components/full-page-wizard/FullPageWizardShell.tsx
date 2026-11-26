@@ -11,7 +11,7 @@ import {
   type ViewStyle,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ArrowLeft } from "lucide-react-native";
+import { ArrowLeft, X } from "lucide-react-native";
 
 import Theme from "@/constants/Theme";
 import Layout from "@/constants/Layout";
@@ -36,6 +36,9 @@ export interface FullPageWizardShellProps {
   stepTotal?: number;
   onBack: () => void;
   backLabel?: string;
+  /** When set, shows a Close (X) control in the header to dismiss the whole flow. */
+  onClose?: () => void;
+  closeLabel?: string;
   progress?: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
@@ -106,6 +109,8 @@ export function FullPageWizardShell({
   stepTotal,
   onBack,
   backLabel = "← Back",
+  onClose,
+  closeLabel = "Close",
   progress,
   children,
   footer,
@@ -280,20 +285,40 @@ export function FullPageWizardShell({
             {title}
           </Text>
         </View>
-        {stepLabel ? (
-          <View style={styles.headerStepBadge}>
-            <Text
+        <View style={styles.headerRightCluster}>
+          {stepLabel ? (
+            <View style={styles.headerStepBadge}>
+              <Text
+                style={[
+                  styles.headerStepText,
+                  isMobileWizardLayout && styles.headerStepTextMobile,
+                ]}
+              >
+                {stepLabel}
+              </Text>
+            </View>
+          ) : onClose ? null : (
+            <View style={styles.headerStepBadgeSpacer} />
+          )}
+          {onClose ? (
+            <Pressable
               style={[
-                styles.headerStepText,
-                isMobileWizardLayout && styles.headerStepTextMobile,
+                styles.headerCloseBtn,
+                isMobileWizardLayout && styles.headerCloseBtnMobile,
               ]}
+              onPress={onClose}
+              accessibilityRole="button"
+              accessibilityLabel={closeLabel}
+              hitSlop={8}
             >
-              {stepLabel}
-            </Text>
-          </View>
-        ) : (
-          <View style={styles.headerStepBadgeSpacer} />
-        )}
+              <X
+                size={isMobileWizardLayout ? 16 : 18}
+                color={Theme.textPrimaryDark}
+                strokeWidth={2.5}
+              />
+            </Pressable>
+          ) : null}
+        </View>
       </View>
 
       {subtitle && !isKeypadStep ? (

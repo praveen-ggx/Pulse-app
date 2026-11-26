@@ -1,5 +1,8 @@
+import { listDcoSelfParties } from "@/features/dco-self/services/dcoSelfReceivable.service";
+import { listDriverIndieParties } from "@/features/driver-indie/services/driverIndieReceivable.service";
 import { listDriverOfflineParties } from "@/features/drivers/offline/driverOfflineParty";
 import * as driversService from "@/features/drivers/services/drivers.service";
+import type { OfflinePaymentTripBook } from "@/features/drivers/services/driverOfflinePaymentTrip.service";
 import {
   MARKETPLACE_PARTY_ID,
   UNTAGGED_PARTY_ID,
@@ -16,26 +19,65 @@ export type TagPartyListRow = {
   phone?: string | null;
 };
 
-/** Device-saved parties plus parties already on this driver's Self trips. */
+function mergePartyRow(
+  byName: Map<string, TagPartyListRow>,
+  row: { id?: string | null; name?: string | null; phone?: string | null },
+) {
+  const name = String(row.name ?? "").trim();
+  if (!name) return;
+  const key = name.toLowerCase();
+  const id = String(row.id ?? "").trim() || key;
+  const phone = row.phone ?? null;
+  const prev = byName.get(key);
+  if (!prev) {
+    byName.set(key, { id, name, phone });
+    return;
+  }
+  // Prefer real book/server ids over local offline keys; keep a phone if we learn one.
+  const preferId =
+    (/^[0-9a-f-]{36}$/i.test(id) && !/^[0-9a-f-]{36}$/i.test(prev.id)) || !prev.id;
+  byName.set(key, {
+    id: preferId ? id : prev.id,
+    name: prev.name || name,
+    phone: prev.phone || phone,
+  });
+}
+
+/**
+ * Parties for offline Add trip / tag pickers.
+ * Local cache + trip shippers + the caller's book (DCO Self or indie).
+ */
 export async function listTagPartyChoices(
   userId: string | undefined,
+  book?: OfflinePaymentTripBook | null,
 ): Promise<TagPartyListRow[]> {
-  const [local, fromTrips] = await Promise.all([
+  const bookPartiesPromise =
+    book === "driver_indie"
+      ? listDriverIndieParties()
+          .then((r) => r.parties ?? [])
+          .catch(() => [])
+      : book === "dco_self"
+        ? listDcoSelfParties()
+            .then((r) => r.parties ?? [])
+            .catch(() => [])
+        : Promise.all([
+            listDriverIndieParties()
+              .then((r) => r.parties ?? [])
+              .catch(() => []),
+            listDcoSelfParties()
+              .then((r) => r.parties ?? [])
+              .catch(() => []),
+          ]).then(([a, b]) => [...a, ...b]);
+
+  const [local, fromTrips, fromBook] = await Promise.all([
     listDriverOfflineParties().catch(() => []),
     listSelectableShippers(userId),
+    bookPartiesPromise,
   ]);
   const byName = new Map<string, TagPartyListRow>();
-  for (const row of local) {
-    const name = row.name.trim();
-    if (!name) continue;
-    byName.set(name.toLowerCase(), { id: row.id, name, phone: row.phone ?? null });
-  }
-  for (const row of fromTrips) {
-    const name = row.name.trim();
-    const key = name.toLowerCase();
-    if (!name || byName.has(key)) continue;
-    byName.set(key, { id: row.id, name, phone: null });
-  }
+  for (const row of local) mergePartyRow(byName, row);
+  for (const row of fromBook) mergePartyRow(byName, row);
+  for (const row of fromTrips) mergePartyRow(byName, row);
   return [...byName.values()];
 }
 

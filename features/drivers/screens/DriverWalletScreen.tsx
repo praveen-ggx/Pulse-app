@@ -5,6 +5,7 @@ import { SearchBar } from '@/components/SearchBar';
 import { DriverWalletEarningsPanel } from '@/features/drivers/components/DriverWalletEarningsPanel';
 import { DriverSelfLedgerPanel } from '@/features/drivers/components/DriverSelfLedgerPanel';
 import { DriverSelfReceivablesPanel } from '@/features/drivers/components/DriverSelfReceivablesPanel';
+import { DriverLogOfflineTripSheet } from '@/features/drivers/components/DriverLogOfflineTripSheet';
 import { DriverPreDcoFleetHistoryView } from '@/features/drivers/components/DriverPreDcoFleetHistoryView';
 import {
   buildDriverPartyReceivables,
@@ -261,6 +262,7 @@ export default function DriverWalletScreen() {
   const [earningsPdfSharingTripId, setEarningsPdfSharingTripId] = useState<string | null>(null);
   const [claimAllLoading, setClaimAllLoading] = useState(false);
   const [formerFleetHistoryOpen, setFormerFleetHistoryOpen] = useState(false);
+  const [logOfflineTripOpen, setLogOfflineTripOpen] = useState(false);
 
   const [mainTab, setMainTab] = useState<'fleet' | 'cash' | 'earnings'>('fleet');
   const walletParams = useLocalSearchParams<{ tab?: string }>();
@@ -509,9 +511,18 @@ export default function DriverWalletScreen() {
   useEffect(() => {
     publishSelectableShippers(selectableShippersFromReceivables(selfPartyReceivables));
   }, [selfPartyReceivables]);
+  const offlineTripBook = canManageDcoSelfBook
+    ? ('dco_self' as const)
+    : canManageIndieBook
+      ? ('driver_indie' as const)
+      : null;
+  const offlineTripDriver = useMemo(() => {
+    const active = linkedDrivers.find((d) => !d.left_at) ?? linkedDrivers[0] ?? null;
+    return active;
+  }, [linkedDrivers]);
   const addClientPartyActions = useMemo((): PartySpeedDialAction[] => {
     if (!canTagOfflineParty) return [];
-    return [
+    const actions: PartySpeedDialAction[] = [
       {
         id: 'customers',
         label: 'Add client',
@@ -520,7 +531,17 @@ export default function DriverWalletScreen() {
         onPress: () => router.push(ROUTES.driverAddClient() as never),
       },
     ];
-  }, [canTagOfflineParty, router]);
+    if (offlineTripBook) {
+      actions.unshift({
+        id: 'trips',
+        label: 'Add trip',
+        icon: 'truck',
+        accessibilityLabel: 'Add offline payment trip',
+        onPress: () => setLogOfflineTripOpen(true),
+      });
+    }
+    return actions;
+  }, [canTagOfflineParty, offlineTripBook, router]);
 
   const sortedLedgerEntries = useMemo(() => {
     return [...ledgerEntries].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
@@ -3156,14 +3177,21 @@ export default function DriverWalletScreen() {
               isFleetDispatched={isFleetDispatchedTrip}
               colors={colors}
               isDark={isDark}
+              audience={canManageIndieBook && !canManageDcoSelfBook ? "indie" : "dco"}
               hideSummary
             />
             <DriverSelfLedgerPanel
-              entries={ledgerEntries}
-              orgNameById={orgNameById}
+              trips={trips}
+              receivedByTripId={receivedByTripId}
               tripNumberById={driverTripNumberById}
               colors={colors}
               isDark={isDark}
+              onAddTrip={
+                canTagOfflineParty && offlineTripBook
+                  ? () => setLogOfflineTripOpen(true)
+                  : undefined
+              }
+              onOpenTrip={(tripId) => router.push(`/driver-trip/${tripId}` as never)}
             />
           </View>
         ) : (
@@ -3976,6 +4004,20 @@ export default function DriverWalletScreen() {
         tone="driver"
         addPartyLabel={canManageIndieBook && !canManageDcoSelfBook ? 'Add customer' : 'Add party'}
         closeLabel={canManageIndieBook && !canManageDcoSelfBook ? 'Close add customer' : 'Close add party'}
+      />
+    ) : null}
+
+    {offlineTripBook ? (
+      <DriverLogOfflineTripSheet
+        visible={logOfflineTripOpen}
+        onClose={() => setLogOfflineTripOpen(false)}
+        book={offlineTripBook}
+        driverId={offlineTripDriver?.id ?? null}
+        organizationId={offlineTripDriver?.organization_id ?? null}
+        trips={trips}
+        onCreated={() => {
+          requestWalletRefresh({ force: true });
+        }}
       />
     ) : null}
 

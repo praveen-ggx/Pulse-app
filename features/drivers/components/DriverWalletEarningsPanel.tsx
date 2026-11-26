@@ -24,7 +24,10 @@ import {
   buildBulkEarningsPaymentFollowUpHtml,
   buildEarningsPaymentFollowUpHtml,
 } from "@/features/driver/utils/driverPaymentRequestPreviewHtml.util";
-import { tripNeedsPartyTag } from "@/features/drivers/utils/driverPartyReceivables.util";
+import {
+  isSelfAccountingTrip,
+  tripNeedsPartyTag,
+} from "@/features/drivers/utils/driverPartyReceivables.util";
 import type { TripRow } from "@/features/trips/services/trips.service";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter, type Href } from "expo-router";
@@ -322,6 +325,8 @@ export const DriverWalletEarningsPanel = memo(function DriverWalletEarningsPanel
 
   const scopedTrips = useMemo(() => {
     return completedTrips.filter((trip) => {
+      // Wallet Add trip Self tips live on Self receivables — not Earnings trip counts.
+      if (isSelfAccountingTrip(trip)) return false;
       // Aggregate/direct-shipper trips with no agreed payout terms never
       // belong in the earnings breakdown — excluded entirely, not shown as ₹0.
       if (!hasAgreedPayoutTerms(trip)) return false;

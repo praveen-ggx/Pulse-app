@@ -580,6 +580,18 @@ export const fullPageWizardStyles = StyleSheet.create({
       default: {},
     }),
   },
+  /** Tiny +N self / secondary count under party subtitle. */
+  partyFootnote: {
+    color: Theme.driverEmerald,
+    fontSize: 9,
+    lineHeight: 11,
+    fontWeight: "700",
+    letterSpacing: 0.2,
+    ...Platform.select({
+      android: { includeFontPadding: false as const },
+      default: {},
+    }),
+  },
   block: {
     backgroundColor: Theme.cardWhite,
     padding: 12,

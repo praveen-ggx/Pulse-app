@@ -1,4 +1,5 @@
 import type { DocumentRow } from "@/features/compliance/services/documents.service";
+import { getLinkedOrgProfilesBatch } from "@/features/clients/services/clients.service";
 import { getDocumentsForEntities } from "@/features/compliance/services/documents.service";
 import { interpretLedgerRowStructured } from "@/features/finance/ledger/ledgerEntryModel";
 import {
@@ -1221,14 +1222,15 @@ export type PostedCompliancePaymentRow = {
   createdBy: string | null;
 };
 
+/**
+ * Partner org logos for posted payments. Goes through the shared partner-display
+ * cache (per-user, 60 s TTL, in-flight dedupe) instead of its own uncached RPC.
+ */
 async function linkedOrgAvatars(orgIds: string[]): Promise<Map<string, { image: string; seed: string }>> {
   const marks = new Map<string, { image: string; seed: string }>();
   if (orgIds.length === 0) return marks;
-  const { data, error } = await supabase().rpc("get_connection_partner_display_batch", {
-    p_linked_organization_ids: orgIds,
-  });
-  if (error || data == null || typeof data !== "object") return marks;
-  for (const [id, entry] of Object.entries(data as Record<string, { logoUrl?: string; avatarUrl?: string; ownerAvatarUrl?: string; avatarSeed?: string; orgAvatarSeed?: string }>)) {
+  const profiles = await getLinkedOrgProfilesBatch(orgIds);
+  for (const [id, entry] of Object.entries(profiles)) {
     const image = (entry?.logoUrl || entry?.avatarUrl || entry?.ownerAvatarUrl || "").trim();
     const seed = (entry?.avatarSeed || entry?.orgAvatarSeed || "").trim();
     if (image || seed) marks.set(id, { image, seed });

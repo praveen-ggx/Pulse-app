@@ -22,6 +22,9 @@
 -- send-push-notifications cron), so the chat-only columns become nullable.
 -- Push is best-effort and never blocks the decision.
 
+-- Give up after 5 s instead of queueing behind a long job (would block the app).
+SET LOCAL lock_timeout = '5s';
+
 -- ── 0. Status value ──────────────────────────────────────────────────────────
 DO $$
 DECLARE

@@ -12,6 +12,9 @@
 --   * sends the fleet a bell notification (network_notifications,
 --     event_type 'expense_reminder').
 
+-- Give up after 5 s instead of queueing behind a long job (would block the app).
+SET LOCAL lock_timeout = '5s';
+
 -- ── 1. Bell event type ──────────────────────────────────────────────────────
 ALTER TABLE public.network_notifications
   DROP CONSTRAINT IF EXISTS network_notifications_event_type_chk;

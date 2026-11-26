@@ -632,8 +632,15 @@ export default function DriverSignUpScreen() {
       if (error) {
         const alreadyRegistered = error.message.toLowerCase().includes('already registered');
         // Never turn sign-up into a login of someone else's account. Only a
-        // retry of the account this screen just created may sign in.
-        if (!alreadyRegistered || createdAuthEmailRef.current !== authEmailKey) {
+        // retry of the account this screen just created may sign in — or a
+        // phone-only driver (reinstall) re-entering their own phone + password:
+        // the auth email is derived from the phone, and signIn below still
+        // needs the right password.
+        const phoneOnlyRestore = alreadyRegistered && !providedEmail;
+        if (
+          !alreadyRegistered ||
+          (createdAuthEmailRef.current !== authEmailKey && !phoneOnlyRestore)
+        ) {
           throw alreadyRegistered
             ? new Error('An account with this email already exists. Sign in instead, or use a different email.')
             : error;
@@ -643,6 +650,11 @@ export default function DriverSignUpScreen() {
       }
       const signInResult = await signIn(authEmail, password, true);
       if (signInResult.error) {
+        if (!providedEmail && createdAuthEmailRef.current !== authEmailKey) {
+          throw new Error(
+            'An account with this phone number already exists. Sign in with your phone number and password.',
+          );
+        }
         throw signInResult.error;
       }
 

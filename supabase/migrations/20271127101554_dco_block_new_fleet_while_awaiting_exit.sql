@@ -14,6 +14,9 @@
 -- Unchanged: edits to an existing active row (pay terms, name), leaving a
 -- fleet, APPROVED / SUSPENDED handling, tracking-only / independent rows.
 
+-- Give up after 5 s instead of queueing behind a long job (would block the app).
+SET LOCAL lock_timeout = '5s';
+
 CREATE OR REPLACE FUNCTION public._dco_awaiting_fleet_exit(p_user_id uuid)
 RETURNS boolean
 LANGUAGE sql

@@ -1,4 +1,7 @@
-import { applyDcoPartyTagToNotes } from "../dcoTripPartyTag.util";
+import {
+  applyDcoPartyTagToNotes,
+  applySelfAccountingMarkerToNotes,
+} from "../dcoTripPartyTag.util";
 import {
   MARKETPLACE_PARTY_ID,
   UNTAGGED_PARTY_ID,
@@ -154,6 +157,7 @@ describe("buildDriverPartyReceivables", () => {
         name: "Marketplace",
         subtitle: "",
         trips: 1,
+        selfTrips: 0,
         billed: 100,
         received: 40,
         due: 60,
@@ -164,6 +168,7 @@ describe("buildDriverPartyReceivables", () => {
         name: "Shipper",
         subtitle: "",
         trips: 1,
+        selfTrips: 0,
         billed: 100,
         received: 60,
         due: 40,
@@ -284,6 +289,70 @@ describe("tripReceivablePartyName", () => {
       { t1: "AMzg" },
     );
     expect(rows.map((r) => r.name)).toEqual(["ADANI GROUPS"]);
+  });
+
+  it("keeps Self accounting tips out of the main Trips count", () => {
+    // Existing operational offline tagged trip — must stay in Trips (no marker).
+    const op = trip({
+      id: "op-1",
+      source: "manual",
+      operating_mode: "DCO",
+      client_id: "c-ajio",
+      client_name: "Ajio",
+      client_price: 10000,
+      notes: applyDcoPartyTagToNotes(null, { id: "c-ajio", name: "Ajio", billed: 10000 }),
+    });
+    const self1 = trip({
+      id: "self-1",
+      source: "manual",
+      operating_mode: "DCO",
+      client_id: "c-ajio",
+      client_name: "Ajio",
+      client_price: 25000,
+      notes: applySelfAccountingMarkerToNotes(
+        applyDcoPartyTagToNotes(null, { id: "c-ajio", name: "Ajio", billed: 25000 }),
+      ),
+    });
+    const self2 = trip({
+      id: "self-2",
+      source: "manual",
+      operating_mode: "DCO",
+      client_id: "c-ajio",
+      client_name: "Ajio",
+      client_price: 5000,
+      notes: applySelfAccountingMarkerToNotes(
+        applyDcoPartyTagToNotes(null, { id: "c-ajio", name: "Ajio", billed: 5000 }),
+      ),
+    });
+    const rows = buildDriverPartyReceivables(
+      [op, self1, self2],
+      { "op-1": 0, "self-1": 0, "self-2": 0 },
+      () => false,
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      name: "Ajio",
+      trips: 1,
+      selfTrips: 2,
+      billed:
+        tripReceivableBilled(op) +
+        tripReceivableBilled(self1) +
+        tripReceivableBilled(self2),
+    });
+  });
+
+  it("does not treat tagged DCO offline trips as Self without the marker", () => {
+    const tagged = trip({
+      id: "op-dco",
+      source: "manual",
+      operating_mode: "DCO",
+      client_name: "Ajio",
+      client_price: 10000,
+      notes: applyDcoPartyTagToNotes(null, { id: "c-ajio", name: "Ajio", billed: 10000 }),
+    });
+    const rows = buildDriverPartyReceivables([tagged], { "op-dco": 0 }, () => false);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ trips: 1, selfTrips: 0 });
   });
 
   it("treats a notes party marker as tagged when client_id is blocked", () => {

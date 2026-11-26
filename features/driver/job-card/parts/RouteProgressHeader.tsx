@@ -112,9 +112,11 @@ export function RouteProgressHeader({
                 accessible
                 accessibilityLabel={`${label}: ${stats[key]}`}
               >
-                <Icon size={12} color={tint.fg} strokeWidth={2.2} />
-                <Text style={[styles.statValue, { color: colors.text }]}>{stats[key]}</Text>
-                <Text style={[styles.statLabel, { color: colors.textMuted }]} numberOfLines={1}>
+                <View style={styles.statTop}>
+                  <Icon size={11} color={tint.fg} strokeWidth={2.2} />
+                  <Text style={[styles.statValue, { color: colors.text }]}>{stats[key]}</Text>
+                </View>
+                <Text style={[styles.statLabel, { color: tint.fg }]} numberOfLines={1}>
                   {short}
                 </Text>
               </View>
@@ -189,29 +191,35 @@ const styles = StyleSheet.create({
   },
   stats: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
+    alignItems: 'stretch',
     gap: 6,
+    width: '100%',
   },
   stat: {
-    flexGrow: 1,
-    flexBasis: '46%',
+    flex: 1,
     minWidth: 0,
-    flexDirection: 'row',
+    flexDirection: 'column',
     alignItems: 'center',
-    gap: 6,
+    justifyContent: 'center',
+    gap: 2,
     borderRadius: 10,
-    paddingHorizontal: 10,
+    paddingHorizontal: 4,
     paddingVertical: 8,
   },
+  statTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
   statValue: {
-    fontSize: 12,
-    fontWeight: '700',
+    fontSize: 13,
+    fontWeight: '800',
     letterSpacing: -0.2,
   },
   statLabel: {
-    flex: 1,
-    minWidth: 0,
-    fontSize: 10,
-    fontWeight: '600',
+    width: '100%',
+    fontSize: 9,
+    fontWeight: '700',
+    textAlign: 'center',
   },
 });

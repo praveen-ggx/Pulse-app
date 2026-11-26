@@ -5,6 +5,7 @@ import { SearchBar } from '@/components/SearchBar';
 import { DriverWalletEarningsPanel } from '@/features/drivers/components/DriverWalletEarningsPanel';
 import { DriverSelfLedgerPanel } from '@/features/drivers/components/DriverSelfLedgerPanel';
 import { DriverSelfReceivablesPanel } from '@/features/drivers/components/DriverSelfReceivablesPanel';
+import { DriverLogOfflineTripSheet } from '@/features/drivers/components/DriverLogOfflineTripSheet';
 import { DriverPreDcoFleetHistoryView } from '@/features/drivers/components/DriverPreDcoFleetHistoryView';
 import {
   buildDriverPartyReceivables,
@@ -17,6 +18,11 @@ import {
   selectableShippersFromReceivables,
 } from '@/features/drivers/utils/driverSelectableParties.util';
 import { listDriverTripExpensesByTripIds } from '@/features/drivers/services/driverTripExpenses.service';
+import {
+  listSelfAccountingTripsForUser,
+  mergeTripsWithSelfAccountingTips,
+} from '@/features/drivers/services/driverOfflinePaymentTrip.service';
+import type { TripRow } from '@/features/trips/services/trips.service';
 import { useCoalescedLoader, type CoalescedRunScope } from '@/features/drivers/hooks/useCoalescedLoader';
 import {
   listDriverBookCollections,
@@ -48,6 +54,7 @@ import { useDriverTheme, useDriverThemeColors } from '@/contexts/DriverThemeCont
 import { useDriverAvatarUri } from '@/lib/avatarUpload';
 import { driverWalletBookTabLabel } from '@/features/drivers/domain/driverOperatingMode';
 import { useDriverOperatingModeQuery } from '@/lib/queries/useDriverOperatingModeQuery';
+import { showAppAlert } from '@/lib/appAlert';
 import { confirmDialog } from '@/lib/confirmDialog';
 import {
   buildFleetDisconnectConfirmMessage,
@@ -261,6 +268,8 @@ export default function DriverWalletScreen() {
   const [earningsPdfSharingTripId, setEarningsPdfSharingTripId] = useState<string | null>(null);
   const [claimAllLoading, setClaimAllLoading] = useState(false);
   const [formerFleetHistoryOpen, setFormerFleetHistoryOpen] = useState(false);
+  const [logOfflineTripOpen, setLogOfflineTripOpen] = useState(false);
+  const [editSelfTrip, setEditSelfTrip] = useState<TripRow | null>(null);
 
   const [mainTab, setMainTab] = useState<'fleet' | 'cash' | 'earnings'>('fleet');
   const walletParams = useLocalSearchParams<{ tab?: string }>();
@@ -343,11 +352,17 @@ export default function DriverWalletScreen() {
       if (!commit(() => setLinkedDrivers(drivers))) return;
 
       if (drivers.length === 0) {
+        const selfOnly = await listSelfAccountingTripsForUser(profile.uid);
+        const [receivedByTrip, collections] = await Promise.all([
+          receivedByTripFromDriverBooks(),
+          listDriverBookCollections(),
+        ]);
         if (!commit(() => {
+          setTrips(selfOnly.trips ?? []);
           setSalaryRequests([]);
           setTripExpenses([]);
-          setBookReceivedByTripId({});
-          setBookCollections([]);
+          setBookReceivedByTripId(receivedByTrip);
+          setBookCollections(collections);
           setLoading(false);
           initialLoadDoneRef.current = true;
           isRefreshingRef.current = false;
@@ -360,15 +375,20 @@ export default function DriverWalletScreen() {
       const driverIds = drivers.map((d) => d.id);
 
       // Fire all remaining fetches in parallel — no waterfall
-      const [invRes, tRes, ledgerRes, salaryReqRes] = await Promise.all([
+      const [invRes, tRes, selfTipsRes, ledgerRes, salaryReqRes] = await Promise.all([
         driversService.getDriverInvitesReceived(),
         tripsService.getDriverUiTripsByDriverIds(driverIds),
+        listSelfAccountingTripsForUser(profile.uid),
         driversService.getDriverLedgerByDriverIds(driverIds),
         salaryRequestsService.getSalaryRequestsByDriverIds(driverIds),
       ]);
+      const mergedTrips = mergeTripsWithSelfAccountingTips(
+        tRes.trips ?? [],
+        selfTipsRes.trips ?? [],
+      );
       if (!commit(() => {
         setInvites(invRes.invites ?? []);
-        setTrips(tRes.trips ?? []);
+        setTrips(mergedTrips);
         setLedgerEntries(ledgerRes.entries ?? []);
       })) return;
       const [receivedByTrip, collections] = await Promise.all([
@@ -381,7 +401,7 @@ export default function DriverWalletScreen() {
         setSalaryRequests(salaryReqRes.requests ?? []);
       })) return;
       const expenseRes = await listDriverTripExpensesByTripIds(
-        (tRes.trips ?? []).map((trip) => trip.id),
+        mergedTrips.map((trip) => trip.id),
       );
       if (!commit(() => setTripExpenses(expenseRes.entries ?? []))) return;
       commit(() => {
@@ -509,9 +529,18 @@ export default function DriverWalletScreen() {
   useEffect(() => {
     publishSelectableShippers(selectableShippersFromReceivables(selfPartyReceivables));
   }, [selfPartyReceivables]);
+  const offlineTripBook = canManageDcoSelfBook
+    ? ('dco_self' as const)
+    : canManageIndieBook
+      ? ('driver_indie' as const)
+      : null;
+  const offlineTripDriver = useMemo(() => {
+    const active = linkedDrivers.find((d) => !d.left_at) ?? linkedDrivers[0] ?? null;
+    return active;
+  }, [linkedDrivers]);
   const addClientPartyActions = useMemo((): PartySpeedDialAction[] => {
     if (!canTagOfflineParty) return [];
-    return [
+    const actions: PartySpeedDialAction[] = [
       {
         id: 'customers',
         label: 'Add client',
@@ -520,7 +549,17 @@ export default function DriverWalletScreen() {
         onPress: () => router.push(ROUTES.driverAddClient() as never),
       },
     ];
-  }, [canTagOfflineParty, router]);
+    if (offlineTripBook) {
+      actions.unshift({
+        id: 'trips',
+        label: 'Add trip',
+        icon: 'truck',
+        accessibilityLabel: 'Add offline payment trip',
+        onPress: () => setLogOfflineTripOpen(true),
+      });
+    }
+    return actions;
+  }, [canTagOfflineParty, offlineTripBook, router]);
 
   const sortedLedgerEntries = useMemo(() => {
     return [...ledgerEntries].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
@@ -3156,14 +3195,60 @@ export default function DriverWalletScreen() {
               isFleetDispatched={isFleetDispatchedTrip}
               colors={colors}
               isDark={isDark}
+              audience={canManageIndieBook && !canManageDcoSelfBook ? "indie" : "dco"}
               hideSummary
             />
             <DriverSelfLedgerPanel
-              entries={ledgerEntries}
-              orgNameById={orgNameById}
+              trips={trips}
+              receivedByTripId={receivedByTripId}
               tripNumberById={driverTripNumberById}
               colors={colors}
               isDark={isDark}
+              onAddTrip={
+                canTagOfflineParty && offlineTripBook
+                  ? () => {
+                      setEditSelfTrip(null);
+                      setLogOfflineTripOpen(true);
+                    }
+                  : undefined
+              }
+              onEditTrip={
+                canTagOfflineParty && offlineTripBook
+                  ? (trip) => {
+                      setEditSelfTrip(trip);
+                      setLogOfflineTripOpen(true);
+                    }
+                  : undefined
+              }
+              onDeleteTrip={
+                canTagOfflineParty
+                  ? async (trip) => {
+                      const { deleteDriverSelfAccountingTrip } = await import(
+                        '@/features/drivers/services/driverOfflinePaymentTrip.service'
+                      );
+                      const ok = await confirmDialog({
+                        title: 'Delete Self tip?',
+                        message:
+                          'Removes this offline accounting tip from your book. Collected receivables are not reversed here.',
+                        confirmLabel: 'Delete tip',
+                        cancelLabel: 'Keep',
+                        destructive: true,
+                      });
+                      if (!ok || !profile?.uid) return;
+                      const res = await deleteDriverSelfAccountingTrip({
+                        tripId: trip.id,
+                        userId: profile.uid,
+                      });
+                      if (res.error) {
+                        showAppAlert('Could not delete', res.error.message);
+                        return;
+                      }
+                      setTrips((prev) => prev.filter((t) => t.id !== trip.id));
+                      requestWalletRefresh({ force: true });
+                    }
+                  : undefined
+              }
+              onOpenTrip={(tripId) => router.push(`/driver-trip/${tripId}` as never)}
             />
           </View>
         ) : (
@@ -3976,6 +4061,29 @@ export default function DriverWalletScreen() {
         tone="driver"
         addPartyLabel={canManageIndieBook && !canManageDcoSelfBook ? 'Add customer' : 'Add party'}
         closeLabel={canManageIndieBook && !canManageDcoSelfBook ? 'Close add customer' : 'Close add party'}
+      />
+    ) : null}
+
+    {offlineTripBook ? (
+      <DriverLogOfflineTripSheet
+        visible={logOfflineTripOpen}
+        onClose={() => {
+          setLogOfflineTripOpen(false);
+          setEditSelfTrip(null);
+        }}
+        book={offlineTripBook}
+        driverId={offlineTripDriver?.id ?? null}
+        organizationId={offlineTripDriver?.organization_id ?? null}
+        trips={trips}
+        editTrip={editSelfTrip}
+        onCreated={() => {
+          setEditSelfTrip(null);
+          requestWalletRefresh({ force: true });
+        }}
+        onUpdated={() => {
+          setEditSelfTrip(null);
+          requestWalletRefresh({ force: true });
+        }}
       />
     ) : null}
 

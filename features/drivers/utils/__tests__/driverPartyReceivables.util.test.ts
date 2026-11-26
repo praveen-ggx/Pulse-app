@@ -356,6 +356,7 @@ describe("tripReceivablePartyName", () => {
         id: "11111111-1111-4111-8111-111111111111",
         name: "NVIDIA",
         billed: 10000,
+        entered: true,
       }),
     });
     const nvidiaSelfA = trip({
@@ -397,6 +398,7 @@ describe("tripReceivablePartyName", () => {
         id: "22222222-2222-4222-8222-222222222222",
         name: "Ajio",
         billed: 8000,
+        entered: true,
       }),
     });
     const ajioSelf = trip({
@@ -603,6 +605,7 @@ describe("offline flow — driver-entered amount only", () => {
       {},
       () => false,
       "shipper:c-9",
+      "Ravi Traders",
     );
     expect(line).toMatchObject({ billed: 1000, received: 0, due: 1000 });
   });
@@ -613,6 +616,7 @@ describe("offline flow — driver-entered amount only", () => {
       {},
       () => false,
       "shipper:c-9",
+      "Ravi Traders",
     );
     expect(line).toMatchObject({ billed: 0, received: 0, due: 0 });
   });
@@ -623,6 +627,7 @@ describe("offline flow — driver-entered amount only", () => {
       { o3: 2000 },
       () => false,
       "shipper:c-9",
+      "Ravi Traders",
     );
     expect(line).toMatchObject({ billed: 2000, received: 2000, due: 0 });
   });
@@ -633,6 +638,7 @@ describe("offline flow — driver-entered amount only", () => {
       { o4: 600 },
       () => false,
       "shipper:c-9",
+      "Ravi Traders",
     );
     expect(line).toMatchObject({ billed: 1000, received: 600, due: 400 });
   });

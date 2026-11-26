@@ -189,7 +189,9 @@ export function DriverSelfReceivablesPanel({
                 onPress={() => {
                   // Replace if already inside a receivable so back never lands
                   // on a stale/empty party screen under the new one.
-                  const href = ROUTES.driverPartyReceivable(row.id);
+                  const href = ROUTES.driverPartyReceivable(row.id, {
+                    name: row.name,
+                  });
                   if (String(pathname ?? "").includes("/receivable/")) {
                     router.replace(href as never);
                   } else {

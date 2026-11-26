@@ -488,7 +488,10 @@ export function DriverLogOfflineTripSheet({
         organizationId,
       });
       if (result.error && !result.tripId) {
-        showAppAlert("Could not add trip", result.error.message);
+        showAppAlert(
+          isIndieBook ? "Could not add Self-Managed trip" : "Could not add trip",
+          result.error.message,
+        );
         return;
       }
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
@@ -509,7 +512,13 @@ export function DriverLogOfflineTripSheet({
       onClose();
     } catch (e) {
       showAppAlert(
-        isEditing ? "Could not update tip" : "Could not add trip",
+        isEditing
+          ? isIndieBook
+            ? "Could not update Self-Managed trip"
+            : "Could not update tip"
+          : isIndieBook
+            ? "Could not add Self-Managed trip"
+            : "Could not add trip",
         e instanceof Error ? e.message : "Something went wrong.",
       );
     } finally {
@@ -517,6 +526,7 @@ export function DriverLogOfflineTripSheet({
     }
   }, [
     book,
+    isIndieBook,
     canConfirm,
     driverId,
     drop,
@@ -553,16 +563,22 @@ export function DriverLogOfflineTripSheet({
           ? "Route"
           : isEditing
             ? "Confirm changes"
-            : "Confirm tip";
+            : isIndieBook
+              ? "Confirm Self-Managed trip"
+              : "Confirm tip";
   const stepSubtitle =
     step === "party"
       ? isIndieBook
-        ? "Bill this offline tip to a customer on your receivables book."
-        : "Bill this offline tip to a Self party."
+        ? "Record the customer this receivable is for. This does not assign a Fleet Trip or a shipper trip."
+        : "Bill this tip to a Self party."
       : step === "yield"
-        ? `Amount billed to this ${partyNoun}.`
+        ? isIndieBook
+          ? `Amount owed to you by this ${partyNoun}. This is your receivable — not salary, commission, or fleet payable.`
+          : `Amount billed to this ${partyNoun}.`
         : step === "route"
-          ? "Pickup, drop, and trip date — payment only (not a tracked trip)."
+          ? isIndieBook
+            ? "Pickup, drop, and trip date for a trip you are recording yourself."
+            : "Pickup, drop, and trip date — payment only (not a tracked trip)."
           : "Preview party, yield, route, and date — then proceed.";
 
   const tripDateLabel = formatMemoDate(tripDateYmdToIso(tripDateYmd));
@@ -902,10 +918,16 @@ export function DriverLogOfflineTripSheet({
                 <View style={styles.reviewBadge}>
                   <Sparkles size={12} color={Theme.driverEmerald} strokeWidth={2.4} />
                   <Text style={styles.reviewBadgeText}>
-                    {isEditing ? "Edit Self tip" : "Self tip · payment only"}
+                    {isEditing
+                      ? isIndieBook
+                        ? "Edit Self-Managed trip"
+                        : "Edit Self tip"
+                      : isIndieBook
+                        ? "Self-Managed"
+                        : "Self tip · payment only"}
                   </Text>
                 </View>
-                <Text style={styles.reviewBadgeMuted}>Off Trips count</Text>
+                <Text style={styles.reviewBadgeMuted}>Not in Assigned Trips</Text>
               </View>
 
               <View style={styles.reviewPartyRow}>

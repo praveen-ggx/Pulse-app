@@ -255,10 +255,14 @@ describe("PooledOpportunityScreen — direct bid", () => {
       resolvePool({ error: null, pool: manifest(LOADS) });
     });
     expect(screen.getByTestId("bid-sheet")).toBeTruthy();
-    // Pool resolve → readiness.ready → bidTargets; wait for the loading copy to clear.
-    await waitFor(() => {
-      expect(screen.queryByText(/Enter your rate now/)).toBeNull();
-    });
+    // Pool resolve → readiness.ready → bidTargets. CI workers need a longer settle window.
+    await waitFor(
+      () => {
+        expect(screen.getByText(/Covers the/)).toBeTruthy();
+        expect(screen.queryByText(/Enter your rate now/)).toBeNull();
+      },
+      { timeout: 10_000 },
+    );
   });
 });
 

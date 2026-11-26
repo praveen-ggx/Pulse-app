@@ -1,6 +1,6 @@
 /**
  * Wallet → Earnings tab: month picker, optional fleet filter,
- * earned vs received for trips completed in that month (not cash-in dates).
+ * billed trip revenue vs received for trips in that month (any status, not cash-in dates).
  */
 import { NativeHtmlWebView } from "@/components/NativeHtmlWebView";
 import { DriverCapturePaymentButton } from "@/features/drivers/components/DriverCapturePaymentButton";
@@ -24,14 +24,23 @@ import {
   buildBulkEarningsPaymentFollowUpHtml,
   buildEarningsPaymentFollowUpHtml,
 } from "@/features/driver/utils/driverPaymentRequestPreviewHtml.util";
+import { tripNeedsPartyTag } from "@/features/drivers/utils/driverPartyReceivables.util";
+import { DriverTripTypeChip } from "@/features/drivers/components/DriverTripTypeChip";
 import {
-  isSelfAccountingTrip,
-  tripNeedsPartyTag,
-} from "@/features/drivers/utils/driverPartyReceivables.util";
+  driverTripCardKindLabel,
+  resolveDriverTripCardType,
+  type DriverTripCardType,
+} from "@/features/drivers/domain/driverTripDimensions";
+import { driverCaptureLaneForTrip } from "@/features/drivers/utils/driverCapturePayment.util";
+import {
+  driverWalletRevenueSource,
+  receivedAmountForTrip,
+} from "@/features/drivers/utils/driverWalletEarnings.util";
 import type { TripRow } from "@/features/trips/services/trips.service";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter, type Href } from "expo-router";
 import {
+  ArrowRight,
   Banknote,
   Bell,
   Building2,
@@ -87,6 +96,8 @@ type DayTripLine = {
   pending: number;
   spent: number;
   needsTag: boolean;
+  tripType: DriverTripCardType;
+  captureLane: "fleet" | "shipper" | "marketplace";
   meta: WalletEarningsTripMeta;
 };
 
@@ -279,7 +290,6 @@ export const DriverWalletEarningsPanel = memo(function DriverWalletEarningsPanel
   completedTrips,
   fleets,
   tripEarnings,
-  hasAgreedPayoutTerms,
   receivedByTripId,
   tripMeta,
   driverName = null,
@@ -301,7 +311,7 @@ export const DriverWalletEarningsPanel = memo(function DriverWalletEarningsPanel
   const [tagTrip, setTagTrip] = useState<TripRow | null>(null);
   const [monthKey, setMonthKey] = useState(() => monthKeyFromDate(new Date()));
   const [fleetOrgId, setFleetOrgId] = useState<string>("all");
-  const [expandedDayKey, setExpandedDayKey] = useState<string | null>(null);
+  const [collapsedDayKeys, setCollapsedDayKeys] = useState<Record<string, true>>({});
   const [dueOnly, setDueOnly] = useState(false);
   const [selectMode, setSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -325,34 +335,82 @@ export const DriverWalletEarningsPanel = memo(function DriverWalletEarningsPanel
 
   const scopedTrips = useMemo(() => {
     return completedTrips.filter((trip) => {
-      // Wallet Add trip Self tips live on Self receivables — not Earnings trip counts.
-      if (isSelfAccountingTrip(trip)) return false;
-      // Aggregate/direct-shipper trips with no agreed payout terms never
-      // belong in the earnings breakdown — excluded entirely, not shown as ₹0.
-      if (!hasAgreedPayoutTerms(trip)) return false;
       const d = tripDate(trip);
       if (!d || monthKeyFromDate(d) !== monthKey) return false;
       if (fleetOrgId === "all") return true;
       return String(trip.organization_id ?? "") === fleetOrgId;
     });
-  }, [completedTrips, monthKey, fleetOrgId, hasAgreedPayoutTerms]);
+  }, [completedTrips, monthKey, fleetOrgId]);
 
-  const earnedTotal = useMemo(
-    () => Math.round(scopedTrips.reduce((sum, t) => sum + tripEarnings(t), 0)),
-    [scopedTrips, tripEarnings],
-  );
+  const revenueForTrip = useMemo(() => {
+    return (trip: TripRow) =>
+      Math.max(
+        Math.round(tripEarnings(trip)),
+        receivedAmountForTrip(receivedByTripId, trip.id),
+      );
+  }, [tripEarnings, receivedByTripId]);
 
   const receivedTotal = useMemo(
     () =>
       Math.round(
-        scopedTrips.reduce((sum, t) => sum + (receivedByTripId[t.id] ?? 0), 0),
+        scopedTrips.reduce(
+          (sum, t) => sum + receivedAmountForTrip(receivedByTripId, t.id),
+          0,
+        ),
       ),
     [scopedTrips, receivedByTripId],
   );
 
+  const earnedTotal = useMemo(() => {
+    const billed = Math.round(
+      scopedTrips.reduce((sum, t) => sum + revenueForTrip(t), 0),
+    );
+    return Math.max(billed, receivedTotal);
+  }, [scopedTrips, revenueForTrip, receivedTotal]);
+
   const pendingTotal = Math.max(0, earnedTotal - receivedTotal);
   const collectedPct =
     earnedTotal > 0 ? Math.min(100, Math.round((receivedTotal / earnedTotal) * 100)) : 0;
+
+  const revenueMix = useMemo(() => {
+    let self = 0;
+    let offline = 0;
+    let fleet = 0;
+    let selfTrips = 0;
+    let offlineTrips = 0;
+    let fleetTrips = 0;
+    for (const trip of scopedTrips) {
+      const amt = revenueForTrip(trip);
+      const source = driverWalletRevenueSource(
+        trip,
+        isFleetDispatched?.(trip) === true,
+      );
+      if (source === "self") {
+        self += amt;
+        selfTrips += 1;
+      } else if (source === "fleet") {
+        fleet += amt;
+        fleetTrips += 1;
+      } else {
+        offline += amt;
+        offlineTrips += 1;
+      }
+    }
+    const total = Math.max(0, self + offline + fleet);
+    const pct = (n: number) => (total > 0 ? Math.round((n / total) * 100) : 0);
+    return {
+      self,
+      offline,
+      fleet,
+      selfTrips,
+      offlineTrips,
+      fleetTrips,
+      total,
+      selfPct: pct(self),
+      offlinePct: pct(offline),
+      fleetPct: pct(fleet),
+    };
+  }, [scopedTrips, revenueForTrip, isFleetDispatched]);
 
   const monthPnl = useMemo(() => {
     const scopedIds = new Set(scopedTrips.map((t) => String(t.id)));
@@ -403,12 +461,14 @@ export const DriverWalletEarningsPanel = memo(function DriverWalletEarningsPanel
       const d = tripDate(trip);
       if (!d) continue;
       const key = dayKeyFromDate(d);
-      const earned = Math.round(tripEarnings(trip));
-      const received = Math.round(receivedByTripId[trip.id] ?? 0);
+      const received = receivedAmountForTrip(receivedByTripId, trip.id);
+      const earned = revenueForTrip(trip);
       const spent = Math.round(spentByTripId[String(trip.id)] ?? 0);
       const pending = Math.max(0, earned - received);
-      const needsTag =
-        showMonthPnl && tripNeedsPartyTag(trip, isFleetDispatched?.(trip) === true);
+      const fleetLinked = isFleetDispatched?.(trip) === true;
+      const needsTag = showMonthPnl && tripNeedsPartyTag(trip, fleetLinked);
+      const tripType = resolveDriverTripCardType(trip, fleetLinked);
+      const captureLane = driverCaptureLaneForTrip(trip, fleetLinked);
       const meta = tripMeta(trip);
       const route =
         [meta.from.trim(), meta.to.trim()].filter(Boolean).join(" → ") ||
@@ -438,6 +498,8 @@ export const DriverWalletEarningsPanel = memo(function DriverWalletEarningsPanel
         pending,
         spent,
         needsTag,
+        tripType,
+        captureLane,
         meta,
       });
       map.set(key, prev);
@@ -452,6 +514,7 @@ export const DriverWalletEarningsPanel = memo(function DriverWalletEarningsPanel
       .sort((a, b) => (a.dayKey < b.dayKey ? 1 : -1));
   }, [
     scopedTrips,
+    revenueForTrip,
     tripEarnings,
     receivedByTripId,
     tripMeta,
@@ -593,7 +656,8 @@ export const DriverWalletEarningsPanel = memo(function DriverWalletEarningsPanel
       [line.meta.from, line.meta.to].filter(Boolean).join(" → ") ||
       line.route ||
       "—";
-    const margin = Math.round(line.earned - line.spent);
+    const sales = Math.max(line.earned, line.received);
+    const margin = Math.round(sales - line.spent);
     const details = [
       { label: "Trip", value: tripLabel },
       { label: "Route", value: routeLabel, multiline: true },
@@ -622,14 +686,18 @@ export const DriverWalletEarningsPanel = memo(function DriverWalletEarningsPanel
         ROUTES.driverCapturePayment({
           tripId: line.id,
           due: line.pending,
-          lane: "fleet",
-          partyName: line.meta.fleetName,
+                  lane: line.captureLane,
+                  partyName: line.meta.fleetName,
         }) as Parameters<typeof router.push>[0],
       );
     };
 
+    const tripRow = scopedTrips.find((row) => String(row.id) === String(line.id));
     setTripReceiptPreview({
       statusLabel: isPending ? "Due" : "Settled",
+      tags: tripRow
+        ? [driverTripCardKindLabel(tripRow, isFleetDispatched?.(tripRow) === true)]
+        : undefined,
       title: isPending ? "Outstanding" : "Collected",
       amount: heroAmount,
       isIn: !isPending && line.received > 0,
@@ -639,7 +707,7 @@ export const DriverWalletEarningsPanel = memo(function DriverWalletEarningsPanel
         initialsColorSeed: line.organizationId || partyName,
       },
       financeSnapshot: {
-        sales: line.earned,
+        sales,
         received: line.received,
         expenses: line.spent,
         margin,
@@ -664,7 +732,7 @@ export const DriverWalletEarningsPanel = memo(function DriverWalletEarningsPanel
         : undefined,
       primaryAction: isPending
         ? { label: "Capture", onPress: openCapture }
-        : { label: "Done", onPress: () => setTripReceiptPreview(null) },
+        : undefined,
     });
   };
 
@@ -685,7 +753,9 @@ export const DriverWalletEarningsPanel = memo(function DriverWalletEarningsPanel
     if (next) {
       setDueOnly(true);
       const firstDue = dayBuckets.find((d) => d.trips.some((t) => t.pending > 0));
-      if (firstDue) setExpandedDayKey(firstDue.dayKey);
+      if (firstDue) {
+        setCollapsedDayKeys({});
+      }
     }
   };
 
@@ -857,7 +927,7 @@ export const DriverWalletEarningsPanel = memo(function DriverWalletEarningsPanel
       >
         <Pressable
           onPress={() => {
-            setExpandedDayKey(null);
+            setCollapsedDayKeys({});
             setSelectedIds([]);
             setSelectHint(null);
             setMonthKey((k) => shiftMonth(k, -1));
@@ -882,18 +952,14 @@ export const DriverWalletEarningsPanel = memo(function DriverWalletEarningsPanel
             {formatMonthLabel(monthKey)}
           </Text>
           <Text style={[styles.monthHint, { color: colors.textMuted }]} numberOfLines={1}>
-            {activeFleetName
-              ? activeFleetName
-              : fleets.length > 0
-                ? "All fleets · completed trips"
-                : "Your trips · completed trips"}
+            {activeFleetName ? activeFleetName : "All fleets · all trips"}
           </Text>
         </View>
 
         <Pressable
           onPress={() => {
             if (!canGoNext) return;
-            setExpandedDayKey(null);
+            setCollapsedDayKeys({});
             setSelectedIds([]);
             setSelectHint(null);
             setMonthKey((k) => shiftMonth(k, 1));
@@ -927,7 +993,7 @@ export const DriverWalletEarningsPanel = memo(function DriverWalletEarningsPanel
         >
           <Pressable
             onPress={() => {
-              setExpandedDayKey(null);
+              setCollapsedDayKeys({});
               setFleetOrgId("all");
             }}
             style={[
@@ -967,7 +1033,7 @@ export const DriverWalletEarningsPanel = memo(function DriverWalletEarningsPanel
               <Pressable
                 key={f.orgId}
                 onPress={() => {
-                  setExpandedDayKey(null);
+                  setCollapsedDayKeys({});
                   setFleetOrgId(String(f.orgId));
                 }}
                 style={[
@@ -1032,7 +1098,7 @@ export const DriverWalletEarningsPanel = memo(function DriverWalletEarningsPanel
         <View style={styles.heroTopRow}>
           <View style={styles.heroBadge}>
             <IndianRupee size={12} color="#ecfdf5" strokeWidth={2.4} />
-            <Text style={styles.heroBadgeText}>Earned this month</Text>
+            <Text style={styles.heroBadgeText}>Revenue this month</Text>
           </View>
           <Text style={styles.heroTripCount}>
             {scopedTrips.length} trip{scopedTrips.length === 1 ? "" : "s"}
@@ -1051,12 +1117,65 @@ export const DriverWalletEarningsPanel = memo(function DriverWalletEarningsPanel
           </Text>
         </View>
 
-        <View style={styles.progressTrack}>
-          <View style={[styles.progressFill, { width: `${collectedPct}%` }]} />
+        <View style={styles.mixRow}>
+          <Text style={styles.mixCollected} numberOfLines={1}>
+            {collectedPct}% collected
+          </Text>
+          <View style={styles.mixTrack}>
+            {revenueMix.self > 0 ? (
+              <View
+                style={[
+                  styles.mixSeg,
+                  styles.mixSegSelf,
+                  { flex: Math.max(revenueMix.selfPct, 10) },
+                ]}
+              />
+            ) : null}
+            {revenueMix.offline > 0 ? (
+              <View
+                style={[
+                  styles.mixSeg,
+                  styles.mixSegOffline,
+                  { flex: Math.max(revenueMix.offlinePct, 10) },
+                ]}
+              />
+            ) : null}
+            {revenueMix.fleet > 0 ? (
+              <View
+                style={[
+                  styles.mixSeg,
+                  styles.mixSegFleet,
+                  { flex: Math.max(revenueMix.fleetPct, 10) },
+                ]}
+              />
+            ) : null}
+            {revenueMix.self <= 0 && revenueMix.offline <= 0 && revenueMix.fleet <= 0 ? (
+              <View style={[styles.mixSeg, styles.mixSegEmpty, { flex: 1 }]} />
+            ) : null}
+          </View>
+          <View style={styles.mixInline}>
+            <View style={styles.mixInlineItem}>
+              <View style={[styles.mixDot, styles.mixSegSelf]} />
+              <Text style={styles.mixInlineText} numberOfLines={1}>
+                Self ₹{revenueMix.self.toLocaleString("en-IN")}
+              </Text>
+            </View>
+            <View style={styles.mixInlineItem}>
+              <View style={[styles.mixDot, styles.mixSegOffline]} />
+              <Text style={styles.mixInlineText} numberOfLines={1}>
+                Offline ₹{revenueMix.offline.toLocaleString("en-IN")}
+              </Text>
+            </View>
+            {revenueMix.fleetTrips > 0 || revenueMix.fleet > 0 ? (
+              <View style={styles.mixInlineItem}>
+                <View style={[styles.mixDot, styles.mixSegFleet]} />
+                <Text style={styles.mixInlineText} numberOfLines={1}>
+                  Fleet ₹{revenueMix.fleet.toLocaleString("en-IN")}
+                </Text>
+              </View>
+            ) : null}
+          </View>
         </View>
-        <Text style={styles.progressCaption} numberOfLines={1}>
-          {collectedPct}% collected this month
-        </Text>
       </LinearGradient>
 
       <View style={styles.splitMetricRow}>
@@ -1314,18 +1433,18 @@ export const DriverWalletEarningsPanel = memo(function DriverWalletEarningsPanel
             <CalendarDays size={22} color={colors.emerald} strokeWidth={2.2} />
           </View>
           <Text style={[styles.emptyTitle, { color: colors.text }]}>
-            {dueOnly || selectMode ? "No due trips" : "No earnings yet"}
+            {dueOnly || selectMode ? "No due trips" : "No trip revenue yet"}
           </Text>
           <Text style={[styles.emptyText, { color: colors.textMuted }]}>
             {dueOnly || selectMode
               ? "Nothing pending to request for this period."
-              : `Completed trips in ${formatMonthLabel(monthKey)} will show here.`}
+              : `Trips in ${formatMonthLabel(monthKey)} will show here by date.`}
           </Text>
         </View>
       ) : (
         <View style={styles.dayList}>
           {displayDayBuckets.map((day, index) => {
-            const expanded = expandedDayKey === day.dayKey || selectMode;
+            const expanded = selectMode || !collapsedDayKeys[day.dayKey];
             const isLast = index === displayDayBuckets.length - 1;
             return (
               <View key={day.dayKey} style={styles.timelineItem}>
@@ -1375,7 +1494,14 @@ export const DriverWalletEarningsPanel = memo(function DriverWalletEarningsPanel
                 >
                   <Pressable
                     onPress={() =>
-                      setExpandedDayKey((cur) => (cur === day.dayKey ? null : day.dayKey))
+                      setCollapsedDayKeys((cur) => {
+                        if (cur[day.dayKey]) {
+                          const next = { ...cur };
+                          delete next[day.dayKey];
+                          return next;
+                        }
+                        return { ...cur, [day.dayKey]: true };
+                      })
                     }
                     style={({ pressed }) => [
                       styles.dayRow,
@@ -1524,74 +1650,79 @@ export const DriverWalletEarningsPanel = memo(function DriverWalletEarningsPanel
                                 </View>
                               )}
                               <View style={styles.dayTripHeadText}>
-                                <Text
-                                  style={[styles.dayTripId, { color: colors.text }]}
-                                  numberOfLines={1}
-                                >
-                                  {tripLabel}
-                                </Text>
-                                <Text
-                                  style={[styles.dayTripFleet, { color: colors.textMuted }]}
-                                  numberOfLines={1}
-                                >
-                                  {fleetLabel}
-                                </Text>
-                              </View>
-                              {line.needsTag ? (
-                                <Pressable
-                                  onPress={(event) => {
-                                    event?.stopPropagation?.();
-                                    const trip = scopedTrips.find(
-                                      (row) => String(row.id) === tripId,
-                                    );
-                                    if (trip) setTagTrip(trip);
-                                  }}
-                                  hitSlop={10}
-                                  accessibilityRole="button"
-                                  accessibilityLabel="Tag party"
-                                  style={({ pressed }) => [
-                                    styles.tagChip,
-                                    {
-                                      backgroundColor: Theme.driverEmeraldMuted,
-                                      borderColor: Theme.driverEmeraldBorder,
-                                      opacity: pressed ? 0.85 : 1,
-                                    },
-                                  ]}
-                                >
-                                  <Tag size={10} color={colors.emerald} strokeWidth={2.4} />
-                                  <Text style={[styles.tagChipText, { color: colors.emerald }]}>
-                                    Tag
+                                <View style={styles.dayTripTitleRow}>
+                                  <Text
+                                    style={[styles.dayTripId, { color: colors.text }]}
+                                    numberOfLines={1}
+                                  >
+                                    {tripLabel}
                                   </Text>
-                                </Pressable>
-                              ) : null}
-                              <View
-                                style={[
-                                  styles.dayTripStatus,
-                                  {
-                                    backgroundColor: isPending
-                                      ? isDark
-                                        ? "rgba(245,158,11,0.16)"
-                                        : "rgba(255,247,237,0.95)"
-                                      : isDark
-                                        ? "rgba(4,120,87,0.16)"
-                                        : Theme.driverEmeraldMuted,
-                                  },
-                                ]}
-                              >
-                                <Text
-                                  style={[
-                                    styles.dayTripStatusText,
-                                    { color: isPending ? Theme.warning : colors.emerald },
-                                  ]}
-                                >
-                                  {isPending ? "Due" : "Settled"}
-                                </Text>
+                                  <View
+                                    style={[
+                                      styles.dayTripStatus,
+                                      {
+                                        backgroundColor: isPending
+                                          ? isDark
+                                            ? "rgba(245,158,11,0.16)"
+                                            : "rgba(255,247,237,0.95)"
+                                          : isDark
+                                            ? "rgba(4,120,87,0.16)"
+                                            : Theme.driverEmeraldMuted,
+                                      },
+                                    ]}
+                                  >
+                                    <Text
+                                      style={[
+                                        styles.dayTripStatusText,
+                                        { color: isPending ? Theme.warning : colors.emerald },
+                                      ]}
+                                    >
+                                      {isPending ? "Due" : "Settled"}
+                                    </Text>
+                                  </View>
+                                </View>
+                                <View style={styles.dayTripMetaRow}>
+                                  <Text
+                                    style={[styles.dayTripFleet, { color: colors.textMuted }]}
+                                    numberOfLines={1}
+                                  >
+                                    {fleetLabel}
+                                  </Text>
+                                  <DriverTripTypeChip type={line.tripType} />
+                                  {line.needsTag ? (
+                                    <Pressable
+                                      onPress={(event) => {
+                                        event?.stopPropagation?.();
+                                        const trip = scopedTrips.find(
+                                          (row) => String(row.id) === tripId,
+                                        );
+                                        if (trip) setTagTrip(trip);
+                                      }}
+                                      hitSlop={10}
+                                      accessibilityRole="button"
+                                      accessibilityLabel="Tag party"
+                                      style={({ pressed }) => [
+                                        styles.tagChip,
+                                        {
+                                          backgroundColor: Theme.driverEmeraldMuted,
+                                          borderColor: Theme.driverEmeraldBorder,
+                                          opacity: pressed ? 0.85 : 1,
+                                        },
+                                      ]}
+                                    >
+                                      <Tag size={10} color={colors.emerald} strokeWidth={2.4} />
+                                      <Text style={[styles.tagChipText, { color: colors.emerald }]}>
+                                        Tag
+                                      </Text>
+                                    </Pressable>
+                                  ) : null}
+                                </View>
                               </View>
                             </View>
 
                             {"from" in ends ? (
-                              <View style={styles.dayTripRouteStack}>
-                                <View style={styles.dayTripRouteLine}>
+                              <View style={styles.dayTripRouteJourney}>
+                                <View style={styles.dayTripRouteCol}>
                                   <Text style={[styles.dayTripRouteKicker, { color: colors.textMuted }]}>
                                     From
                                   </Text>
@@ -1602,12 +1733,41 @@ export const DriverWalletEarningsPanel = memo(function DriverWalletEarningsPanel
                                     {compactPlace(ends.from)}
                                   </Text>
                                 </View>
-                                <View style={styles.dayTripRouteLine}>
-                                  <Text style={[styles.dayTripRouteKicker, { color: colors.textMuted }]}>
+                                <View style={styles.dayTripRouteArrow}>
+                                  <View
+                                    style={[
+                                      styles.dayTripRouteRail,
+                                      { backgroundColor: isDark ? colors.borderSubtle : Theme.borderLight },
+                                    ]}
+                                  />
+                                  <ArrowRight
+                                    size={14}
+                                    color={isPending ? Theme.warning : colors.emerald}
+                                    strokeWidth={2.4}
+                                  />
+                                  <View
+                                    style={[
+                                      styles.dayTripRouteRail,
+                                      { backgroundColor: isDark ? colors.borderSubtle : Theme.borderLight },
+                                    ]}
+                                  />
+                                </View>
+                                <View style={[styles.dayTripRouteCol, styles.dayTripRouteColEnd]}>
+                                  <Text
+                                    style={[
+                                      styles.dayTripRouteKicker,
+                                      styles.dayTripRouteEndText,
+                                      { color: colors.textMuted },
+                                    ]}
+                                  >
                                     To
                                   </Text>
                                   <Text
-                                    style={[styles.dayTripRoutePlace, { color: colors.text }]}
+                                    style={[
+                                      styles.dayTripRoutePlace,
+                                      styles.dayTripRouteEndText,
+                                      { color: colors.text },
+                                    ]}
                                     numberOfLines={1}
                                   >
                                     {compactPlace(ends.to)}
@@ -1645,6 +1805,12 @@ export const DriverWalletEarningsPanel = memo(function DriverWalletEarningsPanel
                                   ₹{line.earned.toLocaleString("en-IN")}
                                 </Text>
                               </View>
+                              <View
+                                style={[
+                                  styles.dayTripStatRule,
+                                  { backgroundColor: isDark ? colors.borderSubtle : Theme.borderLight },
+                                ]}
+                              />
                               <View style={styles.dayTripStat}>
                                 <Text style={[styles.dayTripStatLabel, { color: colors.textMuted }]}>
                                   Received
@@ -1660,18 +1826,32 @@ export const DriverWalletEarningsPanel = memo(function DriverWalletEarningsPanel
                                 </Text>
                               </View>
                               {showMonthPnl ? (
-                                <View style={styles.dayTripStat}>
-                                  <Text style={[styles.dayTripStatLabel, { color: colors.textMuted }]}>
-                                    Spend
-                                  </Text>
-                                  <Text
-                                    style={[styles.dayTripStatValue, { color: Theme.driverGold }]}
-                                    numberOfLines={1}
-                                  >
-                                    ₹{line.spent.toLocaleString("en-IN")}
-                                  </Text>
-                                </View>
+                                <>
+                                  <View
+                                    style={[
+                                      styles.dayTripStatRule,
+                                      { backgroundColor: isDark ? colors.borderSubtle : Theme.borderLight },
+                                    ]}
+                                  />
+                                  <View style={styles.dayTripStat}>
+                                    <Text style={[styles.dayTripStatLabel, { color: colors.textMuted }]}>
+                                      Spend
+                                    </Text>
+                                    <Text
+                                      style={[styles.dayTripStatValue, { color: Theme.driverGold }]}
+                                      numberOfLines={1}
+                                    >
+                                      ₹{line.spent.toLocaleString("en-IN")}
+                                    </Text>
+                                  </View>
+                                </>
                               ) : null}
+                              <View
+                                style={[
+                                  styles.dayTripStatRule,
+                                  { backgroundColor: isDark ? colors.borderSubtle : Theme.borderLight },
+                                ]}
+                              />
                               <View style={styles.dayTripStat}>
                                 <Text style={[styles.dayTripStatLabel, { color: colors.textMuted }]}>
                                   Due
@@ -1687,12 +1867,33 @@ export const DriverWalletEarningsPanel = memo(function DriverWalletEarningsPanel
                                 </Text>
                               </View>
                             </View>
+                            {line.earned > 0 ? (
+                              <View
+                                style={[
+                                  styles.dayTripCollectTrack,
+                                  { backgroundColor: isDark ? colors.borderSubtle : Theme.borderLight },
+                                ]}
+                              >
+                                <View
+                                  style={[
+                                    styles.dayTripCollectFill,
+                                    {
+                                      width: `${Math.max(
+                                        0,
+                                        Math.min(100, Math.round((line.received / line.earned) * 100)),
+                                      )}%`,
+                                      backgroundColor: isPending ? Theme.accentGold : colors.emerald,
+                                    },
+                                  ]}
+                                />
+                              </View>
+                            ) : null}
                             {isPending && !selectMode ? (
                               <View style={styles.dayTripActions}>
                                 <DriverCapturePaymentButton
                                   tripId={line.id}
                                   due={line.pending}
-                                  lane="fleet"
+                                  lane={line.captureLane}
                                   partyName={line.meta.fleetName}
                                   block
                                   label="Capture payment"
@@ -2491,6 +2692,74 @@ const styles = StyleSheet.create({
   progressCaptionEnd: {
     textAlign: "right",
   },
+  mixRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginTop: 2,
+    minHeight: 22,
+  },
+  mixCollected: {
+    ...driverUISemiBold,
+    fontSize: 10,
+    letterSpacing: 0.2,
+    color: "rgba(167,243,208,0.92)",
+    flexShrink: 0,
+  },
+  mixTrack: {
+    flex: 1,
+    minWidth: 56,
+    height: 8,
+    borderRadius: 999,
+    flexDirection: "row",
+    overflow: "hidden",
+    backgroundColor: "rgba(255,255,255,0.14)",
+    gap: 2,
+  },
+  mixSeg: {
+    height: "100%",
+    minWidth: 6,
+    borderRadius: 999,
+  },
+  mixSegSelf: {
+    backgroundColor: "#FBBF24",
+  },
+  mixSegOffline: {
+    backgroundColor: "rgba(167,243,208,0.95)",
+  },
+  mixSegFleet: {
+    backgroundColor: "rgba(255,255,255,0.38)",
+  },
+  mixSegEmpty: {
+    backgroundColor: "rgba(255,255,255,0.16)",
+  },
+  mixInline: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    flexShrink: 1,
+    minWidth: 0,
+  },
+  mixInlineItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    flexShrink: 1,
+    minWidth: 0,
+  },
+  mixDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    flexShrink: 0,
+  },
+  mixInlineText: {
+    ...driverUISemiBold,
+    fontSize: 10,
+    letterSpacing: -0.1,
+    color: "rgba(236,253,245,0.95)",
+    flexShrink: 1,
+  },
   heroMetricRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -2723,35 +2992,52 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   dayTripRowWrap: {
-    borderRadius: 12,
+    borderRadius: 16,
     borderWidth: StyleSheet.hairlineWidth,
     overflow: "hidden",
     paddingHorizontal: 12,
-    paddingTop: 11,
-    paddingBottom: 11,
-    gap: 8,
+    paddingTop: 12,
+    paddingBottom: 12,
+    gap: 10,
     alignSelf: "stretch",
     width: "100%",
   },
   dayTripHead: {
     flexDirection: "row",
-    alignItems: "center",
-    gap: 9,
+    alignItems: "flex-start",
+    gap: 10,
   },
   dayTripHeadText: {
     flex: 1,
     minWidth: 0,
-    gap: 1,
+    gap: 5,
+  },
+  dayTripTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  dayTripMetaRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 6,
+    minWidth: 0,
   },
   dayTripId: {
     ...driverUIBold,
-    fontSize: 13,
-    letterSpacing: -0.2,
+    flex: 1,
+    minWidth: 0,
+    fontSize: 14,
+    letterSpacing: -0.25,
   },
   dayTripFleet: {
     ...driverBodySecondary,
+    flexShrink: 1,
+    minWidth: 0,
     fontSize: 10,
-    letterSpacing: 0.2,
+    letterSpacing: 0.35,
     textTransform: "uppercase",
   },
   tagChip: {
@@ -2793,44 +3079,75 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     flexShrink: 0,
   },
-  dayTripRouteStack: {
-    gap: 4,
-  },
-  dayTripRouteLine: {
+  dayTripRouteJourney: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
     minWidth: 0,
   },
+  dayTripRouteCol: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  dayTripRouteColEnd: {
+    alignItems: "flex-end",
+  },
+  dayTripRouteEndText: {
+    textAlign: "right",
+    width: "100%",
+  },
+  dayTripRouteArrow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    flexShrink: 0,
+    paddingTop: 10,
+  },
+  dayTripRouteRail: {
+    width: 10,
+    height: StyleSheet.hairlineWidth,
+  },
   dayTripRouteKicker: {
     ...driverUIBold,
-    width: 36,
-    fontSize: 9,
-    letterSpacing: 0.4,
+    fontSize: 8,
+    letterSpacing: 0.55,
     textTransform: "uppercase",
-    flexShrink: 0,
   },
   dayTripRoutePlace: {
     ...driverUISemiBold,
-    flex: 1,
     minWidth: 0,
     fontSize: 12,
-    letterSpacing: -0.1,
+    letterSpacing: -0.15,
   },
   dayTripStats: {
     flexDirection: "row",
     alignItems: "stretch",
-    borderRadius: 10,
+    borderRadius: 12,
     borderWidth: StyleSheet.hairlineWidth,
     overflow: "hidden",
   },
   dayTripStat: {
     flex: 1,
     minWidth: 0,
-    alignItems: "flex-start",
-    gap: 2,
-    paddingHorizontal: 8,
-    paddingVertical: 8,
+    alignItems: "center",
+    gap: 3,
+    paddingHorizontal: 6,
+    paddingVertical: 9,
+  },
+  dayTripStatRule: {
+    width: StyleSheet.hairlineWidth,
+    alignSelf: "stretch",
+    marginVertical: 8,
+  },
+  dayTripCollectTrack: {
+    height: 4,
+    borderRadius: 999,
+    overflow: "hidden",
+  },
+  dayTripCollectFill: {
+    height: "100%",
+    borderRadius: 999,
   },
   dayTripStatLabel: {
     ...driverUISemiBold,
@@ -2855,9 +3172,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 5,
-    height: 30,
-    minHeight: 30,
-    borderRadius: 8,
+    minHeight: 40,
+    borderRadius: 12,
     borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 10,
   },

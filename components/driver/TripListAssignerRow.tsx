@@ -18,7 +18,7 @@ type Props = {
   needsTag?: boolean;
   /** Opens the same tag sheet used everywhere else. */
   onTagPress?: () => void;
-  /** Third footer cell (e.g. Yield) — same pill, aligned columns. */
+  /** Third footer cell (Sales / Yield) — same column as Assigned by / Bill to. */
   endSlot?: ReactNode;
   style?: StyleProp<ViewStyle>;
 };
@@ -214,9 +214,9 @@ const styles = StyleSheet.create({
     justifyContent: "flex-start",
   },
   cellYield: {
+    flex: 0.85,
     flexShrink: 0,
-    minWidth: 68,
-    maxWidth: "26%",
+    minWidth: 76,
     paddingLeft: 10,
     alignItems: "flex-end",
     justifyContent: "center",

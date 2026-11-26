@@ -6,9 +6,11 @@ import { CenteredLoadingView } from "@/components/CenteredLoadingView";
 import { DetailPageLayout } from "@/components/DetailPageLayout";
 import { EntityAvatar } from "@/components/EntityAvatar";
 import { DriverCapturePaymentButton } from "@/features/drivers/components/DriverCapturePaymentButton";
+import { DriverTripTypeChip } from "@/features/drivers/components/DriverTripTypeChip";
 import { DriverCollectFromSheet } from "@/features/drivers/components/DriverCollectFromSheet";
 import Theme from "@/constants/Theme";
 import { useAuth } from "@/contexts/AuthContext";
+import { useDriverOperatingModeQuery } from "@/lib/queries/useDriverOperatingModeQuery";
 import {
   buildDriverTripNumberMap,
   getDriverTripDisplayNumber,
@@ -17,6 +19,10 @@ import {
   listDriverBookCollections,
   receivedByTripFromDriverBooks,
 } from "@/features/drivers/services/driverCapturePayment.service";
+import {
+  listSelfAccountingTripsForUser,
+  mergeTripsWithSelfAccountingTips,
+} from "@/features/drivers/services/driverOfflinePaymentTrip.service";
 import * as driversService from "@/features/drivers/services/drivers.service";
 import {
   EMPTY_DRIVER_PARTY_AVATAR,
@@ -39,7 +45,7 @@ import { showAppAlert } from "@/lib/appAlert";
 import { ROUTES } from "@/lib/routes";
 import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
-import { ArrowDownLeft, ArrowUpRight, Tag, type LucideIcon } from "lucide-react-native";
+import { ArrowDownLeft, ArrowUpRight, IndianRupee, Tag, type LucideIcon } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
@@ -179,9 +185,18 @@ export default function DriverPartyReceivableScreen() {
   const onBack = useCallback(() => {
     router.replace(ROUTES.driverWalletSelf() as never);
   }, [router]);
-  const { partyId: partyIdParam } = useLocalSearchParams<{ partyId?: string }>();
+  const { partyId: partyIdParam, name: partyNameParam } = useLocalSearchParams<{
+    partyId?: string;
+    name?: string;
+  }>();
   const partyId = decodePartyId(partyIdParam);
+  const partyNameHint = decodePartyId(partyNameParam);
   const { profile } = useAuth();
+  const { canManageIndieBook, canManageDcoSelfBook } = useDriverOperatingModeQuery(
+    profile?.uid ?? null,
+  );
+  const selfBookLabel =
+    canManageIndieBook && !canManageDcoSelfBook ? "Self-Managed" : "Self";
 
   const [loading, setLoading] = useState(true);
   const [trips, setTrips] = useState<tripsService.TripRow[]>([]);
@@ -189,8 +204,8 @@ export default function DriverPartyReceivableScreen() {
   const [partyNameByTripId, setPartyNameByTripId] = useState<Record<string, string>>({});
   const [linkedDrivers, setLinkedDrivers] = useState<driversService.DriverRow[]>([]);
   const [tagTrip, setTagTrip] = useState<tripsService.TripRow | null>(null);
-  /** Default = operational trips only; Self/Offline tips are opt-in. */
-  const [listFilter, setListFilter] = useState<"trips" | "self">("trips");
+  /** All trips for this party; Trips / Self-Managed narrow the list. */
+  const [listFilter, setListFilter] = useState<"all" | "trips" | "self">("all");
   const hasLoadedRef = useRef(false);
 
   const load = useCallback(async () => {
@@ -203,16 +218,15 @@ export default function DriverPartyReceivableScreen() {
       const driversRes = await driversService.getLinkedDriversForCurrentUser(profile.uid);
       const drivers = driversRes.drivers ?? [];
       setLinkedDrivers(drivers);
-      if (drivers.length === 0) {
-        setTrips([]);
-        setReceivedByTripId({});
-        setPartyNameByTripId({});
-        return;
-      }
       const driverIds = drivers.map((d) => d.id);
-      const [tRes, ledgerRes, collections] = await Promise.all([
-        tripsService.getDriverUiTripsByDriverIds(driverIds),
-        driversService.getDriverLedgerByDriverIds(driverIds),
+      const [tRes, selfTipsRes, ledgerRes, collections] = await Promise.all([
+        driverIds.length > 0
+          ? tripsService.getDriverUiTripsByDriverIds(driverIds)
+          : Promise.resolve({ error: null as Error | null, trips: [] as tripsService.TripRow[] }),
+        listSelfAccountingTripsForUser(profile.uid),
+        driverIds.length > 0
+          ? driversService.getDriverLedgerByDriverIds(driverIds)
+          : Promise.resolve({ error: null as Error | null, entries: [] }),
         listDriverBookCollections().catch(() => []),
       ]);
       // A failed load used to show every trip as fully unpaid (no ledger →
@@ -225,9 +239,11 @@ export default function DriverPartyReceivableScreen() {
             ? "Showing the last loaded amounts. Pull back in when you have signal."
             : "Could not load payments for this party. Check your connection and try again.",
         );
-        return;
+        if ((selfTipsRes.trips ?? []).length === 0) return;
       }
-      setTrips(tRes.trips ?? []);
+      setTrips(
+        mergeTripsWithSelfAccountingTips(tRes.trips ?? [], selfTipsRes.trips ?? []),
+      );
       const byTrip: Record<string, number> = {};
       for (const entry of ledgerRes.entries ?? []) {
         const tid = entry.trip_id?.trim() || null;
@@ -287,6 +303,12 @@ export default function DriverPartyReceivableScreen() {
   const party = useMemo(() => {
     const exact = partyRows.find((row) => row.id === partyId) ?? null;
     if (exact) return exact;
+    const nameKey = normalizePartyNameKey(partyNameHint);
+    if (nameKey && nameKey !== "party") {
+      const byName =
+        partyRows.find((row) => normalizePartyNameKey(row.name) === nameKey) ?? null;
+      if (byName) return byName;
+    }
     // Stale offline:/name: ids after coalesce — recover by commercial name slug.
     const slug = partyIdNameSlug(partyId);
     if (!slug) return null;
@@ -296,7 +318,7 @@ export default function DriverPartyReceivableScreen() {
         return key === slug || key.startsWith(`${slug}-`) || slug.startsWith(`${key}-`);
       }) ?? null
     );
-  }, [partyId, partyRows]);
+  }, [partyId, partyNameHint, partyRows]);
 
   // Empty orphan receivable (no matching party) — leave the stack; go to Self.
   useEffect(() => {
@@ -335,13 +357,11 @@ export default function DriverPartyReceivableScreen() {
     [partyTrips],
   );
   const visiblePartyTrips =
-    listFilter === "self" ? selfPartyTrips : operationalPartyTrips;
-
-  useEffect(() => {
-    if (listFilter === "self" && selfPartyTrips.length === 0) {
-      setListFilter("trips");
-    }
-  }, [listFilter, selfPartyTrips.length]);
+    listFilter === "self"
+      ? selfPartyTrips
+      : listFilter === "trips"
+        ? operationalPartyTrips
+        : partyTrips;
 
   const tripNumbers = useMemo(() => buildDriverTripNumberMap(trips), [trips]);
   const [avatar, setAvatar] = useState<DriverPartyAvatarFields>(EMPTY_DRIVER_PARTY_AVATAR);
@@ -437,6 +457,12 @@ export default function DriverPartyReceivableScreen() {
         </LinearGradient>
         <View style={styles.scoreGrid}>
           <ScoreMoneyCell
+            label="Sales"
+            amount={inr(billed)}
+            tone={billed > 0 ? "received" : "clear"}
+            Icon={IndianRupee}
+          />
+          <ScoreMoneyCell
             label="Received"
             amount={inr(received)}
             tone={received > 0 ? "received" : "clear"}
@@ -453,7 +479,8 @@ export default function DriverPartyReceivableScreen() {
 
       <View style={styles.sectionHeader}>
         <Text style={styles.sectionTitle}>Receivables</Text>
-        {selfPartyTrips.length > 0 ? (
+        {partyTrips.length > 1 ||
+        (operationalPartyTrips.length > 0 && selfPartyTrips.length > 0) ? (
           <View
             style={styles.filterRow}
             accessibilityRole="tablist"
@@ -462,13 +489,18 @@ export default function DriverPartyReceivableScreen() {
             {(
               [
                 {
+                  id: "all" as const,
+                  label: "All",
+                  count: partyTrips.length,
+                },
+                {
                   id: "trips" as const,
                   label: "Trips",
                   count: operationalPartyTrips.length,
                 },
                 {
                   id: "self" as const,
-                  label: "Self",
+                  label: selfBookLabel,
                   count: selfPartyTrips.length,
                 },
               ] as const
@@ -518,15 +550,18 @@ export default function DriverPartyReceivableScreen() {
             <Text style={styles.headCell}>Mission</Text>
           </View>
           <View style={styles.moneyHead}>
-            <Text style={[styles.headCell, styles.moneyHeadCell]}>Received</Text>
-            <Text style={[styles.headCell, styles.moneyHeadCell]}>Due</Text>
+            <Text style={[styles.headCell, styles.moneyCol]}>Sales</Text>
+            <Text style={[styles.headCell, styles.moneyCol]}>Received</Text>
+            <Text style={[styles.headCell, styles.moneyCol]}>Due</Text>
           </View>
         </View>
         {visiblePartyTrips.length === 0 ? (
           <Text style={styles.empty}>
             {listFilter === "self"
-              ? "No Self / offline tips for this party."
-              : "No trips for this party."}
+              ? `No ${selfBookLabel} trips for this party.`
+              : listFilter === "trips"
+                ? "No assigned trips for this party."
+                : "No trips for this party."}
           </Text>
         ) : (
           visiblePartyTrips.map((line, idx) => {
@@ -539,14 +574,10 @@ export default function DriverPartyReceivableScreen() {
               partyName !== "Shipper" &&
               partyName !== "Untagged";
             const needsTag = tripNeedsPartyTag(line.trip, false);
-            // Offline trip with no amount typed and nothing captured: the driver
-            // still records what they got — the amount is never calculated.
-            const amountNotEntered =
-              !isMarketplace && line.billed === 0 && line.received === 0;
-            const isSelfTip = listFilter === "self";
+            const isSelfTip = isSelfAccountingTrip(line.trip);
             const canCapture =
               !needsTag &&
-              (line.due > 0 || amountNotEntered) &&
+              line.due > 0 &&
               (isMarketplace || isTripTaggedToParty(line.trip));
             const rowAvatar =
               tripAvatarById[line.trip.id] ?? (isMarketplace ? EMPTY_DRIVER_PARTY_AVATAR : avatar);
@@ -561,7 +592,7 @@ export default function DriverPartyReceivableScreen() {
                   style={styles.missionCell}
                   onPress={() => router.push(`/driver-trip/${line.trip.id}`)}
                   accessibilityRole="button"
-                  accessibilityLabel={`Open trip ${tripNo}${isSelfTip ? ", self accounting" : ""}${showParty ? `, ${partyName}` : ""}`}
+                  accessibilityLabel={`Open trip ${tripNo}${isSelfTip ? `, ${selfBookLabel}` : ""}${showParty ? `, ${partyName}` : ""}`}
                 >
                   <View style={styles.rowAvatar}>
                     <EntityAvatar
@@ -583,9 +614,15 @@ export default function DriverPartyReceivableScreen() {
                         {partyName}
                       </Text>
                     ) : null}
-                    <Text style={styles.missionId} numberOfLines={1}>
-                      {tripNo}
-                    </Text>
+                    <View style={styles.missionIdRow}>
+                      <Text style={styles.missionId} numberOfLines={1}>
+                        {tripNo}
+                      </Text>
+                      <DriverTripTypeChip
+                        trip={line.trip}
+                        isFleetDispatched={isFleetDispatched(line.trip)}
+                      />
+                    </View>
                     <Text style={styles.missionRouteFrom} numberOfLines={1}>
                       {fromPlace}
                     </Text>
@@ -596,24 +633,39 @@ export default function DriverPartyReceivableScreen() {
                 </Pressable>
                 <View style={styles.moneyBlock}>
                   <View style={styles.moneyRow}>
-                    <Text style={[styles.amt, { color: Theme.positive }]} numberOfLines={1}>
-                      {inr(line.received)}
-                    </Text>
-                    <Text
-                      style={[
-                        styles.dueAmt,
-                        {
-                          color: amountNotEntered
-                            ? Theme.textMuted
-                            : line.due > 0
-                              ? Theme.negative
-                              : Theme.positive,
-                        },
-                      ]}
-                      numberOfLines={1}
-                    >
-                      {amountNotEntered ? "—" : inr(line.due)}
-                    </Text>
+                    <View style={styles.moneyCol}>
+                      <Text
+                        style={[styles.amt, { color: Theme.textPrimaryDark }]}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.7}
+                      >
+                        {inr(line.billed)}
+                      </Text>
+                    </View>
+                    <View style={styles.moneyCol}>
+                      <Text
+                        style={[styles.amt, { color: Theme.positive }]}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.7}
+                      >
+                        {inr(line.received)}
+                      </Text>
+                    </View>
+                    <View style={styles.moneyCol}>
+                      <Text
+                        style={[
+                          styles.amt,
+                          { color: line.due > 0 ? Theme.negative : Theme.positive },
+                        ]}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.7}
+                      >
+                        {inr(line.due)}
+                      </Text>
+                    </View>
                   </View>
                   {needsTag ? (
                     <Pressable
@@ -630,14 +682,15 @@ export default function DriverPartyReceivableScreen() {
                       <Text style={styles.tagBtnText}>Tag</Text>
                     </Pressable>
                   ) : canCapture ? (
-                    <DriverCapturePaymentButton
-                      tripId={line.trip.id}
-                      due={line.due}
-                      lane={captureLane}
-                      partyName={showParty ? partyName : party?.name}
-                      compact
-                      allowZeroDue={amountNotEntered}
-                    />
+                    <View style={styles.captureWrap}>
+                      <DriverCapturePaymentButton
+                        tripId={line.trip.id}
+                        due={line.due}
+                        lane={captureLane}
+                        partyName={showParty ? partyName : party?.name}
+                        compact
+                      />
+                    </View>
                   ) : (
                     <Text style={styles.actionIdle}>—</Text>
                   )}
@@ -747,11 +800,12 @@ const styles = StyleSheet.create({
     minWidth: 0,
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    paddingVertical: 13,
-    paddingHorizontal: 12,
+    justifyContent: "flex-start",
+    gap: 8,
+    paddingVertical: 12,
+    paddingHorizontal: 8,
     borderRadius: 14,
-    minHeight: 68,
+    minHeight: 64,
     backgroundColor: "transparent",
     borderWidth: 0,
   },
@@ -895,20 +949,16 @@ const styles = StyleSheet.create({
     width: "100%",
   },
   moneyHead: {
-    width: 132,
+    width: 228,
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "flex-end",
     justifyContent: "flex-end",
-    gap: 8,
+    gap: 4,
     flexShrink: 0,
   },
-  moneyHeadCell: {
-    minWidth: 58,
-    textAlign: "right",
-  },
   moneyBlock: {
-    width: 132,
-    alignItems: "flex-end",
+    width: 228,
+    alignItems: "stretch",
     justifyContent: "flex-start",
     gap: 6,
     flexShrink: 0,
@@ -916,9 +966,19 @@ const styles = StyleSheet.create({
   moneyRow: {
     width: "100%",
     flexDirection: "row",
-    alignItems: "baseline",
+    alignItems: "flex-end",
     justifyContent: "flex-end",
-    gap: 8,
+    gap: 4,
+  },
+  moneyCol: {
+    width: 72,
+    flexShrink: 0,
+    alignItems: "flex-end",
+    justifyContent: "flex-end",
+    textAlign: "right",
+  },
+  captureWrap: {
+    alignSelf: "flex-end",
   },
   tagBtn: {
     height: 28,
@@ -982,11 +1042,18 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: Theme.textPrimaryDark,
   },
+  missionIdRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    minWidth: 0,
+  },
   missionId: {
     fontSize: 13,
     fontWeight: "800",
     letterSpacing: -0.2,
     color: Theme.textPrimaryDark,
+    flexShrink: 1,
   },
   missionRouteFrom: {
     fontSize: 11,
@@ -1002,20 +1069,12 @@ const styles = StyleSheet.create({
     lineHeight: 15,
   },
   amt: {
+    width: "100%",
     textAlign: "right",
-    minWidth: 58,
     fontSize: 12,
     fontWeight: "800",
     fontVariant: ["tabular-nums"],
-    letterSpacing: -0.15,
-  },
-  dueAmt: {
-    textAlign: "right",
-    minWidth: 58,
-    fontSize: 12,
-    fontWeight: "800",
-    fontVariant: ["tabular-nums"],
-    letterSpacing: -0.15,
+    letterSpacing: -0.2,
   },
   empty: {
     padding: 16,

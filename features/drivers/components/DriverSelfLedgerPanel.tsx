@@ -7,7 +7,8 @@ import {
   driverUIBold,
   driverUISemiBold,
 } from '@/constants/DriverTypography';
-import Theme from '@/constants/Theme';
+import { Theme } from '@/constants/Theme';
+import { DriverTripTypeChip } from '@/features/drivers/components/DriverTripTypeChip';
 import { phonePeMetaDate } from '@/features/driver/utils/driverGpayTransactions.util';
 import {
   isSelfAccountingTrip,
@@ -18,14 +19,16 @@ import {
   normalizePartyNameKey,
   tripReceivableBilled,
 } from '@/features/drivers/utils/driverPartyReceivables.util';
+import { selfManagedTripPnlFromTrip } from '@/features/drivers/utils/selfManagedTripReceipt.util';
 import type { TripRow } from '@/features/trips/services/trips.service';
+import { ROUTES } from '@/lib/routes';
 import { LinearGradient } from 'expo-linear-gradient';
+import { type Href, useRouter } from 'expo-router';
 import {
-  FileText,
-  MapPin,
-  Navigation,
+  Banknote,
   Pencil,
   Plus,
+  Receipt,
   Sparkles,
   Trash2,
   Truck,
@@ -103,6 +106,15 @@ function inr(n: number): string {
   return `₹${Math.round(n).toLocaleString('en-IN')}`;
 }
 
+function collectionStatus(
+  due: number,
+  received: number,
+): 'due' | 'partial' | 'settled' {
+  if (due <= 0) return 'settled';
+  if (received > 0) return 'partial';
+  return 'due';
+}
+
 type PartyGroup = {
   key: string;
   name: string;
@@ -120,6 +132,8 @@ type DaySection = {
 type Props = {
   trips: TripRow[];
   receivedByTripId?: Record<string, number>;
+  /** Fuel / toll / other spend keyed by trip id — drives trip P&L. */
+  spentByTripId?: Record<string, number>;
   tripNumberById?: Record<string, string>;
   colors: {
     text: string;
@@ -131,7 +145,11 @@ type Props = {
     borderSubtle?: string;
   };
   isDark: boolean;
-  /** Opens the payment-only offline trip sheet (party · yield · route). */
+  /**
+   * indie = driver-owned AR (Self-Managed). dco = existing DCO Self book copy.
+   */
+  variant?: "indie" | "dco";
+  /** Opens the payment-only trip sheet (party · yield · route). */
   onAddTrip?: () => void;
   onEditTrip?: (trip: TripRow) => void;
   onDeleteTrip?: (trip: TripRow) => void | Promise<void>;
@@ -143,9 +161,11 @@ type Props = {
 export function DriverSelfLedgerPanel({
   trips,
   receivedByTripId = {},
+  spentByTripId = {},
   tripNumberById,
   colors,
   isDark,
+  variant = "dco",
   onAddTrip,
   onEditTrip,
   onDeleteTrip,
@@ -225,31 +245,33 @@ export function DriverSelfLedgerPanel({
     };
   }, [receivedByTripId, selfTrips]);
 
+  const router = useRouter();
   const hairline = isDark ? colors.borderSubtle ?? colors.border : Theme.borderLight;
-  const canManage = Boolean(onEditTrip || onDeleteTrip || onMemoTrip);
+  const tripNoun = variant === "indie" ? "Direct" : "Self tip";
   const collectedPct =
     totals.billed > 0 ? Math.round((totals.received / totals.billed) * 100) : 0;
 
   const header = (
     <View style={styles.titleRow}>
       <View style={styles.titleCopy}>
-        <View style={styles.titleBadgeRow}>
-          <View
-            style={[
-              styles.titleBadge,
-              {
-                backgroundColor: colors.emeraldMuted,
-                borderColor: Theme.driverEmeraldBorderSoft,
-              },
-            ]}
-          >
-            <Sparkles size={10} color={colors.emerald} strokeWidth={2.6} />
-            <Text style={[styles.titleBadgeText, { color: colors.emerald }]}>Self book</Text>
-          </View>
+        <View
+          style={[
+            styles.titleBadge,
+            {
+              backgroundColor: colors.emeraldMuted,
+              borderColor: Theme.driverEmeraldBorderSoft,
+            },
+          ]}
+        >
+          <Sparkles size={9} color={colors.emerald} strokeWidth={2.6} />
+          <Text style={[styles.titleBadgeText, { color: colors.emerald }]}>
+            {variant === "indie" ? "Direct" : "Self book"}
+          </Text>
         </View>
-        <Text style={[styles.title, { color: colors.text }]}>Self trips</Text>
-        <Text style={[styles.sub, { color: colors.textMuted }]}>
-          Payment-only tips from Add trip — never counted in Trips.
+        <Text style={[styles.sub, { color: colors.textMuted }]} numberOfLines={2}>
+          {variant === "indie"
+            ? "Your receivables — not fleet pay or a shipper assignment."
+            : "Payment-only tips from Add trip — never counted in Trips."}
         </Text>
       </View>
       {onAddTrip ? (
@@ -257,10 +279,10 @@ export function DriverSelfLedgerPanel({
           onPress={onAddTrip}
           activeOpacity={0.88}
           accessibilityRole="button"
-          accessibilityLabel="Add offline trip"
+          accessibilityLabel={variant === "indie" ? "Add Direct trip" : "Add trip"}
           style={[styles.addTripBtn, { backgroundColor: colors.emerald }]}
         >
-          <Plus size={14} color={Theme.buttonDarkText} strokeWidth={2.6} />
+          <Plus size={13} color={Theme.buttonDarkText} strokeWidth={2.6} />
           <Text style={styles.addTripBtnText}>Add</Text>
         </TouchableOpacity>
       ) : null}
@@ -295,22 +317,25 @@ export function DriverSelfLedgerPanel({
             <Truck size={22} color={colors.emerald} strokeWidth={2.2} />
           </View>
           <Text style={[styles.emptyTitle, { color: colors.text }]}>
-            Log your first Self tip
+            {variant === "indie" ? "Log your first Direct trip" : "Log your first Self tip"}
           </Text>
           <Text style={[styles.emptyBody, { color: colors.textMuted }]}>
-            Tag a party, set yield, and open a receivable — without touching
-            operational Trips.
+            {variant === "indie"
+              ? "Record the customer, route, and amount. This tracks your receivable — it does not create fleet pay or commission."
+              : "Tag a party, set yield, and open a receivable — without touching operational Trips."}
           </Text>
           {onAddTrip ? (
             <TouchableOpacity
               onPress={onAddTrip}
               activeOpacity={0.9}
               accessibilityRole="button"
-              accessibilityLabel="Log offline trip"
+              accessibilityLabel={variant === "indie" ? "Add Direct trip" : "Log trip"}
               style={[styles.emptyCta, { backgroundColor: colors.emerald }]}
             >
               <Plus size={14} color={Theme.buttonDarkText} strokeWidth={2.6} />
-              <Text style={styles.emptyCtaText}>Log offline trip</Text>
+              <Text style={styles.emptyCtaText}>
+                {variant === "indie" ? "Add Direct trip" : "Log trip"}
+              </Text>
             </TouchableOpacity>
           ) : null}
         </LinearGradient>
@@ -396,7 +421,19 @@ export function DriverSelfLedgerPanel({
             <View style={[styles.sectionRule, { backgroundColor: hairline }]} />
           </View>
 
-          {parties.map((party) => (
+          {parties.map((party) => {
+            const partyStatus = collectionStatus(party.due, party.received);
+            const partyCollectedPct =
+              party.billed > 0
+                ? Math.round((party.received / party.billed) * 100)
+                : 0;
+            const partyTone =
+              partyStatus === 'settled'
+                ? colors.emerald
+                : partyStatus === 'partial'
+                  ? Theme.driverGold
+                  : Theme.negative;
+            return (
             <View
               key={`${label}:${party.key}`}
               style={[
@@ -407,17 +444,7 @@ export function DriverSelfLedgerPanel({
                 },
               ]}
             >
-              <View
-                style={[
-                  styles.partyHeader,
-                  {
-                    backgroundColor: isDark
-                      ? colors.emeraldMuted
-                      : Theme.accentBrownWash,
-                    borderBottomColor: hairline,
-                  },
-                ]}
-              >
+              <View style={styles.partyHeader}>
                 <View
                   style={[
                     styles.partyAvatar,
@@ -439,30 +466,63 @@ export function DriverSelfLedgerPanel({
                     style={[styles.partyHeaderMeta, { color: colors.textMuted }]}
                     numberOfLines={1}
                   >
-                    {party.rows.length === 1
-                      ? '1 tip'
-                      : `${party.rows.length} tips`}
-                    {` · ${inr(party.billed)} billed`}
+                    {party.rows.length} trip{party.rows.length === 1 ? '' : 's'}
+                    {` · ${inr(party.billed)}`}
+                    {party.received > 0 ? ` · ${inr(party.received)} in` : ''}
                   </Text>
                 </View>
-                <View style={styles.partyDueWrap}>
-                  <Text style={styles.partyDueLabel}>
-                    {party.due > 0 ? 'Due' : 'Settled'}
+                <View
+                  style={[
+                    styles.statusChip,
+                    {
+                      backgroundColor:
+                        partyStatus === 'settled'
+                          ? colors.emeraldMuted
+                          : partyStatus === 'partial'
+                            ? 'rgba(245,158,11,0.14)'
+                            : Theme.negativeMuted,
+                    },
+                  ]}
+                >
+                  <Text style={[styles.statusChipLabel, { color: partyTone }]}>
+                    {partyStatus === 'settled'
+                      ? 'Settled'
+                      : partyStatus === 'partial'
+                        ? 'Partial'
+                        : 'Due'}
                   </Text>
-                  <Text
-                    style={[
-                      styles.partyHeaderDue,
-                      {
-                        color:
-                          party.due > 0 ? Theme.negative : colors.emerald,
-                      },
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {party.due > 0 ? inr(party.due) : '₹0'}
+                  <Text style={[styles.statusChipAmount, { color: partyTone }]}>
+                    {partyStatus === 'settled' ? inr(party.billed) : inr(party.due)}
                   </Text>
                 </View>
               </View>
+              {party.billed > 0 ? (
+                <View
+                  style={[
+                    styles.partyTrack,
+                    {
+                      backgroundColor: isDark
+                        ? 'rgba(255,255,255,0.08)'
+                        : Theme.surfaceBorder,
+                    },
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.partyTrackFill,
+                      {
+                        width: `${Math.max(2, Math.min(100, partyCollectedPct))}%`,
+                        backgroundColor:
+                          partyStatus === 'settled'
+                            ? colors.emerald
+                            : partyStatus === 'partial'
+                              ? Theme.driverGold
+                              : Theme.driverEmeraldBorderSoft,
+                      },
+                    ]}
+                  />
+                </View>
+              ) : null}
 
               {party.rows.map((trip, idx) => {
                 const billed = tripReceivableBilled(trip);
@@ -470,7 +530,12 @@ export function DriverSelfLedgerPanel({
                   0,
                   Math.round(Number(receivedByTripId[trip.id] ?? 0) || 0),
                 );
-                const due = Math.max(0, billed - received);
+                const expenses = Math.max(
+                  0,
+                  Math.round(Number(spentByTripId[trip.id] ?? 0) || 0),
+                );
+                const pnl = selfManagedTripPnlFromTrip(trip, received, expenses);
+                const due = pnl.due;
                 const tripDisplay =
                   tripNumberById?.[trip.id] ||
                   String(trip.trip_number ?? '').trim() ||
@@ -478,10 +543,11 @@ export function DriverSelfLedgerPanel({
                 const from = shortPlace(trip.pickup_area);
                 const to = shortPlace(trip.drop_location);
                 const isLast = idx === party.rows.length - 1;
-                const amountLabel =
-                  due > 0 ? inr(due) : `+${inr(received)}`;
-                const amountColor =
-                  due > 0 ? Theme.negative : colors.emerald;
+                const tripStatus = collectionStatus(due, received);
+                const showTripDue = party.rows.length > 1;
+                const memoOn = hasMemoBill(trip.notes);
+                const marginColor =
+                  pnl.margin < 0 ? Theme.negative : colors.emerald;
 
                 return (
                   <View
@@ -497,9 +563,8 @@ export function DriverSelfLedgerPanel({
                     <TouchableOpacity
                       activeOpacity={0.82}
                       accessibilityRole="button"
-                      accessibilityLabel={`Self tip ${tripDisplay}, ${party.name}, ${amountLabel}`}
+                      accessibilityLabel={`${tripNoun} ${tripDisplay}, ${party.name}`}
                       onPress={() => {
-                        // Memo first — row taps near Due must not open Add party / tip wizard.
                         if (onMemoTrip) {
                           onMemoTrip(trip);
                           return;
@@ -513,39 +578,6 @@ export function DriverSelfLedgerPanel({
                       disabled={!onMemoTrip && !onEditTrip && !onOpenTrip}
                       style={styles.rowMain}
                     >
-                      <View style={styles.routeRail}>
-                        <View
-                          style={[
-                            styles.routeDot,
-                            { backgroundColor: colors.emerald },
-                          ]}
-                        >
-                          <MapPin
-                            size={9}
-                            color={Theme.buttonDarkText}
-                            strokeWidth={2.6}
-                          />
-                        </View>
-                        <View
-                          style={[
-                            styles.routeConnector,
-                            { backgroundColor: Theme.driverEmeraldBorderSoft },
-                          ]}
-                        />
-                        <View
-                          style={[
-                            styles.routeDot,
-                            { backgroundColor: Theme.accentBrown },
-                          ]}
-                        >
-                          <Navigation
-                            size={9}
-                            color={Theme.buttonDarkText}
-                            strokeWidth={2.6}
-                          />
-                        </View>
-                      </View>
-
                       <View style={styles.mid}>
                         <View style={styles.tripIdRow}>
                           <View
@@ -563,87 +595,137 @@ export function DriverSelfLedgerPanel({
                               {tripDisplay}
                             </Text>
                           </View>
-                          <Text
-                            style={[styles.meta, { color: colors.textMuted }]}
-                            numberOfLines={1}
-                          >
-                            {phonePeMetaDate(tripWhen(trip))}
-                          </Text>
+                          <DriverTripTypeChip type="self" />
+                          <View style={styles.routeWrap}>
+                            <Text
+                              style={[styles.routeLine, { color: colors.text }]}
+                              numberOfLines={1}
+                            >
+                              {from}
+                              <Text style={{ color: colors.textMuted }}> → </Text>
+                              {to}
+                            </Text>
+                          </View>
                         </View>
-                        <Text
-                          style={[styles.routeLine, { color: colors.text }]}
-                          numberOfLines={1}
-                        >
-                          {from}
-                          <Text style={{ color: colors.textMuted }}> → </Text>
-                          {to}
-                        </Text>
                         <Text
                           style={[styles.meta, { color: colors.textMuted }]}
                           numberOfLines={1}
                         >
-                          Billed {inr(billed)}
-                          {received > 0 ? ` · Recd ${inr(received)}` : ''}
+                          {phonePeMetaDate(tripWhen(trip))}
+                          {received > 0 ? ` · ${inr(received)} in` : ''}
+                          {showTripDue && billed > 0 ? ` · ${inr(billed)} billed` : ''}
+                        </Text>
+                        <Text
+                          style={[styles.pnlLine, { color: colors.textMuted }]}
+                          numberOfLines={1}
+                          accessibilityLabel={`P and L: sales ${inr(pnl.sales)}, spend ${inr(pnl.expenses)}, margin ${inr(pnl.margin)}`}
+                        >
+                          {`Sales ${inr(pnl.sales)} · Spend ${inr(pnl.expenses)} · `}
+                          <Text style={[styles.pnlMargin, { color: marginColor }]}>
+                            {`P&L ${inr(pnl.margin)}`}
+                          </Text>
                         </Text>
                       </View>
-
-                      <View style={styles.amountCol}>
+                      {showTripDue ? (
                         <Text
                           style={[
-                            styles.amountLabel,
+                            styles.rowDue,
                             {
                               color:
-                                due > 0 ? Theme.negative : colors.emerald,
+                                tripStatus === 'settled'
+                                  ? colors.emerald
+                                  : Theme.negative,
                             },
                           ]}
-                        >
-                          {due > 0 ? 'Due' : 'In'}
-                        </Text>
-                        <Text
-                          style={[styles.amount, { color: amountColor }]}
                           numberOfLines={1}
                         >
-                          {amountLabel}
+                          {tripStatus === 'settled' ? 'Settled' : inr(due)}
                         </Text>
-                      </View>
+                      ) : null}
                     </TouchableOpacity>
 
-                    {canManage ? (
-                      <View style={styles.actions} pointerEvents="box-none">
+                    <View style={styles.toolbar} pointerEvents="box-none">
+                      <View style={styles.actionPills}>
+                      <TouchableOpacity
+                        onPress={() =>
+                          router.push(
+                            ROUTES.driverCapturePayment({
+                              tripId: trip.id,
+                              due,
+                              lane: 'shipper',
+                              partyName: party.name,
+                            }) as Href,
+                          )
+                        }
+                        activeOpacity={0.88}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Collect payment for ${tripDisplay}`}
+                        hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+                        style={[
+                          styles.collectBtn,
+                          { backgroundColor: colors.emerald },
+                        ]}
+                      >
+                        <Banknote size={11} color={Theme.buttonDarkText} strokeWidth={2.5} />
+                        <Text style={styles.collectBtnText}>Collect</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={() =>
+                          router.push(ROUTES.tripExpenseLauncher(trip.id) as Href)
+                        }
+                        activeOpacity={0.88}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Add expense for ${tripDisplay}`}
+                        hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+                        style={[
+                          styles.expenseBtn,
+                          {
+                            borderColor: hairline,
+                            backgroundColor: isDark
+                              ? 'rgba(255,255,255,0.04)'
+                              : Theme.screenBackground,
+                          },
+                        ]}
+                      >
+                        <Plus size={11} color={colors.emerald} strokeWidth={2.5} />
+                        <Text style={[styles.expenseBtnText, { color: colors.emerald }]}>
+                          Expense
+                        </Text>
+                      </TouchableOpacity>
+                      </View>
+                      <View
+                        style={[
+                          styles.iconCluster,
+                          {
+                            borderColor: hairline,
+                            backgroundColor: isDark
+                              ? 'rgba(255,255,255,0.04)'
+                              : Theme.screenBackground,
+                          },
+                        ]}
+                      >
                         {onMemoTrip ? (
                           <TouchableOpacity
                             onPress={() => onMemoTrip(trip)}
                             activeOpacity={0.85}
                             accessibilityRole="button"
                             accessibilityLabel={
-                              hasMemoBill(trip.notes)
+                              memoOn
                                 ? `View memo for ${tripDisplay}`
                                 : `Create memo for ${tripDisplay}`
                             }
-                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                            hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
                             style={[
-                              styles.actionBtn,
-                              {
-                                backgroundColor: hasMemoBill(trip.notes)
-                                  ? colors.emeraldMuted
-                                  : isDark
-                                    ? 'rgba(255,255,255,0.08)'
-                                    : Theme.screenBackground,
-                                borderColor: hasMemoBill(trip.notes)
-                                  ? Theme.driverEmeraldBorderSoft
-                                  : colors.border,
-                                zIndex: 2,
-                              },
+                              styles.clusterBtn,
+                              memoOn
+                                ? { backgroundColor: colors.emeraldMuted }
+                                : null,
                             ]}
                           >
-                            <FileText
-                              size={14}
-                              color={
-                                hasMemoBill(trip.notes)
-                                  ? colors.emerald
-                                  : colors.textMuted
-                              }
-                              strokeWidth={2.4}
+                            <Receipt
+                              size={12}
+                              color={memoOn ? colors.emerald : colors.textMuted}
+                              strokeWidth={2.3}
                             />
                           </TouchableOpacity>
                         ) : null}
@@ -652,22 +734,11 @@ export function DriverSelfLedgerPanel({
                             onPress={() => onEditTrip(trip)}
                             activeOpacity={0.85}
                             accessibilityRole="button"
-                            accessibilityLabel={`Edit Self tip ${tripDisplay}`}
-                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                            style={[
-                              styles.actionBtn,
-                              {
-                                backgroundColor: colors.emeraldMuted,
-                                borderColor: Theme.driverEmeraldBorderSoft,
-                                zIndex: 2,
-                              },
-                            ]}
+                            accessibilityLabel={`Edit ${tripNoun} ${tripDisplay}`}
+                            hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+                            style={styles.clusterBtn}
                           >
-                            <Pencil
-                              size={14}
-                              color={colors.emerald}
-                              strokeWidth={2.4}
-                            />
+                            <Pencil size={12} color={colors.emerald} strokeWidth={2.3} />
                           </TouchableOpacity>
                         ) : null}
                         {onDeleteTrip ? (
@@ -675,31 +746,21 @@ export function DriverSelfLedgerPanel({
                             onPress={() => void onDeleteTrip(trip)}
                             activeOpacity={0.85}
                             accessibilityRole="button"
-                            accessibilityLabel={`Delete Self tip ${tripDisplay}`}
-                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                            style={[
-                              styles.actionBtn,
-                              {
-                                backgroundColor: Theme.negativeMuted,
-                                borderColor: 'rgba(232,33,39,0.35)',
-                                zIndex: 2,
-                              },
-                            ]}
+                            accessibilityLabel={`Delete ${tripNoun} ${tripDisplay}`}
+                            hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+                            style={styles.clusterBtn}
                           >
-                            <Trash2
-                              size={14}
-                              color={Theme.negative}
-                              strokeWidth={2.4}
-                            />
+                            <Trash2 size={12} color={Theme.negative} strokeWidth={2.3} />
                           </TouchableOpacity>
                         ) : null}
                       </View>
-                    ) : null}
+                    </View>
                   </View>
                 );
               })}
             </View>
-          ))}
+            );
+          })}
         </View>
       ))}
     </View>
@@ -707,10 +768,10 @@ export function DriverSelfLedgerPanel({
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: 12 },
+  wrap: { gap: 10 },
   titleRow: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     gap: 10,
   },
   titleCopy: {
@@ -718,41 +779,33 @@ const styles = StyleSheet.create({
     minWidth: 0,
     gap: 4,
   },
-  titleBadgeRow: {
-    flexDirection: 'row',
-    marginBottom: 2,
-  },
   titleBadge: {
+    alignSelf: 'flex-start',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 4,
     paddingHorizontal: 8,
-    paddingVertical: 4,
+    paddingVertical: 3,
     borderRadius: 999,
     borderWidth: StyleSheet.hairlineWidth,
   },
   titleBadgeText: {
     ...driverUIBold,
     fontSize: 10,
-    letterSpacing: 0.3,
-  },
-  title: {
-    ...driverUIBold,
-    fontSize: 18,
-    letterSpacing: -0.4,
+    letterSpacing: 0.25,
   },
   sub: {
     ...driverBodySecondary,
-    fontSize: 12,
-    lineHeight: 16,
+    fontSize: 11,
+    lineHeight: 15,
   },
   addTripBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    borderRadius: 12,
+    gap: 3,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 10,
     minHeight: 36,
   },
   addTripBtnText: {
@@ -761,31 +814,31 @@ const styles = StyleSheet.create({
     color: Theme.buttonDarkText,
   },
   hero: {
-    borderRadius: 18,
-    paddingHorizontal: 16,
-    paddingTop: 14,
-    paddingBottom: 14,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingTop: 12,
+    paddingBottom: 12,
     overflow: 'hidden',
-    gap: 10,
+    gap: 8,
     ...Platform.select({
       ios: {
         shadowColor: Theme.driverEmeraldDark,
-        shadowOffset: { width: 0, height: 10 },
-        shadowOpacity: 0.22,
-        shadowRadius: 18,
+        shadowOffset: { width: 0, height: 8 },
+        shadowOpacity: 0.18,
+        shadowRadius: 14,
       },
-      android: { elevation: 6 },
+      android: { elevation: 4 },
       default: {},
     }),
   },
   heroGlow: {
     position: 'absolute',
-    top: -36,
-    right: -20,
-    width: 140,
-    height: 140,
-    borderRadius: 70,
-    backgroundColor: 'rgba(255,255,255,0.12)',
+    top: -40,
+    right: -24,
+    width: 120,
+    height: 120,
+    borderRadius: 60,
+    backgroundColor: 'rgba(255,255,255,0.1)',
   },
   heroTop: {
     flexDirection: 'row',
@@ -795,28 +848,28 @@ const styles = StyleSheet.create({
   },
   heroEyebrow: {
     ...driverUISemiBold,
-    fontSize: 10,
-    letterSpacing: 0.6,
+    fontSize: 9,
+    letterSpacing: 0.7,
     textTransform: 'uppercase',
     color: 'rgba(255,255,255,0.72)',
   },
   heroDue: {
     ...driverUIBold,
-    fontSize: 28,
-    letterSpacing: -0.8,
+    fontSize: 24,
+    letterSpacing: -0.7,
     color: Theme.buttonDarkText,
-    marginTop: 2,
+    marginTop: 1,
   },
   heroPills: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 6,
+    gap: 5,
     justifyContent: 'flex-end',
     maxWidth: 150,
   },
   heroPill: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
     borderRadius: 999,
     backgroundColor: 'rgba(255,255,255,0.16)',
   },
@@ -826,7 +879,7 @@ const styles = StyleSheet.create({
     color: Theme.buttonDarkText,
   },
   heroTrack: {
-    height: 6,
+    height: 4,
     borderRadius: 999,
     backgroundColor: 'rgba(255,255,255,0.18)',
     overflow: 'hidden',
@@ -838,21 +891,21 @@ const styles = StyleSheet.create({
   },
   heroTrackLabel: {
     ...driverBodySecondary,
-    fontSize: 11,
+    fontSize: 10,
     color: 'rgba(255,255,255,0.78)',
-    marginTop: -4,
+    marginTop: -2,
   },
   heroStats: {
     flexDirection: 'row',
     alignItems: 'stretch',
-    borderRadius: 12,
+    borderRadius: 10,
     backgroundColor: 'rgba(255,255,255,0.12)',
-    paddingVertical: 10,
+    paddingVertical: 8,
   },
   heroStat: {
     flex: 1,
     alignItems: 'center',
-    gap: 2,
+    gap: 1,
     paddingHorizontal: 4,
   },
   heroStatDivider: {
@@ -861,14 +914,14 @@ const styles = StyleSheet.create({
   },
   heroStatLabel: {
     ...driverUISemiBold,
-    fontSize: 9,
+    fontSize: 8,
     letterSpacing: 0.4,
     textTransform: 'uppercase',
     color: 'rgba(255,255,255,0.7)',
   },
   heroStatValue: {
     ...driverUIBold,
-    fontSize: 13,
+    fontSize: 12,
     letterSpacing: -0.2,
     color: Theme.buttonDarkText,
   },
@@ -878,22 +931,22 @@ const styles = StyleSheet.create({
   heroStatDue: {
     color: '#FECACA',
   },
-  section: { gap: 8 },
+  section: { gap: 6 },
   sectionHead: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 7,
     paddingHorizontal: 2,
   },
   sectionDot: {
-    width: 6,
-    height: 6,
+    width: 5,
+    height: 5,
     borderRadius: 3,
   },
   sectionLabel: {
     ...driverUIBold,
-    fontSize: 11,
-    letterSpacing: 0.5,
+    fontSize: 10,
+    letterSpacing: 0.55,
     textTransform: 'uppercase',
   },
   sectionRule: {
@@ -901,160 +954,190 @@ const styles = StyleSheet.create({
     height: StyleSheet.hairlineWidth,
   },
   group: {
-    borderRadius: 16,
+    borderRadius: 12,
     borderWidth: StyleSheet.hairlineWidth,
     overflow: 'hidden',
-    ...Platform.select({
-      ios: {
-        shadowColor: '#0f172a',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.05,
-        shadowRadius: 10,
-      },
-      android: { elevation: 1 },
-      default: {},
-    }),
   },
   partyHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    gap: 8,
+    paddingHorizontal: 10,
+    paddingTop: 9,
+    paddingBottom: 8,
   },
   partyAvatar: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
+    width: 28,
+    height: 28,
+    borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
   },
   partyAvatarText: {
     ...driverUIBold,
-    fontSize: 12,
+    fontSize: 10,
     color: Theme.buttonDarkText,
-    letterSpacing: 0.3,
+    letterSpacing: 0.2,
   },
   partyHeaderMid: {
     flex: 1,
     minWidth: 0,
-    gap: 2,
+    gap: 1,
   },
   partyHeaderName: {
     ...driverUIBold,
-    fontSize: 14,
+    fontSize: 13,
     letterSpacing: -0.2,
   },
   partyHeaderMeta: {
     ...driverBodySecondary,
-    fontSize: 11,
-    lineHeight: 14,
+    fontSize: 10,
+    lineHeight: 13,
   },
-  partyDueWrap: {
+  statusChip: {
     alignItems: 'flex-end',
-    gap: 1,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+    gap: 0,
   },
-  partyDueLabel: {
+  statusChipLabel: {
     ...driverUISemiBold,
-    fontSize: 9,
-    letterSpacing: 0.4,
+    fontSize: 8,
+    letterSpacing: 0.45,
     textTransform: 'uppercase',
-    color: Theme.textMuted,
   },
-  partyHeaderDue: {
+  statusChipAmount: {
     ...driverUIBold,
-    fontSize: 13,
+    fontSize: 12,
     letterSpacing: -0.2,
   },
+  partyTrack: {
+    height: 3,
+    marginHorizontal: 10,
+    marginBottom: 2,
+    borderRadius: 999,
+    overflow: 'hidden',
+  },
+  partyTrackFill: {
+    height: '100%',
+    borderRadius: 999,
+  },
   row: {
+    paddingHorizontal: 10,
+    paddingTop: 8,
+    paddingBottom: 8,
+    gap: 8,
+  },
+  rowMain: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    minHeight: 72,
-  },
-  rowMain: {
-    flex: 1,
     minWidth: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
   },
-  routeRail: {
-    width: 22,
-    alignItems: 'center',
-    gap: 2,
-  },
-  routeDot: {
-    width: 16,
-    height: 16,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  routeConnector: {
-    width: 2,
-    height: 10,
-    borderRadius: 1,
-  },
-  mid: { flex: 1, minWidth: 0, gap: 3 },
+  mid: { flex: 1, minWidth: 0, gap: 2 },
   tripIdRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
+    minWidth: 0,
+  },
+  routeWrap: {
+    flex: 1,
+    minWidth: 0,
   },
   tripChip: {
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 5,
     borderWidth: StyleSheet.hairlineWidth,
+    flexShrink: 0,
   },
   tripChipText: {
     ...driverUIBold,
-    fontSize: 10,
-    letterSpacing: 0.2,
+    fontSize: 9,
+    letterSpacing: 0.15,
   },
   routeLine: {
     ...driverUIBold,
-    fontSize: 13,
+    fontSize: 12,
     letterSpacing: -0.2,
   },
   meta: {
     ...driverBodySecondary,
     fontSize: 10,
   },
-  amountCol: {
-    alignItems: 'flex-end',
-    gap: 1,
-    minWidth: 72,
+  pnlLine: {
+    ...driverBodySecondary,
+    fontSize: 10,
   },
-  amountLabel: {
-    ...driverUISemiBold,
-    fontSize: 9,
-    letterSpacing: 0.35,
-    textTransform: 'uppercase',
-  },
-  amount: {
+  pnlMargin: {
     ...driverUIBold,
-    fontSize: 13,
-    letterSpacing: -0.2,
+    fontSize: 10,
+    letterSpacing: -0.1,
   },
-  actions: {
+  rowDue: {
+    ...driverUIBold,
+    fontSize: 12,
+    letterSpacing: -0.2,
+    flexShrink: 0,
+  },
+  toolbar: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     gap: 6,
-    flexShrink: 0,
     zIndex: 2,
   },
-  actionBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 11,
+  actionPills: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+    flex: 1,
+    minWidth: 0,
+  },
+  collectBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    height: 28,
+    paddingHorizontal: 9,
+    borderRadius: 8,
+  },
+  collectBtnText: {
+    ...driverUIBold,
+    fontSize: 11,
+    color: Theme.buttonDarkText,
+    letterSpacing: 0.1,
+  },
+  expenseBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    height: 28,
+    paddingHorizontal: 9,
+    borderRadius: 8,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  expenseBtnText: {
+    ...driverUIBold,
+    fontSize: 11,
+    letterSpacing: 0.1,
+  },
+  iconCluster: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 28,
+    borderRadius: 8,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: 'hidden',
+  },
+  clusterBtn: {
+    width: 28,
+    height: 28,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: StyleSheet.hairlineWidth,
   },
   emptyCard: {
     alignItems: 'center',

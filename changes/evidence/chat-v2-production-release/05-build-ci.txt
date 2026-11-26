@@ -1,0 +1,46 @@
+UTC: 2026-11-26T12:14:14Z
+CANDIDATE_SHA=54308d2ed0eb5f1c8eff54196f0f27f35825a07c
+PULSE_SUPABASE_TARGET=preprod
+Command: PULSE_SUPABASE_TARGET=preprod npm run build:ci
+BUILD_EXIT=0
+---
+_expo/static/js/web/FinanceModals-63417fdb9ef608fa304edb81e70d6136.js (29.2 kB)
+_expo/static/js/web/FleetOperationsDashboardScreen-60cc64ccd29b9f3c077ec11f79c60967.js (14.4 kB)
+_expo/static/js/web/garageReportTransactions-5bcc6e4677088186915fc9771b430582.js (1.32 kB)
+_expo/static/js/web/html2canvas-2c065ffcce32e46649cacefe975527a5.js (200 kB)
+_expo/static/js/web/index-2c05239f3a0ab93f1a05054a0ef0554b.js (1.23 kB)
+_expo/static/js/web/index-9e7afd8ae7115c100fcab0b3ae8845a7.js (128 kB)
+_expo/static/js/web/index-c1c94078636e8f5b75a19491ade46583.js (169 kB)
+_expo/static/js/web/InvoicePreviewPanel-60843ca1d1da42a16f1965b193a90b74.js (14.6 kB)
+_expo/static/js/web/leaflet-src-55c6e22aecdd1e5cf4e964205e23c116.js (149 kB)
+_expo/static/js/web/LedgerSyncScreen-67ac1dc9974b6444fd5f3fa564b6464a.js (28.9 kB)
+_expo/static/js/web/LiveTrackingModal-2825dd54c8ee3e7232f795fe75c7ccc9.js (29.8 kB)
+_expo/static/js/web/LRDocumentsSection-c213919cbd77c473ec861da3d4655c0c.js (8.37 kB)
+_expo/static/js/web/maplibre-gl-74317fa6dbd875aa26c7e0725cde80ae.js (1.05 MB)
+_expo/static/js/web/MarketAwardsScreen-8d542fbb3591da5b7a27009fc8cb07bf.js (4.29 kB)
+_expo/static/js/web/MyFleetScreen-fde53e8f6b2805035c0965e1d0d2eea4.js (6.74 kB)
+_expo/static/js/web/NetworkScreen-362249b98dc03158ea6769b1ae829b0f.js (853 kB)
+_expo/static/js/web/OwnerVehicleDetailScreen-530496d42f685c9d615f7ec671e44a91.js (24.4 kB)
+_expo/static/js/web/PostDetailScreen-6d5432b417bacc653d5d9a16615e0c67.js (15.8 kB)
+_expo/static/js/web/ProvisionDeductionConfirmModal-ed559347244669fef398d60cd36690f8.js (4.08 kB)
+_expo/static/js/web/purify-faeb38a6f6ac9e2f5b01ef88b354c5f4.js (29.2 kB)
+_expo/static/js/web/ResourcesScreen-c677e265edde5303b7a51cb6e5b12221.js (1.75 kB)
+_expo/static/js/web/SupplierAnalyticsTab-8f4d8c87f83a0b5451aa96133b749e17.js (42.7 kB)
+_expo/static/js/web/TripAdjustmentModal-f396456b13720bc4de97333a965d4d9c.js (9.23 kB)
+_expo/static/js/web/TripAssignmentFlowScreen-8cb80fd168b8b550c74e1beb20b78213.js (2.85 kB)
+_expo/static/js/web/TripDetailScreen-38b94c2ee006017f9517b9cb89c99885.js (504 kB)
+_expo/static/js/web/TripsScreen-d47eedf66d676bb5d9f62b53fd25c3fc.js (1.37 MB)
+_expo/static/js/web/TripTrackTraceScreen-d7ad3b4f6dc48fc08bb01ffe280573c3.js (12.9 kB)
+_expo/static/js/web/VehicleAnalyticsTab-5fb9bc4d58631089978c2a413ca5e1f0.js (35.9 kB)
+
+› Files (2):
+index.html (1.37 kB)
+metadata.json (49 B)
+
+Exported: dist
+[build-ci] expo export ok in 38.4s
+[build-ci] copy admin ok in 0.0s
+[build-ci] copy oms ok in 0.0s
+compress-dist: compressed 60 files at brotli q9 (34419 KB total uncompressed)
+[build-ci] compress ok in 1.2s
+[build-ci] total 39.6s

@@ -1,0 +1,16 @@
+UTC: 2026-11-26T10:35:28Z (candidate tsc complete)
+CANDIDATE_SHA=1227c3e437059f82ed96d2b6e15232efec5c183b
+IMPL_SHA=f738407007a1a09ad3ee22f0803008145ea32c88
+MERGE_BASE=39c4784b4b964dd3c4922af3bf17fac781a61768 (nihas/V1 tip at branch)
+
+Command (both trees):
+  NODE_OPTIONS=--max-old-space-size=8192 ./node_modules/.bin/tsc --noEmit -p tsconfig.json
+
+tsc exit (candidate): 2
+BASELINE_ERROR_COUNT=346
+CANDIDATE_ERROR_COUNT=346
+NEW_ERROR_LOCATIONS=0
+
+Verdict: Typecheck regression: PASS (346 baseline, NEW=0)
+NOT a clean typecheck — codebase still has 346 error TS locations; gate is no-regression vs merge-base only.
+Note: reported historical ~344; current V1 merge-base measures 346.

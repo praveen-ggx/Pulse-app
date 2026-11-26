@@ -173,6 +173,7 @@ function partyTagNotes(input: {
       id: input.tagId,
       name: input.partyName,
       billed: input.yieldAmount,
+      entered: true,
     }),
   );
 }

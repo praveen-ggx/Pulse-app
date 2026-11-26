@@ -8,9 +8,9 @@
  * Driver guard: drivers must NEVER land here (they have their own screen at
  * `/(driver)/chat`). Redirect before rendering any dispatcher-only providers.
  *
- * Surface guard: `sales.chat` is checked here, before the lazy chunk mounts, so a
- * restricted member never fetches conversations. Partner chat leaks commercial
- * detail (rates, awarded trips, disputes) and links out to indent stories.
+ * Surface guard: any of `team.chat` | `tripops.chat` | `sales.chat` opens the
+ * route. Tabs inside ChatScreen are filtered per surface. Partner DM
+ * (`sales.chat`) still leaks commercial detail — keep that toggle admin-owned.
  */
 import { LazySuspenseInlineFallback } from '@/components/LazySuspenseFallback';
 import { useAuth } from '@/contexts/AuthContext';
@@ -31,6 +31,10 @@ export default function ChatRoute() {
   const { can: canSurface, isLoading: accessLoading } = useMemberAccess();
   const isDriver = (profile as { role?: string })?.role === 'driver';
   const accessStuck = useLoadingStuck(accessLoading);
+  const canOpenChat =
+    canSurface('team.chat') ||
+    canSurface('tripops.chat') ||
+    canSurface('sales.chat');
 
   // Drivers must leave BEFORE the surface gate below. `(driver)` is a group
   // segment, so `/(driver)/chat` and `/chat` are the same browser URL — a driver
@@ -52,7 +56,7 @@ export default function ChatRoute() {
     return <LazySuspenseInlineFallback message="Loading chat…" />;
   }
 
-  if (!canSurface('sales.chat')) {
+  if (!canOpenChat) {
     return (
       <View style={styles.denied}>
         <Text style={styles.deniedText}>

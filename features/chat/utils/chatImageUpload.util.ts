@@ -26,7 +26,7 @@ const CHAT_IMAGE_BUCKET = "trip-documents" as const;
 const MAX_LONG_EDGE = 800;
 const JPEG_QUALITY = 0.65;
 const MAX_RAW_BYTES = 5 * 1024 * 1024; // 5 MB
-const SIGNED_EXPIRY_SEC = 3600;
+const SIGNED_EXPIRY_SEC = 300;
 
 export interface ChatImageUploadResult {
   storagePath: string;

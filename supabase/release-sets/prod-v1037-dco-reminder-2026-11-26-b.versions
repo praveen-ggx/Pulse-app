@@ -1,0 +1,13 @@
+# Prod 2026-11-26-b, apply set 2 (required; the V1.0.37 code is already on prod via #156): Gowtham V1.0.37 (PR #180). Apply after set 1. The app calls remind_driver_expense / activate_my_dco with no fallback.
+# 20271127101550 dco_approve_before_leaving_fleet   - dco_profiles status check, chat_push_outbox 3 columns nullable (metadata only),
+#                                                      activation triggers on drivers / organization_members, DCO functions
+# 20271127101554 dco_block_new_fleet_while_awaiting_exit - 3 functions (CREATE OR REPLACE)
+# 20271127101557 driver_expense_reminder_notify     - new table driver_expense_reminders (+4 indexes, RLS), network_notifications event_type check gains 'expense_reminder'
+# Prod sizes read-only 2026-11-26: network_notifications 7,356 rows, dco_profiles 5, drivers 1,170, organization_members 293.
+# Existing network_notifications.event_type values and dco_profiles.status values all satisfy the new checks.
+# sha256 c4b1ec7fef73a8a36121dbc68c280dc281b85ffca17c8629527615216a53ea24  20271127101550_dco_approve_before_leaving_fleet.sql
+20271127101550
+# sha256 8302788361b8674fdafe5b3e0e1b73da0773f62aedb362b448c6270a3be4ce53  20271127101554_dco_block_new_fleet_while_awaiting_exit.sql
+20271127101554
+# sha256 0b488817ae5ec90fd9deea3efd0cff43d8e5bc4679e2f2cd9ce96ecdd68bfc88  20271127101557_driver_expense_reminder_notify.sql
+20271127101557

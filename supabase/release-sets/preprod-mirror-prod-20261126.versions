@@ -1,0 +1,10 @@
+# Preprod catch-up to prod (2026-11-26): the three prod migrations preprod still lacks.
+# (20261111105431_my_org_market_bids_identity_until_allocation was already applied to preprod separately.)
+# Chat V2 itself is already on preprod under older versions (20261125...); this set does NOT re-apply it.
+# Preprod-only set. Prod is untouched by this file.
+# sha256 3edc6a18826f5b87f4389dcae56e78868bfcbbfe8a61c9fc0ad8e3999647065d  20271126101500_membership_checks_once_per_query.sql
+20271126101500
+# sha256 a9fcc0eca9c0799b4b659476f9c4f3172fa4ba4feeb121892e7315038f56616e  20271126104500_trips_search_skips_unmatchable_documents.sql
+20271126104500
+# sha256 132199e29aef25cbb4e32d6ac5cbdd8412bbd6d4109d7099a2a0d8f8a13abff8  20271126223045_trip_chat_preserve_human_preview_on_system_log.sql
+20271126223045

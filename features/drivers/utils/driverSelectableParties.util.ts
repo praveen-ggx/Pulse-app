@@ -1,8 +1,5 @@
-import { listDcoSelfParties } from "@/features/dco-self/services/dcoSelfReceivable.service";
-import { listDriverIndieParties } from "@/features/driver-indie/services/driverIndieReceivable.service";
 import { listDriverOfflineParties } from "@/features/drivers/offline/driverOfflineParty";
 import * as driversService from "@/features/drivers/services/drivers.service";
-import type { OfflinePaymentTripBook } from "@/features/drivers/services/driverOfflinePaymentTrip.service";
 import {
   MARKETPLACE_PARTY_ID,
   UNTAGGED_PARTY_ID,
@@ -45,38 +42,20 @@ function mergePartyRow(
 
 /**
  * Parties for offline Add trip / tag pickers.
- * Local cache + trip shippers + the caller's book (DCO Self or indie).
+ * Local cache + trip shippers. Book parties (DCO Self / indie) are merged by the
+ * caller so this util stays free of receivable-service import edges.
  */
 export async function listTagPartyChoices(
   userId: string | undefined,
-  book?: OfflinePaymentTripBook | null,
+  bookParties: readonly TagPartyListRow[] = [],
 ): Promise<TagPartyListRow[]> {
-  const bookPartiesPromise =
-    book === "driver_indie"
-      ? listDriverIndieParties()
-          .then((r) => r.parties ?? [])
-          .catch(() => [])
-      : book === "dco_self"
-        ? listDcoSelfParties()
-            .then((r) => r.parties ?? [])
-            .catch(() => [])
-        : Promise.all([
-            listDriverIndieParties()
-              .then((r) => r.parties ?? [])
-              .catch(() => []),
-            listDcoSelfParties()
-              .then((r) => r.parties ?? [])
-              .catch(() => []),
-          ]).then(([a, b]) => [...a, ...b]);
-
-  const [local, fromTrips, fromBook] = await Promise.all([
+  const [local, fromTrips] = await Promise.all([
     listDriverOfflineParties().catch(() => []),
     listSelectableShippers(userId),
-    bookPartiesPromise,
   ]);
   const byName = new Map<string, TagPartyListRow>();
   for (const row of local) mergePartyRow(byName, row);
-  for (const row of fromBook) mergePartyRow(byName, row);
+  for (const row of bookParties) mergePartyRow(byName, row);
   for (const row of fromTrips) mergePartyRow(byName, row);
   return [...byName.values()];
 }

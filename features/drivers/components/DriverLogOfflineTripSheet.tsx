@@ -1,6 +1,6 @@
 /**
  * Full-page wizard: payment-only offline accounting tip.
- * DCO Self or independent DRIVER indie book — Party → Yield → Route.
+ * DCO Self or independent DRIVER indie book — Party → Yield → Route → Review.
  */
 import {
   FullPageWizardFooter,
@@ -17,8 +17,11 @@ import {
 import Theme from "@/constants/Theme";
 import Layout from "@/constants/Layout";
 import { useAuth } from "@/contexts/AuthContext";
+import { listDcoSelfParties } from "@/features/dco-self/services/dcoSelfReceivable.service";
+import { listDriverIndieParties } from "@/features/driver-indie/services/driverIndieReceivable.service";
 import {
   createDriverOfflinePaymentTrip,
+  updateDriverSelfAccountingTrip,
   type OfflinePaymentTripBook,
 } from "@/features/drivers/services/driverOfflinePaymentTrip.service";
 import {
@@ -34,7 +37,15 @@ import { useDriverOperatingModeQuery } from "@/lib/queries/useDriverOperatingMod
 import { ROUTES } from "@/lib/routes";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
-import { ArrowUpDown, MapPin, Navigation } from "lucide-react-native";
+import {
+  ArrowRight,
+  ArrowUpDown,
+  CheckCircle2,
+  MapPin,
+  Navigation,
+  Pencil,
+  Sparkles,
+} from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Modal,
@@ -46,7 +57,7 @@ import {
   View,
 } from "react-native";
 
-type WizardStep = "party" | "yield" | "route";
+type WizardStep = "party" | "yield" | "route" | "review";
 
 type PartyChoice = { id: string; name: string; phone?: string | null };
 
@@ -56,11 +67,14 @@ type Props = {
   visible: boolean;
   onClose: () => void;
   onCreated: (result: { tripId: string }) => void;
+  onUpdated?: (result: { tripId: string }) => void;
   book: OfflinePaymentTripBook;
   driverId?: string | null;
   organizationId?: string | null;
   /** Driver trips — used for per-party trip / Self counts on the picker. */
   trips?: readonly TripRow[];
+  /** When set, wizard prefills and updates this Self tip instead of creating. */
+  editTrip?: TripRow | null;
 };
 
 function tripMatchesParty(trip: TripRow, party: PartyChoice): boolean {
@@ -99,16 +113,26 @@ const STEPS: readonly { id: WizardStep; label: string }[] = [
   { id: "party", label: "Party" },
   { id: "yield", label: "Yield" },
   { id: "route", label: "Route" },
+  { id: "review", label: "Confirm" },
 ];
+
+function partyInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0] ?? ""}${parts[1][0] ?? ""}`.toUpperCase();
+}
 
 export function DriverLogOfflineTripSheet({
   visible,
   onClose,
   onCreated,
+  onUpdated,
   book,
   driverId,
   organizationId,
   trips = [],
+  editTrip = null,
 }: Props) {
   const { profile } = useAuth();
   const router = useRouter();
@@ -117,6 +141,7 @@ export function DriverLogOfflineTripSheet({
   const { canTagOfflineParty } = useDriverOperatingModeQuery(profile?.uid ?? null);
   const isIndieBook = book === "driver_indie";
   const partyNoun = isIndieBook ? "customer" : "party";
+  const isEditing = Boolean(editTrip?.id);
 
   const [step, setStep] = useState<WizardStep>("party");
   const [parties, setParties] = useState<PartyChoice[]>([]);
@@ -204,6 +229,40 @@ export function DriverLogOfflineTripSheet({
     setSubmitting(false);
   }, []);
 
+  const applyEditTrip = useCallback((trip: TripRow) => {
+    const noted = parseDcoPartyTagFromNotes(trip.notes);
+    const name =
+      noted?.name?.trim() || String(trip.client_name ?? "").trim() || "";
+    const idHint = noted?.id?.trim() || String(trip.client_id ?? "").trim() || null;
+    const billed = Math.round(Number(trip.client_price) || 0);
+    setPartyId(idHint);
+    setPartyName(name);
+    setYieldRaw(billed > 0 ? String(billed) : "");
+    setPickup(String(trip.pickup_area ?? "").trim());
+    setDrop(String(trip.drop_location ?? "").trim());
+    setPickupLat(
+      trip.pickup_lat != null && Number.isFinite(Number(trip.pickup_lat))
+        ? Number(trip.pickup_lat)
+        : null,
+    );
+    setPickupLon(
+      trip.pickup_lon != null && Number.isFinite(Number(trip.pickup_lon))
+        ? Number(trip.pickup_lon)
+        : null,
+    );
+    setDropLat(
+      trip.drop_lat != null && Number.isFinite(Number(trip.drop_lat))
+        ? Number(trip.drop_lat)
+        : null,
+    );
+    setDropLon(
+      trip.drop_lon != null && Number.isFinite(Number(trip.drop_lon))
+        ? Number(trip.drop_lon)
+        : null,
+    );
+    setStep("review");
+  }, []);
+
   // Drop optimistic session bumps once wallet trips reflect the Self rows.
   useEffect(() => {
     setSessionSelfByParty((prev) => {
@@ -234,7 +293,22 @@ export function DriverLogOfflineTripSheet({
   const loadParties = useCallback(async () => {
     setLoadingParties(true);
     try {
-      const rows = await listTagPartyChoices(profile?.uid, book);
+      const bookRows =
+        book === "driver_indie"
+          ? await listDriverIndieParties()
+              .then((r) => r.parties ?? [])
+              .catch(() => [])
+          : await listDcoSelfParties()
+              .then((r) => r.parties ?? [])
+              .catch(() => []);
+      const rows = await listTagPartyChoices(
+        profile?.uid,
+        bookRows.map((p) => ({
+          id: String(p.id),
+          name: String(p.name ?? ""),
+          phone: p.phone ?? null,
+        })),
+      );
       setParties(rows);
     } catch {
       setParties([]);
@@ -246,8 +320,11 @@ export function DriverLogOfflineTripSheet({
   useEffect(() => {
     if (!visible) return;
     reset();
+    if (editTrip?.id) applyEditTrip(editTrip);
     void loadParties();
-  }, [visible, reset, loadParties]);
+    // Prefer editTrip.id so a parent refresh of the same tip does not wipe in-progress edits.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentionally keyed by id
+  }, [visible, reset, loadParties, editTrip?.id, applyEditTrip]);
 
   const openAddParty = useCallback(() => {
     onClose();
@@ -282,8 +359,10 @@ export function DriverLogOfflineTripSheet({
 
   const canContinueParty = effectivePartyName.length > 0;
   const canContinueYield = yieldAmount > 0;
-  const canSubmitRoute =
-    pickup.trim().length > 0 && drop.trim().length > 0 && !submitting;
+  const canContinueRoute =
+    pickup.trim().length > 0 && drop.trim().length > 0;
+  const canConfirm =
+    canContinueParty && canContinueYield && canContinueRoute && !submitting;
 
   const goBack = useCallback(() => {
     if (step === "party") {
@@ -291,7 +370,8 @@ export function DriverLogOfflineTripSheet({
       return;
     }
     if (step === "yield") setStep("party");
-    else setStep("yield");
+    else if (step === "route") setStep("yield");
+    else setStep("route");
   }, [onClose, step]);
 
   const goNext = useCallback(() => {
@@ -303,13 +383,45 @@ export function DriverLogOfflineTripSheet({
     if (step === "yield") {
       if (!canContinueYield) return;
       setStep("route");
+      return;
     }
-  }, [canContinueParty, canContinueYield, step]);
+    if (step === "route") {
+      if (!canContinueRoute) return;
+      void Haptics.selectionAsync().catch(() => {});
+      setStep("review");
+    }
+  }, [canContinueParty, canContinueRoute, canContinueYield, step]);
 
   const handleSubmit = useCallback(async () => {
-    if (!canSubmitRoute || !profile?.uid || !canContinueParty || !canContinueYield) return;
+    if (!canConfirm || !profile?.uid) return;
     setSubmitting(true);
     try {
+      if (isEditing && editTrip?.id) {
+        const updated = await updateDriverSelfAccountingTrip({
+          tripId: editTrip.id,
+          userId: profile.uid,
+          partyName: effectivePartyName,
+          partyIdHint: selected?.id ?? partyId,
+          yieldAmount,
+          pickup,
+          drop,
+          pickupLat,
+          pickupLon,
+          dropLat,
+          dropLon,
+        });
+        if (updated.error) {
+          showAppAlert("Could not update tip", updated.error.message);
+          return;
+        }
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
+          () => {},
+        );
+        onUpdated?.({ tripId: editTrip.id });
+        onClose();
+        return;
+      }
+
       const result = await createDriverOfflinePaymentTrip({
         userId: profile.uid,
         party: {
@@ -343,14 +455,14 @@ export function DriverLogOfflineTripSheet({
       }
       if (result.pending) {
         showAppAlert(
-          "Trip saved offline",
-          "Receivable will sync when you are back online.",
+          "Tip logged — sync pending",
+          "Receivable will open on your book when you are back online.",
         );
       }
       onClose();
     } catch (e) {
       showAppAlert(
-        "Could not add trip",
+        isEditing ? "Could not update tip" : "Could not add trip",
         e instanceof Error ? e.message : "Something went wrong.",
       );
     } finally {
@@ -358,16 +470,17 @@ export function DriverLogOfflineTripSheet({
     }
   }, [
     book,
-    canContinueParty,
-    canContinueYield,
-    canSubmitRoute,
+    canConfirm,
     driverId,
     drop,
     dropLat,
     dropLon,
+    editTrip?.id,
     effectivePartyName,
+    isEditing,
     onClose,
     onCreated,
+    onUpdated,
     organizationId,
     partyId,
     pickup,
@@ -378,7 +491,8 @@ export function DriverLogOfflineTripSheet({
     yieldAmount,
   ]);
 
-  const stepIndex = step === "party" ? 1 : step === "yield" ? 2 : 3;
+  const stepIndex =
+    step === "party" ? 1 : step === "yield" ? 2 : step === "route" ? 3 : 4;
   const stepTitle =
     step === "party"
       ? isIndieBook
@@ -386,7 +500,11 @@ export function DriverLogOfflineTripSheet({
         : "Tag party"
       : step === "yield"
         ? "Yield"
-        : "Route";
+        : step === "route"
+          ? "Route"
+          : isEditing
+            ? "Confirm changes"
+            : "Confirm tip";
   const stepSubtitle =
     step === "party"
       ? isIndieBook
@@ -394,7 +512,9 @@ export function DriverLogOfflineTripSheet({
         : "Bill this offline tip to a Self party."
       : step === "yield"
         ? `Amount billed to this ${partyNoun}.`
-        : "Pickup and drop — payment only (not a tracked trip).";
+        : step === "route"
+          ? "Pickup and drop — payment only (not a tracked trip)."
+          : "Preview the tagged party, yield, and route — then proceed.";
 
   const priorItems = useMemo(() => {
     const items = [];
@@ -408,7 +528,7 @@ export function DriverLogOfflineTripSheet({
         onPress: () => setStep("party"),
       });
     }
-    if (step === "route" && yieldAmount > 0) {
+    if ((step === "route" || step === "review") && yieldAmount > 0) {
       items.push({
         id: "yield",
         label: "Yield",
@@ -447,21 +567,37 @@ export function DriverLogOfflineTripSheet({
         primaryTone="ink"
         hint={!canContinueYield ? "Enter yield to continue" : null}
       />
+    ) : step === "route" ? (
+      <FullPageWizardFooter
+        secondaryLabel="Back"
+        onSecondaryPress={goBack}
+        primaryLabel="Review tip"
+        onPrimaryPress={goNext}
+        primaryDisabled={!canContinueRoute}
+        primaryTone="ink"
+        hint={!canContinueRoute ? "Add pickup and drop" : null}
+      />
     ) : (
       <FullPageWizardFooter
         secondaryLabel="Back"
         onSecondaryPress={goBack}
         primaryLabel={
           submitting
-            ? "Adding…"
-            : `Add trip · ₹${yieldAmount.toLocaleString("en-IN")}`
+            ? isEditing
+              ? "Saving…"
+              : "Logging…"
+            : isEditing
+              ? `Save · ₹${yieldAmount.toLocaleString("en-IN")}`
+              : `Confirm & log · ₹${yieldAmount.toLocaleString("en-IN")}`
         }
         onPrimaryPress={() => void handleSubmit()}
-        primaryDisabled={!canSubmitRoute}
+        primaryDisabled={!canConfirm}
         loading={submitting}
         primaryTone="ink"
         hint={
-          !canSubmitRoute && !submitting ? "Add pickup and drop" : null
+          !canConfirm && !submitting
+            ? "Finish party, yield, and route first"
+            : "Payment-only · stays off Trips count"
         }
       />
     );
@@ -477,7 +613,7 @@ export function DriverLogOfflineTripSheet({
         title={stepTitle}
         subtitle={stepSubtitle}
         stepIndex={stepIndex}
-        stepTotal={3}
+        stepTotal={4}
         onBack={goBack}
         backLabel={step === "party" ? "Close" : "Back"}
         progress={
@@ -641,14 +777,123 @@ export function DriverLogOfflineTripSheet({
               />
             </View>
             {pickup.trim() && drop.trim() ? (
-              <View style={styles.previewRow}>
+              <Pressable
+                onPress={() => setStep("review")}
+                style={styles.previewRow}
+                accessibilityRole="button"
+                accessibilityLabel="Open confirm preview"
+              >
                 <Text style={styles.previewText} numberOfLines={2}>
                   {effectivePartyName} · ₹{yieldAmount.toLocaleString("en-IN")}
                   {"\n"}
                   {pickup.trim()} → {drop.trim()}
                 </Text>
-              </View>
+                <View style={styles.previewCta}>
+                  <Text style={styles.previewCtaText}>Preview</Text>
+                  <ArrowRight size={12} color={Theme.driverEmerald} strokeWidth={2.6} />
+                </View>
+              </Pressable>
             ) : null}
+          </View>
+        ) : null}
+
+        {step === "review" ? (
+          <View style={styles.reviewStack}>
+            <View style={styles.reviewHero}>
+              <View style={styles.reviewHeroGlow} />
+              <View style={styles.reviewBadgeRow}>
+                <View style={styles.reviewBadge}>
+                  <Sparkles size={12} color={Theme.driverEmerald} strokeWidth={2.4} />
+                  <Text style={styles.reviewBadgeText}>
+                    {isEditing ? "Edit Self tip" : "Self tip · payment only"}
+                  </Text>
+                </View>
+                <Text style={styles.reviewBadgeMuted}>Off Trips count</Text>
+              </View>
+
+              <View style={styles.reviewPartyRow}>
+                <View style={styles.reviewAvatar}>
+                  <Text style={styles.reviewAvatarText}>
+                    {partyInitials(effectivePartyName || "?")}
+                  </Text>
+                </View>
+                <View style={styles.reviewPartyMeta}>
+                  <Text style={styles.reviewPartyLabel}>
+                    {isIndieBook ? "Tagged customer" : "Tagged party"}
+                  </Text>
+                  <Text style={styles.reviewPartyName} numberOfLines={2}>
+                    {effectivePartyName || "—"}
+                  </Text>
+                  <Text style={styles.reviewPartySub} numberOfLines={1}>
+                    {selected?.phone?.trim() ||
+                      (isIndieBook ? "Indie receivables book" : "DCO Self book")}
+                  </Text>
+                </View>
+                <Pressable
+                  onPress={() => setStep("party")}
+                  style={styles.reviewEditChip}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Edit ${partyNoun}`}
+                >
+                  <Pencil size={12} color={Theme.textSecondary} strokeWidth={2.4} />
+                </Pressable>
+              </View>
+
+              <View style={styles.reviewYieldCard}>
+                <Text style={styles.reviewYieldLabel}>Yield billed</Text>
+                <Text style={styles.reviewYieldValue}>
+                  ₹{yieldAmount.toLocaleString("en-IN")}
+                </Text>
+                <Pressable
+                  onPress={() => setStep("yield")}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Edit yield"
+                >
+                  <Text style={styles.reviewEditLink}>Adjust yield</Text>
+                </Pressable>
+              </View>
+            </View>
+
+            <View style={styles.reviewRouteCard}>
+              <Text style={styles.reviewRouteTitle}>Route snapshot</Text>
+              <View style={styles.reviewRouteLine}>
+                <View style={[styles.reviewDot, styles.reviewDotPickup]} />
+                <View style={styles.reviewRouteCopy}>
+                  <Text style={styles.reviewRouteKind}>Pickup</Text>
+                  <Text style={styles.reviewRoutePlace} numberOfLines={2}>
+                    {pickup.trim() || "—"}
+                  </Text>
+                </View>
+              </View>
+              <View style={styles.reviewRouteConnector} />
+              <View style={styles.reviewRouteLine}>
+                <View style={[styles.reviewDot, styles.reviewDotDrop]} />
+                <View style={styles.reviewRouteCopy}>
+                  <Text style={styles.reviewRouteKind}>Drop</Text>
+                  <Text style={styles.reviewRoutePlace} numberOfLines={2}>
+                    {drop.trim() || "—"}
+                  </Text>
+                </View>
+              </View>
+              <Pressable
+                onPress={() => setStep("route")}
+                style={styles.reviewRouteEdit}
+                accessibilityRole="button"
+                accessibilityLabel="Edit route"
+              >
+                <MapPin size={12} color={Theme.driverEmerald} strokeWidth={2.4} />
+                <Text style={styles.reviewEditLink}>Edit route</Text>
+              </Pressable>
+            </View>
+
+            <View style={styles.reviewFootnote}>
+              <CheckCircle2 size={14} color={Theme.driverEmerald} strokeWidth={2.4} />
+              <Text style={styles.reviewFootnoteText}>
+                Opens a receivable against this {partyNoun}. Does not add to operational
+                Trips.
+              </Text>
+            </View>
           </View>
         ) : null}
       </FullPageWizardShell>
@@ -709,11 +954,233 @@ const styles = StyleSheet.create({
     backgroundColor: Theme.surfaceLight,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: Theme.borderLight,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
   },
   previewText: {
+    flex: 1,
+    minWidth: 0,
     fontSize: 12,
     fontWeight: "600",
     lineHeight: 17,
+    color: Theme.textSecondary,
+  },
+  previewCta: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  previewCtaText: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: Theme.driverEmerald,
+  },
+  reviewStack: {
+    width: "100%",
+    gap: 12,
+  },
+  reviewHero: {
+    borderRadius: 16,
+    padding: 16,
+    backgroundColor: Theme.accentBrownWash,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.accentBrownBorder,
+    overflow: "hidden",
+    gap: 14,
+  },
+  reviewHeroGlow: {
+    position: "absolute",
+    top: -40,
+    right: -20,
+    width: 140,
+    height: 140,
+    borderRadius: 70,
+    backgroundColor: Theme.accentGoldMuted,
+  },
+  reviewBadgeRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  reviewBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: "rgba(255,255,255,0.72)",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.accentBrownBorder,
+  },
+  reviewBadgeText: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: Theme.accentBrownDeep,
+  },
+  reviewBadgeMuted: {
+    fontSize: 10,
+    fontWeight: "600",
+    color: Theme.textMuted,
+  },
+  reviewPartyRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  reviewAvatar: {
+    width: 48,
+    height: 48,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: Theme.driverEmerald,
+  },
+  reviewAvatarText: {
+    fontSize: 15,
+    fontWeight: "800",
+    color: Theme.buttonDarkText,
+    letterSpacing: 0.4,
+  },
+  reviewPartyMeta: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  reviewPartyLabel: {
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 0.4,
+    textTransform: "uppercase",
+    color: Theme.textMuted,
+  },
+  reviewPartyName: {
+    fontSize: 18,
+    fontWeight: "800",
+    letterSpacing: -0.3,
+    color: Theme.textPrimary,
+  },
+  reviewPartySub: {
+    fontSize: 12,
+    fontWeight: "500",
+    color: Theme.textSecondary,
+  },
+  reviewEditChip: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(255,255,255,0.8)",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+  },
+  reviewYieldCard: {
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    backgroundColor: "rgba(255,255,255,0.78)",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+    gap: 2,
+  },
+  reviewYieldLabel: {
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 0.35,
+    textTransform: "uppercase",
+    color: Theme.textMuted,
+  },
+  reviewYieldValue: {
+    fontSize: 28,
+    fontWeight: "800",
+    letterSpacing: -0.6,
+    color: Theme.negative,
+  },
+  reviewEditLink: {
+    marginTop: 4,
+    fontSize: 12,
+    fontWeight: "700",
+    color: Theme.driverEmerald,
+  },
+  reviewRouteCard: {
+    borderRadius: 14,
+    padding: 14,
+    backgroundColor: Theme.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+    gap: 8,
+  },
+  reviewRouteTitle: {
+    fontSize: 11,
+    fontWeight: "700",
+    letterSpacing: 0.35,
+    textTransform: "uppercase",
+    color: Theme.textMuted,
+    marginBottom: 2,
+  },
+  reviewRouteLine: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 10,
+  },
+  reviewDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    marginTop: 4,
+  },
+  reviewDotPickup: {
+    backgroundColor: Theme.driverEmerald,
+  },
+  reviewDotDrop: {
+    backgroundColor: Theme.accentBrown,
+  },
+  reviewRouteCopy: {
+    flex: 1,
+    minWidth: 0,
+    gap: 1,
+  },
+  reviewRouteKind: {
+    fontSize: 10,
+    fontWeight: "700",
+    color: Theme.textMuted,
+    textTransform: "uppercase",
+    letterSpacing: 0.3,
+  },
+  reviewRoutePlace: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: Theme.textPrimary,
+    lineHeight: 19,
+  },
+  reviewRouteConnector: {
+    marginLeft: 4,
+    width: 2,
+    height: 12,
+    borderRadius: 1,
+    backgroundColor: Theme.borderLight,
+  },
+  reviewRouteEdit: {
+    marginTop: 4,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  reviewFootnote: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 8,
+    paddingHorizontal: 4,
+  },
+  reviewFootnoteText: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 12,
+    lineHeight: 17,
+    fontWeight: "500",
     color: Theme.textSecondary,
   },
 });

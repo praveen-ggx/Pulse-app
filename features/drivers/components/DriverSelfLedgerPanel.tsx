@@ -81,6 +81,8 @@ type Props = {
   isDark: boolean;
   /** Opens the payment-only offline trip sheet (party · yield · route). */
   onAddTrip?: () => void;
+  onEditTrip?: (trip: TripRow) => void;
+  onDeleteTrip?: (trip: TripRow) => void | Promise<void>;
   onOpenTrip?: (tripId: string) => void;
 };
 
@@ -91,6 +93,8 @@ export function DriverSelfLedgerPanel({
   colors,
   isDark,
   onAddTrip,
+  onEditTrip,
+  onDeleteTrip,
   onOpenTrip,
 }: Props) {
   const selfTrips = useMemo(() => {
@@ -262,14 +266,11 @@ export function DriverSelfLedgerPanel({
               const amountColor =
                 due > 0 ? Theme.negative : colors.emerald;
 
+              const canManage = Boolean(onEditTrip || onDeleteTrip);
+
               return (
-                <TouchableOpacity
+                <View
                   key={trip.id}
-                  activeOpacity={0.82}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Self tip ${tripDisplay}, ${party}, ${amountLabel}`}
-                  onPress={() => onOpenTrip?.(trip.id)}
-                  disabled={!onOpenTrip}
                   style={[
                     styles.row,
                     !isLast && {
@@ -278,34 +279,88 @@ export function DriverSelfLedgerPanel({
                     },
                   ]}
                 >
-                  <View
-                    style={[
-                      styles.iconSq,
-                      { backgroundColor: colors.emeraldMuted },
-                    ]}
+                  <TouchableOpacity
+                    activeOpacity={0.82}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Self tip ${tripDisplay}, ${party}, ${amountLabel}`}
+                    onPress={() =>
+                      onEditTrip ? onEditTrip(trip) : onOpenTrip?.(trip.id)
+                    }
+                    disabled={!onEditTrip && !onOpenTrip}
+                    style={styles.rowMain}
                   >
-                    <FontAwesome name="truck" size={13} color={colors.emerald} />
-                  </View>
-                  <View style={styles.mid}>
-                    <Text style={[styles.primary, { color: colors.text }]} numberOfLines={1}>
-                      {party}
+                    <View
+                      style={[
+                        styles.iconSq,
+                        { backgroundColor: colors.emeraldMuted },
+                      ]}
+                    >
+                      <FontAwesome name="truck" size={13} color={colors.emerald} />
+                    </View>
+                    <View style={styles.mid}>
+                      <Text style={[styles.primary, { color: colors.text }]} numberOfLines={1}>
+                        {party}
+                      </Text>
+                      <Text
+                        style={[styles.secondary, { color: colors.textMuted }]}
+                        numberOfLines={2}
+                      >
+                        {tripDisplay} · {from} → {to}
+                      </Text>
+                      <Text style={[styles.meta, { color: colors.textMuted }]} numberOfLines={1}>
+                        {phonePeMetaDate(tripWhen(trip))}
+                        {` · Billed ₹${billed.toLocaleString('en-IN')}`}
+                        {received > 0 ? ` · Recd ₹${received.toLocaleString('en-IN')}` : ''}
+                      </Text>
+                    </View>
+                    <Text
+                      style={[styles.amount, { color: amountColor }]}
+                      numberOfLines={2}
+                    >
+                      {amountLabel}
                     </Text>
-                    <Text style={[styles.secondary, { color: colors.textMuted }]} numberOfLines={2}>
-                      {tripDisplay} · {from} → {to}
-                    </Text>
-                    <Text style={[styles.meta, { color: colors.textMuted }]} numberOfLines={1}>
-                      {phonePeMetaDate(tripWhen(trip))}
-                      {` · Billed ₹${billed.toLocaleString('en-IN')}`}
-                      {received > 0 ? ` · Recd ₹${received.toLocaleString('en-IN')}` : ''}
-                    </Text>
-                  </View>
-                  <Text
-                    style={[styles.amount, { color: amountColor }]}
-                    numberOfLines={2}
-                  >
-                    {amountLabel}
-                  </Text>
-                </TouchableOpacity>
+                  </TouchableOpacity>
+                  {canManage ? (
+                    <View style={styles.actions}>
+                      {onEditTrip ? (
+                        <TouchableOpacity
+                          onPress={() => onEditTrip(trip)}
+                          activeOpacity={0.85}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Edit Self tip ${tripDisplay}`}
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                          style={[
+                            styles.actionBtn,
+                            {
+                              backgroundColor: colors.emeraldMuted,
+                              borderColor: colors.emerald,
+                            },
+                          ]}
+                        >
+                          <FontAwesome name="pencil" size={12} color={colors.emerald} />
+                        </TouchableOpacity>
+                      ) : null}
+                      {onDeleteTrip ? (
+                        <TouchableOpacity
+                          onPress={() => void onDeleteTrip(trip)}
+                          activeOpacity={0.85}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Delete Self tip ${tripDisplay}`}
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                          style={[
+                            styles.actionBtn,
+                            {
+                              backgroundColor: Theme.negativeMuted,
+                              borderColor: Theme.negative,
+                            },
+                          ]}
+                        >
+                          <FontAwesome name="trash-o" size={12} color={Theme.negative} />
+                        </TouchableOpacity>
+                      ) : null}
+                    </View>
+                  ) : null}
+                </View>
               );
             })}
           </View>
@@ -406,11 +461,14 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   row: {
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    gap: 8,
+  },
+  rowMain: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 11,
   },
   iconSq: {
     width: 32,
@@ -440,6 +498,21 @@ const styles = StyleSheet.create({
     letterSpacing: -0.2,
     maxWidth: 110,
     textAlign: 'right',
+  },
+  actions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 8,
+    paddingLeft: 42,
+  },
+  actionBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: StyleSheet.hairlineWidth,
   },
   emptyCard: {
     alignItems: 'center',

@@ -16,12 +16,15 @@ import {
 import { rememberDriverOfflineParty } from "@/features/drivers/offline/driverOfflineParty";
 import * as driversService from "@/features/drivers/services/drivers.service";
 import {
+  SELF_ACCOUNTING_NOTE_MARKER,
   applyDcoPartyTagToNotes,
   applySelfAccountingMarkerToNotes,
+  isSelfAccountingTrip,
 } from "@/features/drivers/utils/dcoTripPartyTag.util";
 import { ensureDcoWorkspace } from "@/features/organization/services/organization.service";
 import { supabase } from "@/lib/supabase";
 import * as tripsService from "@/features/trips/services/trips.service";
+import type { TripRow } from "@/features/trips/services/trips.service";
 
 export type OfflinePaymentTripBook = "dco_self" | "driver_indie";
 
@@ -475,3 +478,134 @@ async function createIndieOfflineTrip(input: {
     pending: issued.pending,
   };
 }
+
+const SELF_TIP_SELECT =
+  "id, organization_id, driver_id, owner_user_id, created_by_user_id, trip_number, status, source, operating_mode, pickup_area, drop_location, pickup_date, pickup_lat, pickup_lon, drop_lat, drop_lon, notes, client_id, client_name, client_price, started_at, completed_at, created_at, updated_at, deleted_at";
+
+/**
+ * Self tips may live on the DCO Self workspace (not a linked fleet org) and
+ * sometimes with driver_id null — merge these into Wallet so the list is not empty.
+ */
+export async function listSelfAccountingTripsForUser(
+  userId: string,
+): Promise<{ error: Error | null; trips: TripRow[] }> {
+  const uid = String(userId ?? "").trim();
+  if (!uid) return { error: null, trips: [] };
+
+  // Avoid PostgREST `ilike` on HTML markers — fetch owner rows, filter client-side.
+  const { data, error } = await supabase()
+    .from("trips")
+    .select(SELF_TIP_SELECT)
+    .or(`owner_user_id.eq.${uid},created_by_user_id.eq.${uid}`)
+    .is("deleted_at", null)
+    .order("completed_at", { ascending: false })
+    .limit(400);
+
+  if (error) return { error: new Error(error.message), trips: [] };
+  const rows = ((data ?? []) as TripRow[]).filter((t) => {
+    if (!isSelfAccountingTrip(t)) return false;
+    // Marker constant kept so call sites stay aligned if notes shape changes.
+    return String(t.notes ?? "").includes(SELF_ACCOUNTING_NOTE_MARKER);
+  });
+  return { error: null, trips: rows };
+}
+
+export async function updateDriverSelfAccountingTrip(input: {
+  tripId: string;
+  userId: string;
+  partyName: string;
+  partyIdHint?: string | null;
+  yieldAmount: number;
+  pickup: string;
+  drop: string;
+  pickupLat?: number | null;
+  pickupLon?: number | null;
+  dropLat?: number | null;
+  dropLon?: number | null;
+}): Promise<{ error: Error | null }> {
+  const tripId = String(input.tripId ?? "").trim();
+  const uid = String(input.userId ?? "").trim();
+  const partyName = String(input.partyName ?? "").trim();
+  const pickup = normalizePlace(input.pickup);
+  const drop = normalizePlace(input.drop);
+  const yieldAmount = Math.round(Number(input.yieldAmount) || 0);
+  if (!tripId || !uid) return { error: new Error("Missing trip.") };
+  if (!partyName) return { error: new Error("Tag a party for this tip.") };
+  if (yieldAmount <= 0) return { error: new Error("Enter a yield greater than zero.") };
+  if (!pickup || !drop) return { error: new Error("Add pickup and drop.") };
+
+  const tagId =
+    (input.partyIdHint && isServerPartyId(input.partyIdHint) ? input.partyIdHint : null) ||
+    `offline:${partyName.toLowerCase().replace(/\s+/g, "-")}`;
+  const notes = partyTagNotes({ tagId, partyName, yieldAmount });
+
+  const { data, error } = await supabase()
+    .from("trips")
+    .update({
+      client_name: partyName,
+      client_price: yieldAmount,
+      pickup_area: pickup,
+      drop_location: drop,
+      pickup_lat: input.pickupLat ?? null,
+      pickup_lon: input.pickupLon ?? null,
+      drop_lat: input.dropLat ?? null,
+      drop_lon: input.dropLon ?? null,
+      notes,
+    })
+    .eq("id", tripId)
+    .or(`owner_user_id.eq.${uid},created_by_user_id.eq.${uid}`)
+    .is("deleted_at", null)
+    .select("id")
+    .maybeSingle();
+
+  if (error) return { error: new Error(error.message) };
+  if (!data?.id) return { error: new Error("Could not update this Self tip.") };
+  return { error: null };
+}
+
+export async function deleteDriverSelfAccountingTrip(input: {
+  tripId: string;
+  userId: string;
+}): Promise<{ error: Error | null }> {
+  const tripId = String(input.tripId ?? "").trim();
+  const uid = String(input.userId ?? "").trim();
+  if (!tripId || !uid) return { error: new Error("Missing trip.") };
+
+  const { data, error } = await supabase()
+    .from("trips")
+    .update({ deleted_at: new Date().toISOString() })
+    .eq("id", tripId)
+    .or(`owner_user_id.eq.${uid},created_by_user_id.eq.${uid}`)
+    .is("deleted_at", null)
+    .select("id")
+    .maybeSingle();
+
+  if (error) return { error: new Error(error.message) };
+  if (!data?.id) {
+    return {
+      error: new Error(
+        "Could not delete this tip. You may not have permission, or it was already removed.",
+      ),
+    };
+  }
+  return { error: null };
+}
+
+/** Merge driver-list trips with owner-scoped Self tips (dedupe by id). */
+export function mergeTripsWithSelfAccountingTips(
+  driverTrips: readonly TripRow[],
+  selfTips: readonly TripRow[],
+): TripRow[] {
+  const byId = new Map<string, TripRow>();
+  for (const t of driverTrips) {
+    const id = String(t.id ?? "").trim();
+    if (id) byId.set(id, t);
+  }
+  for (const t of selfTips) {
+    const id = String(t.id ?? "").trim();
+    if (!id) continue;
+    if (!byId.has(id)) byId.set(id, t);
+  }
+  return [...byId.values()];
+}
+

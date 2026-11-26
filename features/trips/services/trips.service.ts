@@ -1569,12 +1569,17 @@ async function getTripsByDriverIdsFromTripsTable(
  * load falls back to its own rows when the org filter would leave it empty, and
  * a driver never ends up with fewer loads than before — only fewer duplicates.
  */
+function isSelfAccountingNotes(notes: string | null | undefined): boolean {
+  return /<!--pulse-self-accounting:1-->/.test(String(notes ?? ""));
+}
+
 function dedupeDriverTripsForDriverOrgs<
   T extends {
     organization_id?: string | null;
     source?: string | null;
     indent_id?: string | null;
     source_indent_id?: string | null;
+    notes?: string | null;
   },
 >(rows: T[], driverOrgIds: Set<string>): T[] {
   const isOwnOrg = (r: T): boolean => {
@@ -1591,8 +1596,9 @@ function dedupeDriverTripsForDriverOrgs<
   for (const row of rows) {
     const loadKey = String(row.source_indent_id ?? row.indent_id ?? "").trim();
     if (loadKey === "") {
-      // Standalone trip (manual/local). Only the org filter applies.
-      if (isOwnOrg(row)) kept.add(row);
+      // Standalone trip (manual/local). Own-org rows stay. Wallet Add trip
+      // Self tips live on the DCO Self workspace (foreign org) — keep them.
+      if (isOwnOrg(row) || isSelfAccountingNotes(row.notes)) kept.add(row);
       continue;
     }
     const bucket = byLoad.get(loadKey);

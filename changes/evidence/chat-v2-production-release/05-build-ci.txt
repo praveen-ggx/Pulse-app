@@ -1,92 +1,9 @@
-UTC: 2026-11-26T10:51:05Z
-CANDIDATE_SHA=1227c3e437059f82ed96d2b6e15232efec5c183b
-BUILD_ROOT=/Users/ggx/Desktop/pulse-build-chat-rbac-1227c3e
-NOTE: build run outside ~/.cursor because metro.config.js blockList /\/\.cursor\// excludes Cursor worktree paths
+UTC: 2026-11-26T12:14:14Z
+CANDIDATE_SHA=54308d2ed0eb5f1c8eff54196f0f27f35825a07c
 PULSE_SUPABASE_TARGET=preprod
-resolved_host=xbisiveavvbifbzyfhgy.supabase.co
 Command: PULSE_SUPABASE_TARGET=preprod npm run build:ci
 BUILD_EXIT=0
 ---
-node_modules/@expo-google-fonts/plus-jakarta-sans/300Light/PlusJakartaSans_300Light.96e9519e0b4b43793371e04336d658cb.ttf (94.8 kB)
-node_modules/@expo-google-fonts/plus-jakarta-sans/400Regular_Italic/PlusJakartaSans_400Regular_Italic.991a0b32ae96c0baea0bde1d089c31c1.ttf (96.9 kB)
-node_modules/@expo-google-fonts/plus-jakarta-sans/400Regular/PlusJakartaSans_400Regular.dd3a1370a03dc0f2d7d093bd0ffe7c0b.ttf (94.8 kB)
-node_modules/@expo-google-fonts/plus-jakarta-sans/500Medium_Italic/PlusJakartaSans_500Medium_Italic.398aa3fc207279a90a3311589d865743.ttf (97.1 kB)
-node_modules/@expo-google-fonts/plus-jakarta-sans/500Medium/PlusJakartaSans_500Medium.0a825b3e08f62af5a9bc9130843b12ff.ttf (94.8 kB)
-node_modules/@expo-google-fonts/plus-jakarta-sans/600SemiBold_Italic/PlusJakartaSans_600SemiBold_Italic.949372fb28f6081d7f1704c83f96a64c.ttf (97.1 kB)
-node_modules/@expo-google-fonts/plus-jakarta-sans/600SemiBold/PlusJakartaSans_600SemiBold.73de6fb49299ccb6478575127008c120.ttf (94.8 kB)
-node_modules/@expo-google-fonts/plus-jakarta-sans/700Bold_Italic/PlusJakartaSans_700Bold_Italic.0018f3803beb3f4896077c1a132a3623.ttf (97 kB)
-node_modules/@expo-google-fonts/plus-jakarta-sans/700Bold/PlusJakartaSans_700Bold.bac8ecad2d6da4aa6b4200699a80a9dd.ttf (94.8 kB)
-node_modules/@expo-google-fonts/plus-jakarta-sans/800ExtraBold_Italic/PlusJakartaSans_800ExtraBold_Italic.c28e0379a2d9a6e859e1729ba6a68a79.ttf (97 kB)
-node_modules/@expo-google-fonts/plus-jakarta-sans/800ExtraBold/PlusJakartaSans_800ExtraBold.f90855567d2c693a26e66f7184645099.ttf (94.8 kB)
-node_modules/@expo/vector-icons/build/vendor/react-native-vector-icons/Fonts/AntDesign.3f78af31cca60105799838a1a7a59fbd.ttf (130 kB)
-node_modules/@expo/vector-icons/build/vendor/react-native-vector-icons/Fonts/Entypo.31b5ffea3daddc69dd01a1f3d6cf63c5.ttf (66.2 kB)
-node_modules/@expo/vector-icons/build/vendor/react-native-vector-icons/Fonts/EvilIcons.140c53a7643ea949007aa9a282153849.ttf (13.5 kB)
-node_modules/@expo/vector-icons/build/vendor/react-native-vector-icons/Fonts/Feather.ca4b48e04dc1ce10bfbddb262c8b835f.ttf (55.6 kB)
-node_modules/@expo/vector-icons/build/vendor/react-native-vector-icons/Fonts/FontAwesome.b06871f281fee6b241d60582ae9369b9.ttf (166 kB)
-node_modules/@expo/vector-icons/build/vendor/react-native-vector-icons/Fonts/FontAwesome5_Brands.3b89dd103490708d19a95adcae52210e.ttf (134 kB)
-node_modules/@expo/vector-icons/build/vendor/react-native-vector-icons/Fonts/FontAwesome5_Regular.1f77739ca9ff2188b539c36f30ffa2be.ttf (33.7 kB)
-node_modules/@expo/vector-icons/build/vendor/react-native-vector-icons/Fonts/FontAwesome5_Solid.605ed7926cf39a2ad5ec2d1f9d391d3d.ttf (203 kB)
-node_modules/@expo/vector-icons/build/vendor/react-native-vector-icons/Fonts/FontAwesome6_Brands.56c8d80832e37783f12c05db7c8849e2.ttf (209 kB)
-node_modules/@expo/vector-icons/build/vendor/react-native-vector-icons/Fonts/FontAwesome6_Regular.370dd5af19f8364907b6e2c41f45dbbf.ttf (68 kB)
-node_modules/@expo/vector-icons/build/vendor/react-native-vector-icons/Fonts/FontAwesome6_Solid.adec7d6f310bc577f05e8fe06a5daccf.ttf (424 kB)
-node_modules/@expo/vector-icons/build/vendor/react-native-vector-icons/Fonts/Fontisto.b49ae8ab2dbccb02c4d11caaacf09eab.ttf (314 kB)
-node_modules/@expo/vector-icons/build/vendor/react-native-vector-icons/Fonts/Foundation.e20945d7c929279ef7a6f1db184a4470.ttf (57 kB)
-node_modules/@expo/vector-icons/build/vendor/react-native-vector-icons/Fonts/Ionicons.b4eb097d35f44ed943676fd56f6bdc51.ttf (390 kB)
-node_modules/@expo/vector-icons/build/vendor/react-native-vector-icons/Fonts/MaterialCommunityIcons.6e435534bd35da5fef04168860a9b8fa.ttf (1.31 MB)
-node_modules/@expo/vector-icons/build/vendor/react-native-vector-icons/Fonts/MaterialIcons.4e85bc9ebe07e0340c9c4fc2f6c38908.ttf (357 kB)
-node_modules/@expo/vector-icons/build/vendor/react-native-vector-icons/Fonts/Octicons.871378c6eab492a3e689a9385dc45a12.ttf (69.4 kB)
-node_modules/@expo/vector-icons/build/vendor/react-native-vector-icons/Fonts/SimpleLineIcons.d2285965fe34b05465047401b8595dd0.ttf (54.1 kB)
-node_modules/@expo/vector-icons/build/vendor/react-native-vector-icons/Fonts/Zocial.1681f34aaca71b8dfb70756bca331eb2.ttf (25.8 kB)
-node_modules/@react-navigation/elements/lib/module/assets/back-icon-mask.0a328cd9c1afd0afe8e3b1ec5165b1b4.png (653 B)
-node_modules/@react-navigation/elements/lib/module/assets/back-icon.35ba0eaec5a4f5ed12ca16fabeae451d.png (207 B)
-node_modules/@react-navigation/elements/lib/module/assets/clear-icon.c94f6478e7ae0cdd9f15de1fcb9e5e55.png (4 variations | 425 B)
-node_modules/@react-navigation/elements/lib/module/assets/close-icon.808e1b1b9b53114ec2838071a7e6daa7.png (4 variations | 235 B)
-node_modules/@react-navigation/elements/lib/module/assets/search-icon.286d67d3f74808a60a78d3ebf1a5fb57.png (928 B)
-node_modules/expo-router/assets/arrow_down.017bc6ba3fc25503e5eb5e53826d48a8.png (9.46 kB)
-node_modules/expo-router/assets/error.d1ea1496f9057eb392d5bbf3732a61b7.png (469 B)
-node_modules/expo-router/assets/file.19eeb73b9593a38f8e9f418337fc7d10.png (138 B)
-node_modules/expo-router/assets/forward.d8b800c443b8972542883e0b9de2bdc6.png (188 B)
-node_modules/expo-router/assets/pkg.ab19f4cbc543357183a20571f68380a3.png (364 B)
-node_modules/expo-router/assets/sitemap.412dd9275b6b48ad28f5e3d81bb1f626.png (465 B)
-node_modules/expo-router/assets/unmatched.20e71bdf79e3a97bf55fd9e164041578.png (4.75 kB)
-node_modules/react-native-calendars/src/calendar/img/next.5cd69239c26b01e3a70a5b852b034f8e.png (180 B)
-node_modules/react-native-calendars/src/calendar/img/previous.87e5b6811f7ec9c6b4991b334b565992.png (186 B)
-node_modules/react-native-calendars/src/img/down.5d3a5c3005bed13682ef9f27207b2019.png (5 variations | 401 B)
-node_modules/react-native-calendars/src/img/up.09f8dc4c9ffd6c59e9884027c5008080.png (5 variations | 409 B)
-
-› web bundles (60):
-_expo/static/js/web/__common-dfcbb2e05a2f61b5743f896f357c9fbd.js (1.13 MB)
-_expo/static/js/web/__expo-metro-runtime-1f2278d2c8a0c30a0595fcc5ec8961da.js (3.8 kB)
-_expo/static/js/web/AddClientScreen-c2146f2b483f24fb7928a38a55cf198e.js (1.51 kB)
-_expo/static/js/web/AddDriverScreen-1491a8123781f280c8b5c86573bb8943.js (2.26 kB)
-_expo/static/js/web/AddOwnerVehicleScreen-703b3a777e6337d2ed7eea05a59e8e31.js (5.75 kB)
-_expo/static/js/web/AddSupplierScreen-5eb17adec11ebda14607b1d023339c07.js (2.46 kB)
-_expo/static/js/web/AddVehicleScreen-70ee2131ec1266e88c613e93ab3bcdf5.js (1.18 kB)
-_expo/static/js/web/AssignedVehicleScreen-bc190a312f6c7c6d4fd9494352d2062f.js (6.85 kB)
-_expo/static/js/web/AttributionTripCreateScreen-6981c5c7e241eed370ce67f30f0f63f0.js (16.5 kB)
-_expo/static/js/web/CapacityStoryComposerScreen-fa29efdd3f103a3231ae72d42bd90bf6.js (8.63 kB)
-_expo/static/js/web/chatAssignmentBridge-ec93340501a413c095a0d43e89b6fe5d.js (5.35 kB)
-_expo/static/js/web/ChatRouteContent-cfacd325ccd271390390c1c646dce472.js (314 B)
-_expo/static/js/web/ChatTripFeedbackOverlay-f9f7ba401212a018d9d6e9641f8d198b.js (623 B)
-_expo/static/js/web/ClientAnalyticsTab-5ae197c0642d92fe14271e88311d4300.js (33.7 kB)
-_expo/static/js/web/contactPickerNative-3537597275876b73dbb844adbe774511.js (1.73 kB)
-_expo/static/js/web/contactPickerWeb-8ee9396f5cb34e565dfd8f3ee0502f89.js (1.52 kB)
-_expo/static/js/web/CreatePostScreen-70db1bfe1c935d8b7e39360d2f39842a.js (127 kB)
-_expo/static/js/web/DcoStatusScreen-ab1690df950f4131187a4de7e721011b.js (17 kB)
-_expo/static/js/web/DriverAnalyticsTab-de17037b00f2d02d7c940c4ce7019386.js (35.2 kB)
-_expo/static/js/web/DriverCommerceMissionScreen-72bf44a48882f6d872c2b919798a358b.js (5.69 kB)
-_expo/static/js/web/DriverControlScreen-abd81b0b6f2e244dda44bc61f34dc179.js (52 kB)
-_expo/static/js/web/DriverDocumentsScreen-3fa2f7b0858588b1411a8cca5a69188b.js (15.5 kB)
-_expo/static/js/web/DriverLevelProgressionScreen-161b67db7f1df8a8019283353b6fcca2.js (11.2 kB)
-_expo/static/js/web/DriverNotificationsScreen-09d384047da4439116bbf7d0caa9391c.js (14.2 kB)
-_expo/static/js/web/DriverPassbookDetailScreen-83e4f8cde82601f53f3486cbda1d2b8f.js (57.3 kB)
-_expo/static/js/web/DriverPendingEarningsScreen-999749baa66dea37e4c4f4f3bc4c9f9c.js (24.8 kB)
-_expo/static/js/web/DriverRequestsScreen-82e2f335c33605f950a76711b0ba41d6.js (29.8 kB)
-_expo/static/js/web/DriverSalaryRequestDetailScreen-0451a2251e2fb5bb0c1f0f311871b5cf.js (10.2 kB)
-_expo/static/js/web/DriverSalaryRequestScreen-072e508f788f91ee0a3d10debd0582a3.js (57.1 kB)
-_expo/static/js/web/DriverSettingsScreen-1d945483ba543c51fb386c6acca96730.js (5.3 kB)
-_expo/static/js/web/entry-9ad095600053a0ff66d6a143ec00340b.js (28.8 MB)
-_expo/static/js/web/FinanceCashKanbanPanel-8f64389ab9854354b60452d834d274e5.js (13.8 kB)
 _expo/static/js/web/FinanceModals-63417fdb9ef608fa304edb81e70d6136.js (29.2 kB)
 _expo/static/js/web/FleetOperationsDashboardScreen-60cc64ccd29b9f3c077ec11f79c60967.js (14.4 kB)
 _expo/static/js/web/garageReportTransactions-5bcc6e4677088186915fc9771b430582.js (1.32 kB)
@@ -121,9 +38,9 @@ index.html (1.37 kB)
 metadata.json (49 B)
 
 Exported: dist
-[build-ci] expo export ok in 43.3s
+[build-ci] expo export ok in 38.4s
 [build-ci] copy admin ok in 0.0s
 [build-ci] copy oms ok in 0.0s
 compress-dist: compressed 60 files at brotli q9 (34419 KB total uncompressed)
 [build-ci] compress ok in 1.2s
-[build-ci] total 44.6s
+[build-ci] total 39.6s

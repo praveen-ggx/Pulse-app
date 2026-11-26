@@ -120,3 +120,4 @@ MIR/
 # Local prod env snapshots (secrets — never commit)
 .env.prod-backup
 .env.prod*
+.local/

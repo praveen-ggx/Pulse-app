@@ -62,9 +62,12 @@ export type MemberSurfaceId =
   | "sales.suppliers.detail"
   | "sales.suppliers.analytics"
   | "sales.load_board"
+  /** Partner / network DM threads (admin-togglable). */
   | "sales.chat"
   // TripOps / dispatch
   | "tripops.tab"
+  /** Trip chat with drivers / parties (Sales + Trip Ops by default). */
+  | "tripops.chat"
   | "tripops.trips.view"
   | "tripops.trips.detail"
   | "tripops.trips.create_asset"
@@ -120,6 +123,8 @@ export type MemberSurfaceId =
   | "fleet.drivers.assign_vehicle"
   // Team / workspace
   | "team.manage"
+  /** Internal Team tab (1:1 + channels) — default ON for every member. */
+  | "team.chat"
   | "team.invite"
   | "team.audit"
   | "workspace.settings"
@@ -567,10 +572,11 @@ export const MEMBER_SURFACE_CATALOG: readonly MemberSurfaceDef[] = [
   {
     id: "sales.chat",
     group: "Marketplace & network",
-    label: "Business chat",
-    hint: "Org / partner chat threads",
+    label: "Partner & network chat",
+    hint: "DM with clients, suppliers, and network partners (admin toggles)",
     domain: "sales",
     anyOfCaps: [...DISP, "marketplace_post", "marketplace_bid"],
+    grantsCaps: [],
     requires: "sales.tab",
   },
 
@@ -582,6 +588,16 @@ export const MEMBER_SURFACE_CATALOG: readonly MemberSurfaceDef[] = [
     domain: "tripops",
     anyOfCaps: DISP,
     grantsCaps: [],
+  },
+  {
+    id: "tripops.chat",
+    group: "Trips",
+    label: "Trip chat",
+    hint: "Chat on trips with drivers and parties (Sales + Trip Ops)",
+    domain: "tripops",
+    anyOfCaps: DISP,
+    grantsCaps: [],
+    requires: "tripops.trips.view",
   },
   {
     id: "tripops.trips.view",
@@ -1077,6 +1093,15 @@ export const MEMBER_SURFACE_CATALOG: readonly MemberSurfaceDef[] = [
     grantsCaps: [],
   },
   {
+    id: "team.chat",
+    group: "Team chat",
+    label: "Team chat",
+    hint: "Internal Team tab — DMs and channels with teammates (on for all members by default)",
+    domain: "team",
+    anyOfCaps: [...DISP, ...FIN, "fleet_management"],
+    grantsCaps: [],
+  },
+  {
     id: "team.invite",
     group: "Access control",
     label: "Invite members",
@@ -1405,6 +1430,24 @@ export function hydrateMemberSurfaces(
     }
   }
 
+  // Team chat: default ON for every member. Owner/admin can set explicit false
+  // in Access Control; we never overwrite that.
+  if (out["team.chat"] === undefined && orgAllowsSurface(orgCaps, "team.chat")) {
+    out["team.chat"] = true;
+  }
+
+  // Legacy: `sales.chat` previously unlocked the whole /chat route (incl. trips).
+  // Members who still have partner chat + trip view keep trip chat until an
+  // admin turns `tripops.chat` off explicitly.
+  if (
+    out["sales.chat"] === true &&
+    out["tripops.chat"] === undefined &&
+    out["tripops.trips.view"] === true &&
+    orgAllowsSurface(orgCaps, "tripops.chat")
+  ) {
+    out["tripops.chat"] = true;
+  }
+
   return out;
 }
 
@@ -1485,7 +1528,25 @@ const SALES_TRIP_SURFACES: readonly MemberSurfaceId[] = [
   "tripops.trips.create_aggregate",
   "tripops.trips.assign",
   "tripops.trips.reassign",
+  "tripops.chat",
 ];
+
+/** Surfaces that open the /chat route (any one is enough). */
+export const CHAT_ENTRY_SURFACES: readonly MemberSurfaceId[] = [
+  "team.chat",
+  "tripops.chat",
+  "sales.chat",
+];
+
+export function memberHasChatEntry(
+  orgCaps: Capability[],
+  surfaces: MemberSurfaceMap | null | undefined,
+  bypass = false,
+): boolean {
+  return CHAT_ENTRY_SURFACES.some((id) =>
+    memberHasSurface(orgCaps, surfaces, id, bypass),
+  );
+}
 
 /**
  * Default surface map for a platform role preset.
@@ -1503,6 +1564,8 @@ export function defaultSurfacesForRole(
       if (SURFACE_BY_ID[id]?.ownerAdminOnly) continue;
       if (orgAllowsSurface(orgCaps, id)) map[id] = true;
     }
+    // Internal Team chat is on for every functional role (not restricted).
+    if (orgAllowsSurface(orgCaps, "team.chat")) map["team.chat"] = true;
     return map;
   };
 
@@ -1581,6 +1644,7 @@ export function defaultSurfacesForRole(
         "tripops.trips.docs",
         "tripops.trips.expenses",
         "tripops.trips.verification",
+        "tripops.chat",
         "fleet.drivers.view",
         "fleet.vehicles.view",
         // No indents: they belong to Sales and require sales.tab, which would
@@ -1788,6 +1852,9 @@ export function managerEditableSurfaceIds(role: string | null | undefined): Memb
   const preset = defaultSurfacesForRole(role, EVERY_CAPABILITY);
   return (Object.keys(preset) as MemberSurfaceId[])
     .filter((id) => preset[id] === true && !SURFACE_BY_ID[id]?.ownerAdminOnly)
+    // Team / workspace admin stays owner-gated (Access Control), even when
+    // presets include baseline `team.chat` for every member.
+    .filter((id) => !id.startsWith("team.") && !id.startsWith("workspace."))
     .sort();
 }
 

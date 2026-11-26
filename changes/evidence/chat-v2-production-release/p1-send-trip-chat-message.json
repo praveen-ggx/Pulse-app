@@ -1,0 +1,49 @@
+{
+  "at": "2026-11-26T11:53:46.446Z",
+  "sales": {
+    "label": "sales",
+    "convId": "394a6b94-fd68-45ad-9cdb-3d0ee24f05a3",
+    "ok": false,
+    "error": "chat_tripops_denied",
+    "data": null
+  },
+  "tripops": {
+    "label": "tripops",
+    "convId": "394a6b94-fd68-45ad-9cdb-3d0ee24f05a3",
+    "ok": true,
+    "error": null,
+    "data": {
+      "id": "2d429142-b026-4a3e-913b-dd601eb67fd1",
+      "conversation_id": "394a6b94-fd68-45ad-9cdb-3d0ee24f05a3",
+      "organization_id": "aaaaaaaa-bbbb-4ccc-8ddd-111111111111",
+      "sender_user_id": "ea28a08e-589c-4c0d-9a50-672c8ad9fa01",
+      "sender_role": "dispatcher",
+      "sender_name": "tripops",
+      "content": "p1-tripops-1795694027511",
+      "message_type": "text",
+      "is_read": false,
+      "read_at": null,
+      "created_at": "2026-11-26T11:53:47.56727+00:00",
+      "metadata": {},
+      "sender_avatar_seed": null,
+      "is_delivered": false,
+      "delivered_at": null,
+      "priority_weight": 40,
+      "context_trip_id": "aaaaaaaa-bbbb-4ccc-8ddd-333333333333",
+      "context_indent_id": null,
+      "visibility_tags": [],
+      "reactions": {},
+      "reply_to_id": null,
+      "reply_to_preview": null,
+      "edited_at": null,
+      "is_deleted": false
+    }
+  },
+  "team": {
+    "label": "team",
+    "convId": "394a6b94-fd68-45ad-9cdb-3d0ee24f05a3",
+    "ok": false,
+    "error": "chat_tripops_denied",
+    "data": null
+  }
+}

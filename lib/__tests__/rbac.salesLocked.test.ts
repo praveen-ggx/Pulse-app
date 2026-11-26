@@ -46,7 +46,7 @@ const SALES_FINAL: MemberSurfaceId[] = [
   "tripops.indents.award",
   "tripops.indents.allocate",
   "tripops.pulse_loads",
-  // Trip booking
+  // Trip booking + trip chat
   "tripops.tab",
   "tripops.trips.view",
   "tripops.trips.detail",
@@ -54,6 +54,9 @@ const SALES_FINAL: MemberSurfaceId[] = [
   "tripops.trips.create_aggregate",
   "tripops.trips.assign",
   "tripops.trips.reassign",
+  "tripops.chat",
+  // Internal Team tab — on for every functional role
+  "team.chat",
 ];
 
 /** Gate through the department switches (Network / Trips tab), not by id. */

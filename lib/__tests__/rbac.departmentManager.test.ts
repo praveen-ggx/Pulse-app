@@ -21,9 +21,9 @@ import {
 } from "@/features/organization/utils/teamInviteRoles.util";
 
 const FILE = "20261029171316_department_manager_allowlist_and_scope.sql";
-/** Latest rewrite of manager_department_surfaces (simulate restored for Trip Ops). */
+/** Latest rewrite of manager_department_surfaces (tripops.chat for Sales + Trip Ops). */
 const ALLOWLIST_FILE =
-  "20261109144113_tripops_simulate_ungate_owneradmin.sql";
+  "20271127101323_chat_rbac_tripops_chat_manager_allowlist.sql";
 const raw = readFileSync(join(process.cwd(), "supabase/migrations", FILE), "utf8");
 const sql = raw
   .split("\n")

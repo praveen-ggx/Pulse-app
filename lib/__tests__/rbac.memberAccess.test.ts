@@ -231,8 +231,13 @@ describe("TC-05..08 — role presets do not leak across domains", () => {
 
   it("TC-07: sales preset touches sales, plus the Trips tab entry point", () => {
     // Sales owns indents (all under sales.tab) and keeps tripops.tab so it can
-    // reach Create trip → share as indent. No capability leak: TC-06b / TC-07b.
-    expect([...domainsTouched("sales")].sort()).toEqual(["sales", "tripops"]);
+    // reach Create trip → share as indent. Baseline `team.chat` adds the team
+    // domain. No capability leak: TC-06b / TC-07b.
+    expect([...domainsTouched("sales")].sort()).toEqual([
+      "sales",
+      "team",
+      "tripops",
+    ]);
   });
 
   it("TC-07c: sales books trips — view, detail, create, assign — but no ops extras", () => {
@@ -245,6 +250,8 @@ describe("TC-05..08 — role presets do not leak across domains", () => {
       "tripops.trips.create_aggregate",
       "tripops.trips.assign",
       "tripops.trips.reassign",
+      "tripops.chat",
+      "team.chat",
     ] as MemberSurfaceId[]) {
       expect(on(id)).toBe(true);
     }
@@ -269,8 +276,9 @@ describe("TC-05..08 — role presets do not leak across domains", () => {
 
   it("TC-08: tripops preset stays within trips + fleet (no indents)", () => {
     // `trip_compliance` is limited to tab + document view + resubmit (TC-08c).
+    // Baseline `team.chat` adds the team domain for every functional role.
     const touched = [...domainsTouched("tripops")].sort();
-    expect(touched).toEqual(["fleet", "trip_compliance", "tripops"]);
+    expect(touched).toEqual(["fleet", "team", "trip_compliance", "tripops"]);
     const tripops = defaultSurfacesForRole("tripops", HYBRID);
     const indents = Object.keys(tripops).filter(
       (id) => id.startsWith("tripops.indents.") || id === "tripops.pulse_loads",

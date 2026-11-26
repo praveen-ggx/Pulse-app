@@ -553,8 +553,8 @@ export const ORG_POLICIES: readonly PolicyRecord[] = [
     id: 'org.chat',
     pattern: '/chat',
     experience: 'org',
-    // Operating-model floor only. Per-member `sales.chat` is enforced in the
-    // route itself — this grant set is org capabilities, not member surfaces.
+    // Operating-model floor only. Per-member chat surfaces (`team.chat`,
+    // `tripops.chat`, `sales.chat`) are enforced in the route itself.
     grants: {
       anyOf: [
         'dispatch',

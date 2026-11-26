@@ -7,7 +7,10 @@ import { ChatLocationPingInboxPreview } from "@/features/chat/components/shared/
 import { ChatSlackDocumentAttachmentCompact } from "@/features/chat/components/shared/ChatSlackDocumentAttachment";
 import type { ConversationImagePreview } from "@/features/chat/utils/conversationImagePreview.util";
 import { ChatSlackMirrorToggle } from "@/features/chat/components/shared/ChatSlackMirrorToggle";
-import { getVisibleSlackStreamTabs } from "@/features/chat/components/shared/chatSlackStreamTabs";
+import {
+  getVisibleSlackStreamTabs,
+  type ChatStreamTabAccess,
+} from "@/features/chat/components/shared/chatSlackStreamTabs";
 import type { ResolvedPartyAvatarIdentity } from "@/lib/entityIdentity";
 import { getSignedAvatarUrl } from "@/lib/avatarUpload";
 import { CHAT_ACCENT } from "@/features/chat/chatTheme";
@@ -293,12 +296,14 @@ export function ChatSlackBottomNav({
   onSelect,
   bottomInset,
   onOpenStories,
+  streamAccess,
 }: {
   activeTab: SlackStreamTabId;
   unreadByTab: Partial<Record<SlackStreamTabId, number>>;
   onSelect: (tab: SlackStreamTabId) => void;
   bottomInset: number;
   onOpenStories?: () => void;
+  streamAccess?: ChatStreamTabAccess;
 }) {
   return (
     <View style={[st.bottomNav, { paddingBottom: Math.max(bottomInset, 6) }]}>
@@ -306,7 +311,7 @@ export function ChatSlackBottomNav({
         variant="bottomNav"
         activeId={activeTab}
         onSelect={(id) => onSelect(id as SlackStreamTabId)}
-        items={getVisibleSlackStreamTabs().map((tab) => ({
+        items={getVisibleSlackStreamTabs(streamAccess).map((tab) => ({
           id: tab.id,
           label: tab.shortLabel,
           Icon: tab.Icon,

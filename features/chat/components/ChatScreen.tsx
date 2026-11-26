@@ -55,9 +55,11 @@ import {
 import { ChatMobileComposer } from "@/features/chat/components/ChatMobileComposer";
 import { ChatSlackMirrorToggle } from "@/features/chat/components/shared/ChatSlackMirrorToggle";
 import {
+  defaultChatStreamTab,
   getVisibleSlackStreamTabs,
   isTripStreamTab,
   normalizeChatStreamTab,
+  type ChatStreamTabAccess,
 } from "@/features/chat/components/shared/chatSlackStreamTabs";
 import { ChatListSkeleton } from "@/features/chat/components/shared/ChatListSkeleton";
 import { TeamChatScope } from "@/features/chat/components/team/TeamChatScope";
@@ -128,6 +130,7 @@ import {
   CHAT_TEAM_ROOMS_SIDEBAR_ENABLED,
   PULSE_CHAT_TEAM_ENABLED,
 } from "@/features/chat/constants/chatPlatform.flags";
+import { useMemberAccess } from "@/lib/useMemberAccess";
 import { ChatTripRoomInboxSection } from "@/features/chat/components/ChatTripRoomInboxSection";
 import { TripChatRoomSheet } from "@/features/chat/components/TripChatRoomSheet";
 import {
@@ -1219,6 +1222,7 @@ export function ChatScreen() {
   const isWebAnchoredPanels = Platform.OS === "web" && (isDesktop || width >= 900);
   const { profile } = useAuth();
   const { currentOrganization } = useOrganization();
+  const { can: canSurface } = useMemberAccess();
   const currentOrgId = currentOrganization?.id ?? "";
   const tripAvatarViewerBase = useMemo<TripConversationAvatarViewerContext>(
     () => ({
@@ -1228,7 +1232,22 @@ export function ChatScreen() {
     [currentOrgId, currentOrganization?.name],
   );
 
-  const [activeTab, setActiveTab] = useState<TabId>("trips");
+  const streamTabAccess = useMemo<ChatStreamTabAccess>(
+    () => ({
+      teamEnabled: PULSE_CHAT_TEAM_ENABLED && canSurface("team.chat"),
+      tripsEnabled: canSurface("tripops.chat"),
+      networkEnabled: canSurface("sales.chat"),
+    }),
+    [canSurface],
+  );
+
+  const [activeTab, setActiveTab] = useState<TabId>(() =>
+    defaultChatStreamTab({
+      teamEnabled: PULSE_CHAT_TEAM_ENABLED,
+      tripsEnabled: true,
+      networkEnabled: true,
+    }),
+  );
   const [isMobileDetail, setIsMobileDetail] = useState(false);
   const [messageInput, setMessageInput] = useState("");
   const messagesRef = useRef<FlatList>(null);
@@ -2177,9 +2196,7 @@ export function ChatScreen() {
     if (!convIdParam) return;
 
     const tabParamRawNorm = String(tabParamRaw ?? "").toLowerCase();
-    const normalizedTab = normalizeChatStreamTab(tabParamRawNorm, {
-      teamEnabled: PULSE_CHAT_TEAM_ENABLED,
-    });
+    const normalizedTab = normalizeChatStreamTab(tabParamRawNorm, streamTabAccess);
     if (normalizedTab === "network" || tabParamRawNorm === "network" || tabParamRawNorm === "dm") {
       const netHit = netChats.find((c) => c.id === convIdParam);
       if (!netHit) return;
@@ -2225,7 +2242,17 @@ export function ChatScreen() {
     params.openDetail,
     params.ts,
     params.tab,
+    streamTabAccess,
   ]);
+
+  // Drop onto an allowed tab when Access Control revokes the current scope.
+  useEffect(() => {
+    const allowed = getVisibleSlackStreamTabs(streamTabAccess).map((t) => t.id);
+    if (allowed.length === 0) return;
+    if (!allowed.includes(activeTab as SlackStreamTabId)) {
+      setActiveTab(defaultChatStreamTab(streamTabAccess));
+    }
+  }, [activeTab, streamTabAccess]);
 
   // Story / Network DM entry: open (or create) by partner org without waiting
   // on conversation create before navigation.
@@ -2330,10 +2357,7 @@ export function ChatScreen() {
 
   const handleSlackTabSelect = useCallback(
     (tab: SlackStreamTabId) => {
-      const next =
-        tab === "team" && !PULSE_CHAT_TEAM_ENABLED
-          ? ("trips" as SlackStreamTabId)
-          : tab;
+      const next = normalizeChatStreamTab(tab, streamTabAccess);
       setActiveTab(next);
       setPlatformTripRoomId(null);
       if (next === "team") {
@@ -2344,7 +2368,7 @@ export function ChatScreen() {
       }
       if (isMobileDetail) closeDetail();
     },
-    [isMobileDetail],
+    [isMobileDetail, streamTabAccess],
   );
 
   const handleSlackBottomStories = useCallback(() => {
@@ -3262,7 +3286,7 @@ export function ChatScreen() {
       lateCount: number;
       unread: number;
       Icon: React.ComponentType<{ size: number; color: string; strokeWidth?: number }>;
-    }[] = getVisibleSlackStreamTabs().map((tab) => ({
+    }[] = getVisibleSlackStreamTabs(streamTabAccess).map((tab) => ({
       id: tab.id,
       label: tab.shortLabel.toUpperCase(),
       lateCount: tab.id === "trips" ? tripsRunningLateActiveCount : 0,
@@ -4327,7 +4351,7 @@ export function ChatScreen() {
               style={deskSt.sidebarBottomMirrorToggle}
               activeId={activeTab as SlackStreamTabId}
               onSelect={(id) => setActiveTab(id as TabId)}
-              items={getVisibleSlackStreamTabs().map((tab) => ({
+              items={getVisibleSlackStreamTabs(streamTabAccess).map((tab) => ({
                 id: tab.id,
                 label: tab.shortLabel,
                 Icon: tab.Icon,
@@ -5012,6 +5036,7 @@ export function ChatScreen() {
           onSelect={handleSlackTabSelect}
           bottomInset={insets.bottom}
           onOpenStories={handleSlackBottomStories}
+          streamAccess={streamTabAccess}
         />
       ) : null}
       {!isMobileDetail ? dispatcherUnreadToast : null}

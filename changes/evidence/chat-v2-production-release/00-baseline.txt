@@ -1,0 +1,132 @@
+=== TIMESTAMP ===
+2026-11-26T10:19:31Z
+=== BRANCH / HEAD ===
+hotfix/driver-offline-self-tips
+78d45f447874994cb2f8bc6370b19158c9086d0d
+## hotfix/driver-offline-self-tips...personal/hotfix/driver-offline-self-tips
+ M app/chat.tsx
+ M components/demo/DemoTabBar.tsx
+ M components/navigation/PulseBottomTabBar/PulseBottomTabBar.tsx
+ M docs/RBAC_OPERATING_MODEL_CHANGELOG.md
+ M e2e/rbac/domain-semantics-probe.spec.ts
+ M features/chat/components/ChatScreen.tsx
+ M features/chat/components/mobile/ChatSlackMobileChrome.tsx
+ M features/chat/components/shared/__tests__/chatSlackStreamTabs.test.ts
+ M features/chat/components/shared/chatSlackStreamTabs.ts
+ M features/drivers/components/DriverSelfLedgerPanel.tsx
+ M features/drivers/screens/DriverHomeScreen.tsx
+ M features/drivers/screens/DriverPartyReceivableScreen.tsx
+ M features/drivers/utils/__tests__/driverPartyReceivables.util.test.ts
+ M features/drivers/utils/driverPartyAvatar.util.ts
+ M features/drivers/utils/driverPartyReceivables.util.ts
+ M features/product-shell/PulseProductChromeHeader.tsx
+ M lib/__tests__/rbac.departmentManager.test.ts
+ M lib/__tests__/rbac.memberAccess.test.ts
+ M lib/__tests__/rbac.salesLocked.test.ts
+ M lib/memberSurfaces.ts
+ M lib/navigationPolicy/registry/org.ts
+?? changes/evidence/chat-v2-production-release/
+?? features/driver/components/DriverMapSmartPreviewPanel.tsx
+?? supabase/migrations/20261126081046_dco_self_upsert_party_owner_compat.sql
+?? supabase/migrations/20271127101323_chat_rbac_tripops_chat_manager_allowlist.sql
+=== REMOTES ===
+lane-offers-fork	https://github.com/Vasanthgogox/Pulse-app-dev.git (fetch)
+lane-offers-fork	https://github.com/Vasanthgogox/Pulse-app-dev.git (push)
+nihas	https://github.com/nihas-gogox/Pulse-app.git (fetch)
+nihas	https://github.com/nihas-gogox/Pulse-app.git (push)
+origin	https://github.com/GOGOPulse/Pulse-app.git (fetch)
+origin	https://github.com/GOGOPulse/Pulse-app.git (push)
+personal	https://github.com/Vasanthgogox/Pulse-app.git (fetch)
+personal	https://github.com/Vasanthgogox/Pulse-app.git (push)
+sneha	https://github.com/snehakumari-ship-it/Pulse-app.git (fetch)
+sneha	https://github.com/snehakumari-ship-it/Pulse-app.git (push)
+=== CLI LINK ===
+total 80
+drwxr-xr-x@ 12 ggx  staff  384 Nov 26 12:25 .
+drwxr-xr-x@ 16 ggx  staff  512 Nov 14 18:01 ..
+-rw-r--r--   1 ggx  staff  429 Nov 26 12:24 README-CLI-SAFETY.txt
+-rw-r--r--@  1 ggx  staff    6 Nov 26 12:52 cli-latest
+-rw-r--r--@  1 ggx  staff    8 Oct  7 17:21 gotrue-version
+-rw-r--r--@  1 ggx  staff  145 Oct  7 17:21 linked-project.json.PROD-QUARANTINED.20261126
+-rw-r--r--@  1 ggx  staff   93 Oct  7 17:21 pooler-url
+-rw-r--r--@  1 ggx  staff   10 Oct  7 17:21 postgres-version
+-rw-r--r--   1 ggx  staff   12 Nov 26 12:24 project-ref.BLOCKED
+-rw-r--r--@  1 ggx  staff   20 Oct  7 17:21 project-ref.PROD-QUARANTINED.20261126
+-rw-r--r--@  1 ggx  staff    5 Oct  7 17:21 rest-version
+-rw-r--r--@  1 ggx  staff    7 Oct  7 17:21 storage-version
+no project-ref
+supabase/.temp/linked-project.json.PROD-QUARANTINED.20261126
+supabase/.temp/project-ref.PROD-QUARANTINED.20261126
+=== MIGRATION FILE ===
+-rw-r--r--  1 ggx  staff  5677 Nov 26 15:44 supabase/migrations/20271127101323_chat_rbac_tripops_chat_manager_allowlist.sql
+3855a22f0fbb8612385eb54aea1018d5e48915e260ca5e6c822ca0b0a665bd04  supabase/migrations/20271127101323_chat_rbac_tripops_chat_manager_allowlist.sql
+=== PARKED DESKTOP ===
+b81964396046c7f3b76f14dfc9a8a35307e377ee
+b81964396 Add offline Self tips for DCO and indie wallet receivables.
+=== RELEASE BRANCHES ===
+  V1
+  V1.0.1
+  backup/V1.0.1-before-reconciliation
++ merge/v1.0.1-my-bids-pools
++ release/2026-10-29
++ release/2026-11-02
++ release/2026-11-06-hot-path
++ release/2026-11-06-hub-client
++ release/2026-11-07
++ release/2026-11-13-opt3
+  release/2026-11-24-e
+  release/2026-11-24-ui-integrate
++ release/2026-11-26-chat-v2
+  release/chat-v2-preprod
+  release/chat-v2-preprod-onto-v1
++ release/commerce-job-card
++ release/compliance-on-prod
+  release/compliance-queue-optimization
+  release/compliance-verified-rpc
+  release/driver-execution-authority
+  release/exchange-phase1
++ release/fee-ledger-view-trip
++ release/finance-decision-record
++ release/gate-1a
++ release/pooled-marketplace
+  release/pulse-exchange
++ release/pulse-production-privacy-storage
+  release/trip-document-storage-fallback
++ release/ui-assignment-2026-10-24
+  release2/v1.0.1-merge
++ release2/v1.0.1-merge2
++ vasanth/V1.0.19
++ vasanth/V1.0.22-on-V1.0.1
+  vasanth/marketplace-lane-48h-v1
+  wip/desktop-park-20261126-chat-v2-hazards
+  remotes/lane-offers-fork/HEAD -> lane-offers-fork/V1
+  remotes/lane-offers-fork/V1
+  remotes/nihas/V1
+  remotes/nihas/V1.0.1
+  remotes/nihas/nihas/V1.0.12
+=== DIRTY FILES ===
+ M app/chat.tsx
+ M components/demo/DemoTabBar.tsx
+ M components/navigation/PulseBottomTabBar/PulseBottomTabBar.tsx
+ M docs/RBAC_OPERATING_MODEL_CHANGELOG.md
+ M e2e/rbac/domain-semantics-probe.spec.ts
+ M features/chat/components/ChatScreen.tsx
+ M features/chat/components/mobile/ChatSlackMobileChrome.tsx
+ M features/chat/components/shared/__tests__/chatSlackStreamTabs.test.ts
+ M features/chat/components/shared/chatSlackStreamTabs.ts
+ M features/drivers/components/DriverSelfLedgerPanel.tsx
+ M features/drivers/screens/DriverHomeScreen.tsx
+ M features/drivers/screens/DriverPartyReceivableScreen.tsx
+ M features/drivers/utils/__tests__/driverPartyReceivables.util.test.ts
+ M features/drivers/utils/driverPartyAvatar.util.ts
+ M features/drivers/utils/driverPartyReceivables.util.ts
+ M features/product-shell/PulseProductChromeHeader.tsx
+ M lib/__tests__/rbac.departmentManager.test.ts
+ M lib/__tests__/rbac.memberAccess.test.ts
+ M lib/__tests__/rbac.salesLocked.test.ts
+ M lib/memberSurfaces.ts
+ M lib/navigationPolicy/registry/org.ts
+?? changes/evidence/chat-v2-production-release/
+?? features/driver/components/DriverMapSmartPreviewPanel.tsx
+?? supabase/migrations/20261126081046_dco_self_upsert_party_owner_compat.sql
+?? supabase/migrations/20271127101323_chat_rbac_tripops_chat_manager_allowlist.sql

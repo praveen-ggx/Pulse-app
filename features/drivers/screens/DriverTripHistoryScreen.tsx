@@ -29,6 +29,7 @@ import * as driversService from "@/features/drivers/services/drivers.service";
 import { receivedByTripFromDriverBooks } from "@/features/drivers/services/driverCapturePayment.service";
 import {
     canTagPartyOnTrip,
+    isSelfAccountingTrip,
     isTripTaggedToParty,
     tripNeedsPartyTag,
     tripReceivableBilled,
@@ -911,6 +912,9 @@ export default function DriverTripsScreen() {
   const filteredTrips = useMemo(() => {
     let list = [...trips];
 
+    // Wallet Add trip = payment-only Self tips — keep them out of trip history.
+    list = list.filter((trip) => !isSelfAccountingTrip(trip));
+
     list = list.filter((trip) =>
       tripView === "history" ? isCompleted(trip.status) : !isCompleted(trip.status),
     );
@@ -954,15 +958,24 @@ export default function DriverTripsScreen() {
     isFleetDispatchedTrip,
   ]);
   const historyTripsCount = useMemo(
-    () => trips.filter((trip) => isCompleted(trip.status)).length,
+    () =>
+      trips.filter(
+        (trip) => isCompleted(trip.status) && !isSelfAccountingTrip(trip),
+      ).length,
     [trips],
   );
   const activeTripsCount = useMemo(
-    () => trips.filter((trip) => !isCompleted(trip.status)).length,
+    () =>
+      trips.filter(
+        (trip) => !isCompleted(trip.status) && !isSelfAccountingTrip(trip),
+      ).length,
     [trips],
   );
   const tripsInHistoryView = useMemo(
-    () => trips.filter((trip) => isCompleted(trip.status)),
+    () =>
+      trips.filter(
+        (trip) => isCompleted(trip.status) && !isSelfAccountingTrip(trip),
+      ),
     [trips],
   );
   const fleetTripsCount = useMemo(

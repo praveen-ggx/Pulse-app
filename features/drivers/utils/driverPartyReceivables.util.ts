@@ -8,6 +8,7 @@ import {
   type DriverHistoryLane,
 } from "@/features/drivers/domain/driverOperatingMode";
 import {
+  isSelfAccountingTrip,
   offlineEnteredBilled,
   offlineTripAmount,
   parseDcoPartyTagFromNotes,
@@ -22,11 +23,16 @@ export type DriverPartyReceivable = {
   kind: DriverReceivableKind;
   name: string;
   subtitle: string;
+  /** Operational / tracking trips — Self accounting tips are excluded. */
   trips: number;
+  /** Payment-only offline tips from Wallet Add trip (shown as +N self). */
+  selfTrips: number;
   billed: number;
   received: number;
   due: number;
 };
+
+export { isSelfAccountingTrip } from "@/features/drivers/utils/dcoTripPartyTag.util";
 
 export const MARKETPLACE_PARTY_ID = "marketplace";
 /** Offline trip not yet tagged to a Self shipper / middleman. */
@@ -272,7 +278,7 @@ export function buildDriverPartyReceivables(
   let marketTrips = 0;
   const shippers = new Map<
     string,
-    { name: string; trips: number; billed: number; received: number }
+    { name: string; trips: number; selfTrips: number; billed: number; received: number }
   >();
 
   for (const trip of trips) {
@@ -280,7 +286,9 @@ export function buildDriverPartyReceivables(
     if (lane === "fleet") continue;
     const received = Math.max(0, Math.round(Number(receivedByTripId[trip.id] ?? 0) || 0));
     const billed = tripReceivableBilled(trip, { lane, received });
+    const selfTip = isSelfAccountingTrip(trip);
     if (lane === "marketplace") {
+      // Marketplace awards stay on the main trip count (never Self tips).
       marketTrips += 1;
       marketBilled += billed;
       marketReceived += received;
@@ -296,14 +304,16 @@ export function buildDriverPartyReceivables(
     const displayName = resolveTripPartyDisplayName(trip, bookName);
     const prev = shippers.get(party.id);
     if (prev) {
-      prev.trips += 1;
+      if (selfTip) prev.selfTrips += 1;
+      else prev.trips += 1;
       prev.billed += billed;
       prev.received += received;
       prev.name = preferPartyDisplayName(prev.name, displayName);
     } else {
       shippers.set(party.id, {
         name: displayName,
-        trips: 1,
+        trips: selfTip ? 0 : 1,
+        selfTrips: selfTip ? 1 : 0,
         billed,
         received,
       });
@@ -318,6 +328,7 @@ export function buildDriverPartyReceivables(
       name: "Marketplace",
       subtitle: "Pulse Exchange receivable",
       trips: marketTrips,
+      selfTrips: 0,
       billed: marketBilled,
       received: marketReceived,
       due: Math.max(0, marketBilled - marketReceived),
@@ -334,6 +345,7 @@ export function buildDriverPartyReceivables(
           ? "Tag a shipper or middleman"
           : "Shipper · client receivable",
       trips: row.trips,
+      selfTrips: row.selfTrips,
       billed: row.billed,
       received: row.received,
       due: Math.max(0, row.billed - row.received),

@@ -34,6 +34,13 @@ type Props = {
   orders: DriverTripStopOrder[];
   ordersLoading: boolean;
   distanceKm: number | null | undefined;
+  /** Stop caption e.g. "Drop D" — preferred over raw place when set. */
+  caption?: string | null;
+  /**
+   * Hide order # list on the hero (timeline owns those). Keep counts + km so
+   * the active card stays action-first without duplicating the job flow.
+   */
+  omitOrderNumbers?: boolean;
   onOpenDetails?: () => void;
   onNavigate?: (() => void) | null;
   onProof?: (() => void) | null;
@@ -79,6 +86,8 @@ export function CurrentStopCard({
   orders,
   ordersLoading,
   distanceKm,
+  caption = null,
+  omitOrderNumbers = false,
   onOpenDetails,
   onNavigate = null,
   onProof = null,
@@ -86,6 +95,7 @@ export function CurrentStopCard({
   children,
 }: Props) {
   const place = formatStopPlace(stop);
+  const title = caption?.trim() || place;
   const address = formatStopAddress(stop);
   const role = stopRoleLabel(String(stop.stopType));
   const delivery = isDeliveryStop(String(stop.stopType));
@@ -96,16 +106,19 @@ export function CurrentStopCard({
     || null;
   const km = formatStopKm(distanceKm ?? undefined);
   const arrived = stop.status === 'arrived';
-  const orderNumbers = orders
-    .map((o) => (o.orderNumber?.trim() ? `#${o.orderNumber.trim()}` : null))
-    .filter(Boolean)
-    .join(', ');
+  const orderNumbers = omitOrderNumbers
+    ? ''
+    : orders
+        .map((o) => (o.orderNumber?.trim() ? `#${o.orderNumber.trim()}` : null))
+        .filter(Boolean)
+        .join(', ');
   const items = orders.reduce((sum, o) => sum + (orderExpectedQty(o) ?? 0), 0);
   const ordersLine = orders.length > 0
     ? `${orders.length} ${orders.length === 1 ? 'order' : 'orders'}${items > 0 ? ` · ${items} ${items === 1 ? 'item' : 'items'}` : ''}`
     : null;
   const StopIcon = delivery ? Package : Warehouse;
   const callLabel = callActionLabel(String(stop.stopType));
+  const showPlaceUnderCaption = Boolean(caption?.trim()) && place !== title;
 
   return (
     <View
@@ -117,7 +130,7 @@ export function CurrentStopCard({
           onPress={onOpenDetails}
           disabled={!onOpenDetails}
           accessibilityRole="button"
-          accessibilityLabel={`${role} details, ${place}`}
+          accessibilityLabel={`${role} details, ${title}`}
           style={styles.summaryMain}
         >
           <View style={[styles.tile, { backgroundColor: colors.emeraldMuted }]}>
@@ -129,13 +142,18 @@ export function CurrentStopCard({
               <StatusPill
                 colors={colors}
                 tone={arrived ? 'active' : 'next'}
-                label={arrived ? 'Arrived' : delivery ? 'Out for delivery' : 'Heading to pickup'}
+                label={arrived ? 'At stop' : delivery ? 'Out for delivery' : 'Heading to pickup'}
               />
               {onOpenDetails ? <ChevronRight size={14} color={colors.textMuted} strokeWidth={2.2} /> : null}
             </View>
             <Text style={[styles.place, { color: colors.text }]} numberOfLines={1}>
-              {place}
+              {title}
             </Text>
+            {showPlaceUnderCaption ? (
+              <Text style={[styles.customer, { color: colors.text }]} numberOfLines={1}>
+                {place}
+              </Text>
+            ) : null}
             {customers[0] ? (
               <Text style={[styles.customer, { color: colors.text }]} numberOfLines={1}>
                 {customers.length > 1 ? `${customers[0]} +${customers.length - 1}` : customers[0]}

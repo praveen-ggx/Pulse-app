@@ -188,7 +188,7 @@ export function DriverSelfReceivablesPanel({
                 onPress={() => router.push(ROUTES.driverPartyReceivable(row.id))}
                 activeOpacity={0.82}
                 accessibilityRole="button"
-                accessibilityLabel={`${row.name}, ${row.trips} trips, ${inr(row.due)} outstanding`}
+                accessibilityLabel={`${row.name}, ${row.trips} trips${row.selfTrips > 0 ? `, +${row.selfTrips} self` : ""}, ${inr(row.due)} outstanding`}
               >
                 <View style={styles.partyCol}>
                   <EntityAvatar
@@ -228,6 +228,11 @@ export function DriverSelfReceivablesPanel({
                       {row.trips}
                     </Text>
                   </View>
+                  {row.selfTrips > 0 ? (
+                    <Text style={styles.selfTripsHint} numberOfLines={1}>
+                      +{row.selfTrips} self
+                    </Text>
+                  ) : null}
                 </View>
                 <View style={styles.amtCol}>
                   <Text
@@ -364,9 +369,10 @@ const styles = StyleSheet.create({
     lineHeight: 13,
   },
   tripsCol: {
-    width: 48,
+    width: 56,
     alignItems: "center",
     justifyContent: "center",
+    gap: 2,
   },
   tripsPill: {
     minWidth: 32,
@@ -382,6 +388,13 @@ const styles = StyleSheet.create({
   tripsPillText: {
     ...driverUIBold,
     fontSize: 11,
+  },
+  selfTripsHint: {
+    ...driverUISemiBold,
+    fontSize: 9,
+    lineHeight: 11,
+    letterSpacing: 0.15,
+    color: Theme.driverEmerald,
   },
   amtCol: {
     width: 96,

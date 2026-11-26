@@ -9,6 +9,8 @@ export type WizardEntityPickerItem = {
   id: string;
   name: string;
   subtitle?: string | null;
+  /** Tiny line under subtitle (e.g. "+2 self"). */
+  footnote?: string | null;
   avatarUrl?: string | null;
   avatarSeed?: string | null;
   entityType?: PartyEntityType;
@@ -83,6 +85,7 @@ export function WizardEntityPicker({
           id: item.id,
           name: item.name,
           subtitle: item.subtitle,
+          footnote: item.footnote,
           avatarUrl: item.avatarUrl,
           avatarSeed: item.avatarSeed,
           entityType: item.entityType,

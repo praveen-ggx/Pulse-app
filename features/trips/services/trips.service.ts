@@ -1569,12 +1569,17 @@ async function getTripsByDriverIdsFromTripsTable(
  * load falls back to its own rows when the org filter would leave it empty, and
  * a driver never ends up with fewer loads than before — only fewer duplicates.
  */
+function isSelfAccountingNotes(notes: string | null | undefined): boolean {
+  return /<!--pulse-self-accounting:1-->/.test(String(notes ?? ""));
+}
+
 function dedupeDriverTripsForDriverOrgs<
   T extends {
     organization_id?: string | null;
     source?: string | null;
     indent_id?: string | null;
     source_indent_id?: string | null;
+    notes?: string | null;
   },
 >(rows: T[], driverOrgIds: Set<string>): T[] {
   const isOwnOrg = (r: T): boolean => {
@@ -1591,8 +1596,9 @@ function dedupeDriverTripsForDriverOrgs<
   for (const row of rows) {
     const loadKey = String(row.source_indent_id ?? row.indent_id ?? "").trim();
     if (loadKey === "") {
-      // Standalone trip (manual/local). Only the org filter applies.
-      if (isOwnOrg(row)) kept.add(row);
+      // Standalone trip (manual/local). Own-org rows stay. Wallet Add trip
+      // Self tips live on the DCO Self workspace (foreign org) — keep them.
+      if (isOwnOrg(row) || isSelfAccountingNotes(row.notes)) kept.add(row);
       continue;
     }
     const bucket = byLoad.get(loadKey);
@@ -1793,6 +1799,16 @@ export interface CreateTripData {
   driver_commission_percent?: number | null;
   /** Driver's per-km rate. Used only when commission_percent is absent. */
   driver_commission_per_km?: number | null;
+  /**
+   * Defaults to FLEET. Set DCO for Self offline / Marketplace DCO work so
+   * enforce_dco_not_assigned_fleet_trip does not treat the driver as an employee.
+   */
+  operating_mode?: "FLEET" | "DCO" | null;
+  /**
+   * Required when operating_mode is DCO (`trips_dco_consistency_check`).
+   * Must be null for FLEET. Mutually exclusive with supplier_id.
+   */
+  dco_payee_id?: string | null;
 }
 
 type PostgrestLikeError = {
@@ -2978,7 +2994,9 @@ async function insertTripRow(
     load_tons: loadTons,
     load_type: (data.load_type ?? "").trim() || null,
     advance_paid: advancePaid,
-    supplier_id: normalizedSupplierId,
+    // DCO rows must keep supplier_id null (trips_dco_consistency_check).
+    supplier_id:
+      data.operating_mode === "DCO" ? null : normalizedSupplierId,
     // Not all DBs have trips.supplier_name; resolve name via supplier_id + suppliers / views.
     trip_payout_mode: inferredTripPayoutMode,
     driver_id: normalizedDriverId,
@@ -2987,6 +3005,13 @@ async function insertTripRow(
     // First assigner = creator when a driver is attached at create time.
     ...(normalizedDriverId && creatorUserId
       ? { assigned_by_user_id: creatorUserId }
+      : {}),
+    ...(data.operating_mode === "DCO" || data.operating_mode === "FLEET"
+      ? { operating_mode: data.operating_mode }
+      : {}),
+    ...(data.operating_mode === "DCO" &&
+    normalizeNullableUuid(data.dco_payee_id)
+      ? { dco_payee_id: normalizeNullableUuid(data.dco_payee_id) }
       : {}),
   };
   let { data: row, error } = await supabase()

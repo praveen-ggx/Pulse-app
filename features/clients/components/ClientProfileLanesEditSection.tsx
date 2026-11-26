@@ -431,7 +431,6 @@ export function ClientProfileLanesEditSection({
   return (
     <View style={styles.root}>
       <View style={styles.headerRow}>
-        <View style={styles.editSectionBarNavy} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={styles.sectionTitle}>Route Contracts</Text>
           <Text style={styles.sectionHint}>
@@ -467,7 +466,7 @@ export function ClientProfileLanesEditSection({
                   <FontAwesome
                     name="plus"
                     size={10}
-                    color={on ? Theme.analyticsHeroBg : Theme.textOnPrimary}
+                    color={on ? Theme.brandBlueInk : Theme.buttonPrimaryText}
                   />
                 </TouchableOpacity>
               </View>
@@ -935,32 +934,33 @@ function Field({
 const styles = StyleSheet.create({
   laneWarehouseRequired: { fontSize: 12, color: Theme.warning, marginTop: 4 },
   root: { width: "100%", alignSelf: "stretch" },
-  headerRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 10, flexWrap: "wrap" },
-  editSectionBarNavy: { width: 2, height: 12, borderRadius: 1, backgroundColor: Theme.textPrimaryDark },
+  headerRow: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 14, flexWrap: "wrap" },
   sectionTitle: {
-    fontSize: 9,
-    fontWeight: "700",
-    color: Theme.textRouteCard,
+    fontSize: 11,
+    fontWeight: "800",
+    color: Theme.brandBlueInk,
     textTransform: "uppercase",
-    letterSpacing: 0.6,
+    letterSpacing: 0.7,
   },
   sectionHint: {
-    marginTop: 2,
-    fontSize: 9,
-    fontWeight: "500",
+    marginTop: 3,
+    fontSize: 12,
+    fontWeight: "600",
     color: Theme.textMuted,
-    letterSpacing: 0.2,
+    letterSpacing: 0.1,
   },
   smallCtaNavy: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 6,
-    backgroundColor: Theme.textPrimaryDark,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: Theme.buttonPrimaryRadius,
+    backgroundColor: Theme.brandBlue,
+    borderWidth: Theme.buttonPrimaryBorderWidth,
+    borderColor: Theme.buttonPrimaryBorder,
   },
-  smallCtaNavyText: { fontSize: 9, fontWeight: "700", color: Theme.textOnPrimary, textTransform: "uppercase", letterSpacing: 0.3 },
+  smallCtaNavyText: { fontSize: 10, fontWeight: "800", color: Theme.buttonPrimaryText, textTransform: "uppercase", letterSpacing: 0.3 },
   backCta: {
     flexDirection: "row",
     alignItems: "center",
@@ -984,9 +984,10 @@ const styles = StyleSheet.create({
     backgroundColor: Theme.cardWhite,
     marginBottom: 10,
     width: "100%",
-    borderRadius: 10,
+    flex: 1,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: Theme.borderInput,
+    borderColor: Theme.surfaceBorder,
   },
   tableScroll: { width: "100%" },
   tableScrollContent: { flexGrow: 1 },
@@ -995,15 +996,17 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     width: "100%",
-    backgroundColor: Theme.textPrimaryDark,
-    paddingVertical: 11,
+    backgroundColor: Theme.brandBlue,
+    borderBottomWidth: Theme.buttonPrimaryBorderWidth,
+    borderBottomColor: Theme.buttonPrimaryBorder,
+    paddingVertical: 12,
     paddingHorizontal: 14,
     gap: 10,
   },
   th: {
-    fontSize: 9,
+    fontSize: 10,
     fontWeight: "800",
-    color: Theme.textOnDark,
+    color: Theme.buttonPrimaryText,
     textTransform: "uppercase",
     letterSpacing: 0.55,
   },
@@ -1090,10 +1093,10 @@ const styles = StyleSheet.create({
   },
   workspace: {
     flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 12,
+    alignItems: "stretch",
+    gap: 16,
     width: "100%",
-    marginTop: 4,
+    marginTop: 8,
   },
   workspaceStack: {
     flexDirection: "column",
@@ -1104,13 +1107,13 @@ const styles = StyleSheet.create({
     maxWidth: "100%",
   },
   sideNav: {
-    width: 232,
+    width: 248,
     flexShrink: 0,
-    padding: 10,
+    padding: 12,
     gap: 6,
-    borderRadius: 12,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: Theme.borderInput,
+    borderColor: Theme.surfaceBorder,
     backgroundColor: Theme.cardWhite,
   },
   sideNavStack: { width: "100%" },
@@ -1160,32 +1163,36 @@ const styles = StyleSheet.create({
     borderRadius: 7,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: Theme.analyticsHeroBg,
+    backgroundColor: Theme.brandBlue,
+    borderWidth: 1,
+    borderColor: Theme.buttonPrimaryBorder,
   },
   navPlusOn: { backgroundColor: Theme.cardWhite },
   navItemOn: {
-    backgroundColor: Theme.analyticsHeroBg,
-    borderColor: Theme.analyticsHeroBg,
+    backgroundColor: Theme.brandBlue,
+    borderColor: Theme.buttonPrimaryBorder,
   },
   navItemText: {
     fontSize: 12,
     fontWeight: "700",
     color: Theme.textPrimaryDark,
   },
-  navItemTextOn: { color: Theme.textOnPrimary },
+  navItemTextOn: { color: Theme.buttonPrimaryText },
   navNewBtn: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    minHeight: 28,
-    paddingHorizontal: 10,
-    borderRadius: 8,
-    backgroundColor: Theme.analyticsHeroBg,
+    minHeight: 32,
+    paddingHorizontal: 12,
+    borderRadius: Theme.buttonPrimaryRadius,
+    backgroundColor: Theme.brandBlue,
+    borderWidth: Theme.buttonPrimaryBorderWidth,
+    borderColor: Theme.buttonPrimaryBorder,
   },
   navNewBtnText: {
     fontSize: 11,
     fontWeight: "800",
-    color: Theme.textOnPrimary,
+    color: Theme.buttonPrimaryText,
   },
   navLane: {
     paddingHorizontal: 8,
@@ -1197,22 +1204,22 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   navLaneOn: {
-    borderColor: Theme.analyticsHeroBg,
-    backgroundColor: Theme.cardWhite,
+    borderColor: Theme.buttonPrimaryBorder,
+    backgroundColor: Theme.brandBlueMist,
   },
   navLaneDest: {
     fontSize: 12,
     fontWeight: "700",
     color: Theme.textPrimaryDark,
   },
-  navLaneDestOn: { color: Theme.analyticsHeroBg },
+  navLaneDestOn: { color: Theme.brandBlueInk },
   navLaneMeta: {
     fontSize: 10,
     fontWeight: "600",
     color: Theme.textMuted,
   },
   navLaneMetaOn: { color: Theme.textRouteCard },
-  mainPane: { flex: 1, minWidth: 0, width: "100%" },
+  mainPane: { flex: 1, minWidth: 0, width: "100%", gap: 8 },
   dialogBackdrop: {
     flex: 1,
     backgroundColor: Theme.overlayBackdrop,
@@ -1375,9 +1382,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Theme.borderInput,
   },
-  chipSelected: { backgroundColor: Theme.textPrimaryDark, borderColor: Theme.textPrimaryDark },
+  chipSelected: { backgroundColor: Theme.brandBlue, borderColor: Theme.buttonPrimaryBorder },
   chipText: { fontSize: 11, fontWeight: "700", color: Theme.textSecondary },
-  chipTextSelected: { color: Theme.textOnPrimary },
+  chipTextSelected: { color: Theme.buttonPrimaryText },
   laneTagBlock: {
     marginTop: 8,
     gap: 5,

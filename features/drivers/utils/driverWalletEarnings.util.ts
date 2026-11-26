@@ -17,6 +17,12 @@ export type DriverWalletEarningsContext = {
   payoutTerms?: DriverTripPayoutTerms | null;
   /** Orgs the driver works for. Scopes earnings so a broker's copy earns nothing. */
   driverOrgIds: readonly string[];
+  /**
+   * Captured cash for this trip. Ignored by `driverWalletTripEarnings` (use
+   * `receivedAmountForTrip` / `driverWalletTripRevenue`). Kept optional so
+   * existing Wallet call sites that still pass it typecheck.
+   */
+  received?: number;
 };
 
 /**

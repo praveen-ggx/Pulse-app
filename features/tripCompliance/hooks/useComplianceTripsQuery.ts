@@ -801,7 +801,10 @@ export function useComplianceTripQuery(tripId: string | undefined) {
     enabled: !!orgId && !!tripId,
     staleTime: 0,
     refetchOnMount: "always",
-    refetchOnWindowFocus: true,
+    // Each refetch here is ~10 requests (documents, flags, ledger, vault).
+    // Re-running it on every tab switch multiplied load on the prod database;
+    // opening the screen and the manual refresh still re-read.
+    refetchOnWindowFocus: false,
     // The queue already built this summary. Paint it, then refresh in the background.
     placeholderData: () => {
       if (!orgId || !tripId) return undefined;

@@ -8547,6 +8547,7 @@ export default function TripDetailScreen({
                         Manifest Assets
                       </Text>
                     </View>
+                    <View style={neoStyles.assetPair}>
                     <ManifestRefAssetCard
                       desktop
                       roleLabel="Driver"
@@ -8584,6 +8585,7 @@ export default function TripDetailScreen({
                       onChange={() => openAssignmentFlow("vehicle")}
                       style={neoStyles.assetCardWrap}
                     />
+                    </View>
                     <HardCopyPodStatusCard
                       state={hardCopyPodState}
                       canManage={canManageHardCopyPod}

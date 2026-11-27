@@ -5,6 +5,8 @@
  * No schema changes. Authorization remains server-side; UI filters are not a security boundary.
  */
 import { supabase } from "@/lib/supabase";
+import { resolveDocumentShareDisplay } from "@/features/chat/utils/documentShareDisplay.util";
+import type { ConversationImagePreview } from "@/features/chat/utils/conversationImagePreview.util";
 import { getOrganizationMembersShared } from "@/features/organization/services/members.service";
 import type { OrgMember } from "@/types/organization";
 
@@ -212,6 +214,47 @@ export async function listTeamDirectConversations(
       metadata: meta,
     };
   });
+}
+
+/**
+ * Newest image document per conversation, for inbox thumbnail strips.
+ * One bounded read across the visible channels and direct messages.
+ */
+export async function listLatestImageDocumentPreviews(
+  conversationIds: string[],
+): Promise<Record<string, ConversationImagePreview>> {
+  const ids = [...new Set(conversationIds.map((id) => id.trim()).filter(Boolean))];
+  if (ids.length === 0) return {};
+  const { data, error } = await supabase()
+    .from("chat_messages")
+    .select("conversation_id, content, metadata, message_type, created_at")
+    .in("conversation_id", ids)
+    .in("message_type", ["image", "document", "document_share", "document_upload"])
+    .is("deleted_at", null)
+    .order("created_at", { ascending: false })
+    .limit(Math.min(ids.length * 4, 200));
+  if (error) return {};
+
+  const out: Record<string, ConversationImagePreview> = {};
+  for (const row of data ?? []) {
+    const conversationId = String((row as { conversation_id?: string }).conversation_id ?? "");
+    if (!conversationId || out[conversationId]) continue;
+    const messageType = String((row as { message_type?: string }).message_type ?? "");
+    const content = (row as { content?: string | null }).content ?? null;
+    const metadata = (row as { metadata?: Record<string, unknown> | null }).metadata ?? null;
+    if (messageType === "image") {
+      const path =
+        (typeof metadata?.storage_path === "string" && metadata.storage_path.trim()) ||
+        (content && !/^https?:\/\//i.test(content) ? content.trim() : "");
+      if (!path) continue;
+      out[conversationId] = { url: "", storagePath: path };
+      continue;
+    }
+    const display = resolveDocumentShareDisplay({ content, metadata });
+    if (!display?.isImage || !display.storagePath) continue;
+    out[conversationId] = { url: "", storagePath: display.storagePath };
+  }
+  return out;
 }
 
 export async function openTeamDirectChat(

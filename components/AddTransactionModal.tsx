@@ -3835,7 +3835,7 @@ export function AddTransactionModal({
     );
     const syncModeCount = PAYMENT_MODES.length;
     const paymentTypeCount = paymentTypeItems.length;
-    const LEDGER_DESKTOP_PROTOCOL_TILE_WIDTH = 76;
+    const LEDGER_DESKTOP_PROTOCOL_TILE_WIDTH = 92;
     /** Desktop split: fixed tile width + horizontal scroll so CATEGORY row never clips. */
     const protocolDesktopTileCount = Math.max(syncModeCount, paymentTypeCount);
     const protocolDesktopUnifiedTileWidth = ledgerTripDesktopSplit

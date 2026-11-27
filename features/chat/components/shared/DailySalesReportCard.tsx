@@ -1,13 +1,34 @@
 import Theme from "@/constants/Theme";
 import {
   formatSalesInr,
+  formatSalesPeriodLabel,
   formatSalesPct,
   marginTone,
   type DailySalesClientRow,
   type DailySalesReportPayload,
   type DailySalesTotals,
 } from "@/features/chat/utils/dailySalesReport.util";
-import { Platform, StyleSheet, Text, View } from "react-native";
+import { Platform, StyleSheet, Text, View, type StyleProp, type TextStyle } from "react-native";
+
+function Col({
+  width,
+  align = "left",
+  children,
+  textStyle,
+}: {
+  width: number;
+  align?: "left" | "right";
+  children: string | number;
+  textStyle: StyleProp<TextStyle>;
+}) {
+  return (
+    <View style={[styles.col, { width }, align === "right" && styles.colRight]}>
+      <Text numberOfLines={1} style={textStyle}>
+        {children}
+      </Text>
+    </View>
+  );
+}
 
 function TotalsRow({
   label,
@@ -27,29 +48,28 @@ function TotalsRow({
         emphasis === "grand" && styles.grandRow,
       ]}
     >
-      <Text
-        style={[styles.cellName, emphasis && styles.cellStrong]}
-        numberOfLines={1}
-      >
+      <Col width={COL_NAME} textStyle={[styles.cellName, emphasis && styles.cellStrong]}>
         {label}
-      </Text>
-      <Text style={[styles.cellNum, emphasis && styles.cellStrong]}>
+      </Col>
+      <Col width={COL_TRIPS} align="right" textStyle={[styles.cellNum, emphasis && styles.cellStrong]}>
         {totals.trips}
-      </Text>
-      <Text style={[styles.cellNum, emphasis && styles.cellStrong]}>
-        ₹{formatSalesInr(totals.revenue)}
-      </Text>
-      <Text style={[styles.cellNum, emphasis && styles.cellStrong]}>
-        ₹{formatSalesInr(totals.cost)}
-      </Text>
-      <Text style={[styles.cellNum, emphasis && styles.cellStrong]}>
-        ₹{formatSalesInr(totals.doc)}
-      </Text>
-      <Text style={[styles.cellNum, emphasis && styles.cellStrong]}>
-        ₹{formatSalesInr(totals.margin)}
-      </Text>
-      <Text
-        style={[
+      </Col>
+      <Col width={COL_MONEY} align="right" textStyle={[styles.cellNum, emphasis && styles.cellStrong]}>
+        {`₹${formatSalesInr(totals.revenue)}`}
+      </Col>
+      <Col width={COL_MONEY} align="right" textStyle={[styles.cellNum, emphasis && styles.cellStrong]}>
+        {`₹${formatSalesInr(totals.cost)}`}
+      </Col>
+      <Col width={COL_MONEY} align="right" textStyle={[styles.cellNum, emphasis && styles.cellStrong]}>
+        {`₹${formatSalesInr(totals.doc)}`}
+      </Col>
+      <Col width={COL_MONEY} align="right" textStyle={[styles.cellNum, emphasis && styles.cellStrong]}>
+        {`₹${formatSalesInr(totals.margin)}`}
+      </Col>
+      <Col
+        width={COL_PCT}
+        align="right"
+        textStyle={[
           styles.cellPct,
           tone === "up" && styles.pctUp,
           tone === "mid" && styles.pctMid,
@@ -57,7 +77,7 @@ function TotalsRow({
         ]}
       >
         {formatSalesPct(totals.margin_pct)}
-      </Text>
+      </Col>
     </View>
   );
 }
@@ -66,16 +86,16 @@ function ClientRow({ row }: { row: DailySalesClientRow }) {
   const tone = marginTone(row.margin_pct);
   return (
     <View style={styles.dataRow}>
-      <Text style={styles.cellName} numberOfLines={1}>
-        {row.client_name}
-      </Text>
-      <Text style={styles.cellNum}>{row.trips}</Text>
-      <Text style={styles.cellNum}>₹{formatSalesInr(row.revenue)}</Text>
-      <Text style={styles.cellNum}>₹{formatSalesInr(row.cost)}</Text>
-      <Text style={styles.cellNum}>₹{formatSalesInr(row.doc)}</Text>
-      <Text style={styles.cellNum}>₹{formatSalesInr(row.margin)}</Text>
-      <Text
-        style={[
+      <Col width={COL_NAME} textStyle={styles.cellName}>{row.client_name}</Col>
+      <Col width={COL_TRIPS} align="right" textStyle={styles.cellNum}>{row.trips}</Col>
+      <Col width={COL_MONEY} align="right" textStyle={styles.cellNum}>{`₹${formatSalesInr(row.revenue)}`}</Col>
+      <Col width={COL_MONEY} align="right" textStyle={styles.cellNum}>{`₹${formatSalesInr(row.cost)}`}</Col>
+      <Col width={COL_MONEY} align="right" textStyle={styles.cellNum}>{`₹${formatSalesInr(row.doc)}`}</Col>
+      <Col width={COL_MONEY} align="right" textStyle={styles.cellNum}>{`₹${formatSalesInr(row.margin)}`}</Col>
+      <Col
+        width={COL_PCT}
+        align="right"
+        textStyle={[
           styles.cellPct,
           tone === "up" && styles.pctUp,
           tone === "mid" && styles.pctMid,
@@ -83,7 +103,7 @@ function ClientRow({ row }: { row: DailySalesClientRow }) {
         ]}
       >
         {formatSalesPct(row.margin_pct)}
-      </Text>
+      </Col>
     </View>
   );
 }
@@ -91,13 +111,13 @@ function ClientRow({ row }: { row: DailySalesClientRow }) {
 function HeaderRow() {
   return (
     <View style={styles.headRow}>
-      <Text style={[styles.headCell, styles.cellName]}>Client</Text>
-      <Text style={[styles.headCell, styles.cellNum]}>Trips</Text>
-      <Text style={[styles.headCell, styles.cellNum]}>Revenue</Text>
-      <Text style={[styles.headCell, styles.cellNum]}>Cost</Text>
-      <Text style={[styles.headCell, styles.cellNum]}>Doc</Text>
-      <Text style={[styles.headCell, styles.cellNum]}>Margin</Text>
-      <Text style={[styles.headCell, styles.cellPct]}>Margin%</Text>
+      <Col width={COL_NAME} textStyle={styles.headCell}>Client</Col>
+      <Col width={COL_TRIPS} align="right" textStyle={styles.headCell}>Trips</Col>
+      <Col width={COL_MONEY} align="right" textStyle={styles.headCell}>Sales</Col>
+      <Col width={COL_MONEY} align="right" textStyle={styles.headCell}>Cost</Col>
+      <Col width={COL_MONEY} align="right" textStyle={styles.headCell}>Doc</Col>
+      <Col width={COL_MONEY} align="right" textStyle={styles.headCell}>Margin</Col>
+      <Col width={COL_PCT} align="right" textStyle={styles.headCell}>%</Col>
     </View>
   );
 }
@@ -114,13 +134,116 @@ function formatReportDate(iso: string): string {
   }).format(d);
 }
 
+function MobileMoney({
+  row,
+  name,
+}: {
+  row: DailySalesClientRow | DailySalesTotals;
+  name?: string;
+}) {
+  const tone = marginTone(row.margin_pct);
+  const title = name ?? ("client_name" in row ? row.client_name : "Total");
+  return (
+    <View style={styles.mobileCard}>
+      <View style={styles.mobileTop}>
+        <Text style={styles.mobileName} numberOfLines={1}>
+          {title}
+        </Text>
+        <Text
+          style={[
+            styles.mobilePct,
+            tone === "up" && styles.pctUp,
+            tone === "mid" && styles.pctMid,
+            tone === "down" && styles.pctDown,
+          ]}
+        >
+          {formatSalesPct(row.margin_pct)}
+        </Text>
+      </View>
+      <Text style={styles.mobileLine}>
+        {row.trips} trips · ₹{formatSalesInr(row.revenue)}
+      </Text>
+      <Text style={styles.mobileMeta}>
+        Cost ₹{formatSalesInr(row.cost)} · Doc ₹{formatSalesInr(row.doc)} · Margin ₹
+        {formatSalesInr(row.margin)}
+      </Text>
+    </View>
+  );
+}
+
+function SalesTable({
+  report,
+  grand,
+  empty,
+}: {
+  report: DailySalesReportPayload;
+  grand: DailySalesTotals;
+  empty: boolean;
+}) {
+  return (
+    <View
+      style={[
+        styles.tablePad,
+        Platform.OS === "web" ? ({ overflowX: "auto" } as object) : null,
+      ]}
+    >
+      <View style={styles.table}>
+        {empty ? (
+          <Text style={styles.emptyCopy}>
+            No billed trips this month yet. As soon as a trip is booked or
+            picked up, it lands here with client, hub region, and money.
+          </Text>
+        ) : (
+          <>
+            <Text style={styles.section}>
+              Client sales {formatSalesPeriodLabel(report.month_start, report.through || report.report_date)}
+            </Text>
+            <HeaderRow />
+            {(report.clients ?? []).map((row) => (
+              <ClientRow key={row.client_name} row={row} />
+            ))}
+            <TotalsRow label="Total" totals={grand} emphasis="grand" />
+            {(report.regions ?? []).length > 0 ? (
+              <>
+                <Text style={[styles.section, { marginTop: 14 }]}>By region</Text>
+                <HeaderRow />
+                {(report.regions ?? []).map((region) => (
+                  <View key={region.name}>
+                    <View style={styles.regionBar}>
+                      <Text style={styles.regionName}>{region.name}</Text>
+                    </View>
+                    {(region.rows ?? []).map((row) => (
+                      <ClientRow
+                        key={`${region.name}-${row.client_name}`}
+                        row={row}
+                      />
+                    ))}
+                    <TotalsRow
+                      label={`${region.name} total`}
+                      totals={region.total}
+                      emphasis="region"
+                    />
+                  </View>
+                ))}
+              </>
+            ) : null}
+          </>
+        )}
+      </View>
+    </View>
+  );
+}
+
 export function DailySalesReportCard({
   report,
   embed,
+  compact,
 }: {
   report: DailySalesReportPayload;
   /** Hide the duplicate navy hero when nested inside an ops briefing sheet. */
   embed?: boolean;
+  /** Stack each client so the report fits a phone without clipping columns. */
+  compact?: boolean;
 }) {
   const grand = report.grand ?? {
     trips: 0,
@@ -191,59 +314,45 @@ export function DailySalesReportCard({
           ))}
         </View>
       ) : null}
-      <View
-        style={[
-          styles.tablePad,
-          Platform.OS === "web" ? ({ overflowX: "auto" } as object) : null,
-        ]}
-      >
-        <View style={styles.table}>
-          {empty ? (
-            <Text style={styles.emptyCopy}>
-              No billed trips this month yet. As soon as a trip is booked or
-              picked up, it lands here with client, hub region, and money.
-            </Text>
-          ) : (
-            <>
-              <Text style={styles.section}>Region-wise</Text>
-              <HeaderRow />
-              {(report.regions ?? []).map((region) => (
-                <View key={region.name}>
-                  <View style={styles.regionBar}>
-                    <Text style={styles.regionName}>{region.name}</Text>
-                  </View>
-                  {(region.rows ?? []).map((row) => (
-                    <ClientRow
-                      key={`${region.name}-${row.client_name}`}
-                      row={row}
-                    />
-                  ))}
-                  <TotalsRow
-                    label={`${region.name} total`}
-                    totals={region.total}
-                    emphasis="region"
-                  />
-                </View>
+      {compact && empty ? (
+        <Text style={styles.emptyCopy}>
+          No billed trips this month yet. As soon as a trip is booked or
+          picked up, it lands here with client, hub region, and money.
+        </Text>
+      ) : null}
+      {compact && !empty ? (
+        <View style={styles.mobileStack}>
+          <Text style={styles.section}>
+            Client sales {formatSalesPeriodLabel(report.month_start, report.through || report.report_date)}
+          </Text>
+          {(report.clients ?? []).map((row) => (
+            <MobileMoney key={row.client_name} row={row} />
+          ))}
+          <MobileMoney name="Total" row={grand} />
+          {(report.regions ?? []).map((region) => (
+            <View key={region.name} style={styles.mobileRegion}>
+              <Text style={styles.section}>{region.name}</Text>
+              {(region.rows ?? []).map((row) => (
+                <MobileMoney key={`${region.name}-${row.client_name}`} row={row} />
               ))}
-              <TotalsRow label="Grand total" totals={grand} emphasis="grand" />
-              <Text style={[styles.section, { marginTop: 12 }]}>Client-wise</Text>
-              <HeaderRow />
-              {(report.clients ?? []).map((row) => (
-                <ClientRow key={row.client_name} row={row} />
-              ))}
-              <TotalsRow label="Grand total" totals={grand} emphasis="grand" />
-            </>
-          )}
+              <MobileMoney name={`${region.name} total`} row={region.total} />
+            </View>
+          ))}
         </View>
-      </View>
+      ) : null}
+      {compact ? null : (
+        <SalesTable report={report} grand={grand} empty={empty} />
+      )}
       {report.note ? <Text style={styles.note}>{report.note}</Text> : null}
     </View>
   );
 }
 
-const COL_NAME = 176;
-const COL_NUM = 104;
-const COL_PCT = 76;
+const COL_NAME = 156;
+const COL_TRIPS = 56;
+const COL_MONEY = 118;
+const COL_PCT = 72;
+const TABLE_W = COL_NAME + COL_TRIPS + COL_MONEY * 4 + COL_PCT;
 
 const styles = StyleSheet.create({
   card: {
@@ -254,7 +363,7 @@ const styles = StyleSheet.create({
     borderColor: Theme.borderLight,
     overflow: "hidden",
     backgroundColor: Theme.screenBackground,
-    maxWidth: 720,
+    maxWidth: 860,
   },
   cardEmbed: {
     marginTop: 0,
@@ -351,9 +460,12 @@ const styles = StyleSheet.create({
   tablePad: {
     paddingVertical: 10,
     paddingHorizontal: 10,
+    width: "100%",
+    minWidth: 0,
   },
   table: {
-    minWidth: COL_NAME + COL_NUM * 5 + COL_PCT,
+    width: TABLE_W,
+    minWidth: TABLE_W,
   },
   section: {
     fontSize: 12,
@@ -407,23 +519,42 @@ const styles = StyleSheet.create({
   grandRow: {
     backgroundColor: Theme.warningMuted,
   },
+  col: {
+    flexGrow: 0,
+    flexShrink: 0,
+    overflow: "hidden",
+    justifyContent: "center",
+  },
+  colRight: {
+    alignItems: "flex-end",
+  },
   cellName: {
     width: COL_NAME,
-    paddingRight: 8,
+    flexShrink: 0,
+    paddingRight: 10,
     fontSize: 13,
     fontWeight: "600",
     color: Theme.textPrimaryDark,
   },
   cellNum: {
-    width: COL_NUM,
+    flexShrink: 0,
     textAlign: "right",
     fontSize: 13,
     fontWeight: "600",
     fontVariant: ["tabular-nums"],
     color: Theme.textPrimaryDark,
   },
+  cellTrips: {
+    width: COL_TRIPS,
+  },
+  cellMoney: {
+    width: COL_MONEY,
+    paddingLeft: 8,
+  },
   cellPct: {
     width: COL_PCT,
+    flexShrink: 0,
+    paddingLeft: 8,
     textAlign: "right",
     fontSize: 13,
     fontWeight: "700",
@@ -435,6 +566,51 @@ const styles = StyleSheet.create({
   pctUp: { color: Theme.positive },
   pctMid: { color: Theme.warning },
   pctDown: { color: Theme.negative },
+  mobileStack: {
+    paddingHorizontal: 8,
+    paddingBottom: 10,
+    gap: 8,
+  },
+  mobileRegion: {
+    gap: 8,
+    marginTop: 6,
+  },
+  mobileCard: {
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+    backgroundColor: Theme.cardWhite,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 3,
+  },
+  mobileTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  mobileName: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 14,
+    fontWeight: "700",
+    color: Theme.textPrimaryDark,
+  },
+  mobilePct: {
+    fontSize: 13,
+    fontWeight: "700",
+    fontVariant: ["tabular-nums"],
+  },
+  mobileLine: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: Theme.textPrimaryDark,
+  },
+  mobileMeta: {
+    fontSize: 12,
+    fontWeight: "500",
+    color: Theme.textMutedDemo,
+  },
   note: {
     fontSize: 12,
     fontWeight: "500",

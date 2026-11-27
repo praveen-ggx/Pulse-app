@@ -303,15 +303,7 @@ function ChatSlackMessageRowInner({
         ]}
       >
         {/* Main message row */}
-        <Pressable
-          onLongPress={handleLongPress}
-          delayLongPress={380}
-          {...(isDesktop
-            ? {
-                onHoverIn: showHoverActions,
-                onHoverOut: hideHoverActions,
-              }
-            : {})}
+        <View
           style={[
             styles.threadMsgRow,
             isContinuation ? styles.threadMsgRowContinuation : styles.threadMsgRowLead,
@@ -321,9 +313,16 @@ function ChatSlackMessageRowInner({
             highlighted && rowJumpStyle,
             { position: "relative" as const },
           ]}
+          {...(isDesktop
+            ? ({
+                onHoverIn: showHoverActions,
+                onHoverOut: hideHoverActions,
+              } as object)
+            : {})}
         >
           {avatarColumn}
           <View style={styles.threadMsgBody}>
+          <Pressable onLongPress={handleLongPress} delayLongPress={380}>
             {showHeader ? (
               <View style={styles.threadMsgHeader}>
                 <Text style={styles.threadMsgName} numberOfLines={1}>
@@ -402,18 +401,6 @@ function ChatSlackMessageRowInner({
               </View>
             )}
             {attachment ?? null}
-            {onReact || onReply ? (
-              <ChatReactionsRow
-                reactions={reactions}
-                selfUserId={selfUserId}
-                onToggle={onReact ?? (() => undefined)}
-                variant={variant}
-                inline
-                showAdd={Boolean(onReact)}
-                labeled={showHeader}
-                onReply={onReply}
-              />
-            ) : null}
             {!showHeader && isOwn && deliveryStatus ? (
               <View
                 style={{
@@ -434,6 +421,19 @@ function ChatSlackMessageRowInner({
                 />
               </View>
             ) : null}
+          </Pressable>
+            {onReact || onReply ? (
+              <ChatReactionsRow
+                reactions={reactions}
+                selfUserId={selfUserId}
+                onToggle={onReact ?? (() => undefined)}
+                variant={variant}
+                inline
+                showAdd={Boolean(onReact)}
+                labeled={showHeader}
+                onReply={onReply}
+              />
+            ) : null}
           </View>
 
           {/* Desktop hover toolbar — floats top-right of the row, above the row */}
@@ -448,7 +448,7 @@ function ChatSlackMessageRowInner({
               onHoverOut={hideHoverActions}
             />
           ) : null}
-        </Pressable>
+        </View>
 
       </Animated.View>
 

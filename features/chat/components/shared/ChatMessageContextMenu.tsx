@@ -261,7 +261,10 @@ export function ChatMessageHoverActions({
             <TouchableOpacity
               key={emoji}
               style={hover.btn}
-              onPress={() => onReact(emoji)}
+              onPress={(event) => {
+                event.stopPropagation?.();
+                onReact(emoji);
+              }}
               activeOpacity={0.75}
               accessibilityRole="button"
               accessibilityLabel={`React ${emoji}`}
@@ -337,11 +340,11 @@ const hover = StyleSheet.create({
     zIndex: 10,
   },
   btn: {
-    width: 28,
-    height: 28,
+    width: 36,
+    height: 36,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: 8,
+    borderRadius: 10,
   },
   btnDisabled: {
     opacity: 0.4,

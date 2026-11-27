@@ -163,10 +163,12 @@ import {
   getMessagesByConversation,
   getTripsForCompose,
   getTripsForComposeByIds,
+  listLatestTripImagePreviews,
   sendDocumentShareMessage,
   TRIP_CHAT_HISTORY_PAGE,
   type TripForCompose,
 } from "@/features/chat/services/chat.service";
+import { listLatestNetworkImagePreviews } from "@/features/chat/services/networkConversation.service";
 import {
   confirmLedgerToAccountingBooks,
   disputeLedgerEventMessage,
@@ -1896,6 +1898,39 @@ export function ChatScreen() {
     if (idx >= 8 && !desktopDmShowAll) setDesktopDmShowAll(true);
   }, [isDesktop, selectedNetId, slackFilteredNetChats, desktopDmCollapsed, desktopDmShowAll]);
 
+  const [inboxImagePreviews, setInboxImagePreviews] = useState<
+    Record<string, ConversationImagePreview>
+  >({});
+  const inboxImagePreviewKey = useMemo(() => {
+    const ids = [
+      ...slackFilteredTripConversations.map((c) => c.id),
+      ...slackFilteredNetChats.map((c) => c.id),
+    ];
+    return [...new Set(ids)].sort().join(",");
+  }, [slackFilteredTripConversations, slackFilteredNetChats]);
+
+  useEffect(() => {
+    const ids = inboxImagePreviewKey.split(",").filter(Boolean);
+    if (ids.length === 0) {
+      setInboxImagePreviews({});
+      return;
+    }
+    let live = true;
+    const tripIds = new Set(slackFilteredTripConversations.map((c) => c.id));
+    const netIds = ids.filter((id) => !tripIds.has(id));
+    const tripQueryIds = ids.filter((id) => tripIds.has(id));
+    void Promise.all([
+      listLatestTripImagePreviews(tripQueryIds),
+      listLatestNetworkImagePreviews(netIds),
+    ]).then(([tripMap, netMap]) => {
+      if (!live) return;
+      setInboxImagePreviews({ ...tripMap, ...netMap });
+    });
+    return () => {
+      live = false;
+    };
+  }, [inboxImagePreviewKey, slackFilteredTripConversations]);
+
   const slackFilterChips = useMemo((): SlackFilterChipDef[] => {
     if (activeTab === "network") {
       return [
@@ -3135,8 +3170,19 @@ export function ChatScreen() {
             },
       });
     const latestPreviewText = latestPreview.text || null;
+    const fetchedImage = inboxImagePreviews[item.id];
+    const imagePreviews =
+      latestPreview.imagePreviews && latestPreview.imagePreviews.length > 0
+        ? latestPreview.imagePreviews
+        : fetchedImage
+          ? [fetchedImage]
+          : undefined;
     const mobilePreviewKind =
-      latestPreview.kind === "data" || latestPreview.kind === "html" ? "system" : latestPreview.kind;
+      imagePreviews && imagePreviews.length > 0
+        ? "image"
+        : latestPreview.kind === "data" || latestPreview.kind === "html"
+          ? "system"
+          : latestPreview.kind;
     const focusedDriverId = focusedTripPartyKey?.startsWith("driver:")
       ? focusedTripPartyKey.slice("driver:".length).trim()
       : null;
@@ -3160,7 +3206,7 @@ export function ChatScreen() {
           partyLine={partyLine}
           preview={latestPreviewText}
           previewKind={mobilePreviewKind}
-          previewImagePreviews={latestPreview.imagePreviews}
+          previewImagePreviews={imagePreviews}
           previewDriverSwap={latestPreview.driverSwap}
           documentExtension={latestPreview.documentExtension}
           documentIsImage={latestPreview.documentIsImage}
@@ -3181,9 +3227,9 @@ export function ChatScreen() {
           time={time}
           partyLine={partyLine}
           preview={latestPreviewText}
-          previewKind={latestPreview.kind}
-          previewImageUrl={latestPreview.imageUrl}
-          previewImagePreviews={latestPreview.imagePreviews}
+          previewKind={imagePreviews && imagePreviews.length > 0 ? "image" : latestPreview.kind}
+          previewImageUrl={latestPreview.imageUrl ?? imagePreviews?.[imagePreviews.length - 1]?.url}
+          previewImagePreviews={imagePreviews}
           previewDriverSwap={latestPreview.driverSwap}
           documentExtension={latestPreview.documentExtension}
           documentIsImage={latestPreview.documentIsImage}
@@ -3244,6 +3290,7 @@ export function ChatScreen() {
     tripComposeById,
     tripLinkedOrgBranding,
     tripAvatarViewerBase,
+    inboxImagePreviews,
   ]);
 
   const renderTripInboxRow = useCallback(
@@ -3268,6 +3315,12 @@ export function ChatScreen() {
     const partnerAvatar = resolveNetworkPartnerAvatar(item);
     const last = item.messages[item.messages.length - 1];
     const networkPreview = previewFromNetworkContent(last?.content);
+    const fetchedNetImage = inboxImagePreviews[item.id];
+    const netImagePreviews = fetchedNetImage
+      ? [fetchedNetImage]
+      : networkPreview.imageUrl
+        ? [{ url: networkPreview.imageUrl }]
+        : undefined;
     const netPartyLine = formatChatPartyTypeLabel(resolveNetChatPartyType(item));
     const active = selectedNetId === item.id;
     const hasNetChat =
@@ -3289,7 +3342,14 @@ export function ChatScreen() {
           time={netTime}
           partyLine={netPartyLine}
           preview={networkPreview.text}
-          previewKind={networkPreview.kind === "data" || networkPreview.kind === "html" ? "system" : networkPreview.kind}
+          previewKind={
+            netImagePreviews
+              ? "image"
+              : networkPreview.kind === "data" || networkPreview.kind === "html"
+                ? "system"
+                : networkPreview.kind
+          }
+          previewImagePreviews={netImagePreviews}
           active={active}
           unread={item.unreadCount}
           onPress={openNet}
@@ -3305,8 +3365,9 @@ export function ChatScreen() {
           time={netTime}
           partyLine={netPartyLine}
           preview={networkPreview.text}
-          previewKind={networkPreview.kind}
-          previewImageUrl={networkPreview.imageUrl}
+          previewKind={netImagePreviews ? "image" : networkPreview.kind}
+          previewImageUrl={networkPreview.imageUrl ?? fetchedNetImage?.url}
+          previewImagePreviews={netImagePreviews}
           active={active}
           unread={item.unreadCount}
           anchorRef={active ? desktopActiveRowRef : undefined}
@@ -3352,6 +3413,7 @@ export function ChatScreen() {
     isMobileChatUi,
     isDesktop,
     resolveNetChatPartyType,
+    inboxImagePreviews,
   ]);
 
   // ── Panels ───────────────────────────────────────────────────────────────────
@@ -10369,10 +10431,41 @@ function NetworkDetailPanel({
               );
             }
             const m = item;
+            const shareMeta = (m.metadata ?? null) as Record<string, unknown> | null;
+            const docShare = isChatDocumentShareMessage({
+              message_type: "text",
+              content: m.content,
+              metadata: shareMeta,
+            });
+            const docRow = docShare
+              ? ({
+                  id: m.id,
+                  content: m.content,
+                  metadata: shareMeta,
+                  created_at: m.timestamp,
+                  message_type: "document_share",
+                  sender_name:
+                    m.senderId === "dispatcher-1" ? null : selectedNet.partnerName,
+                } as TripMessageRow)
+              : null;
+            const tripLabel = String(shareMeta?.trip_label ?? "").trim();
+            const partyName = String(shareMeta?.party_name ?? "").trim();
             return (
               <ChatBubble
                 isOwn={m.senderId === "dispatcher-1"}
-                content={m.content}
+                content={
+                  docRow
+                    ? tripLabel
+                      ? `${tripLabel}${partyName ? ` · ${partyName}` : ""}`
+                      : ""
+                    : m.content
+                }
+                attachment={
+                  docRow ? (
+                    <DocumentShareCard message={docRow} isOwn={m.senderId === "dispatcher-1"} inline />
+                  ) : undefined
+                }
+                attachmentKey={docRow ? `${m.id}|${String(shareMeta?.storage_path ?? "")}` : null}
                 timestamp={m.timestamp}
                 senderName={m.senderId !== "dispatcher-1" ? selectedNet.partnerName : undefined}
                 peerAvatar={

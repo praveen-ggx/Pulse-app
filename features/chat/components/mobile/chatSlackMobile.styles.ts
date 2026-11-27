@@ -337,6 +337,14 @@ export const slackMobileStyles = withWebSafeShadows(
     backgroundColor: "#FFFFFF",
     alignSelf: "stretch",
     width: "100%",
+    maxWidth: "100%",
+  },
+  peopleStripScroll: {
+    width: "100%",
+    maxWidth: "100%",
+    flexGrow: 0,
+    // Nested in the team inbox scroller — without a height the row collapses to 0.
+    height: 86,
   },
   peopleStripHeader: {
     flexDirection: "row",

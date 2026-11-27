@@ -13,7 +13,10 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { PaymentModeLogo } from "@/components/ledger/paymentModeLogos";
 import { PaymentTypeLogo, PaymentTypeStripGlyph } from "@/components/ledger/paymentTypeLogos";
-import { ledgerPaymentTypeVisual } from "@/components/ledger/paymentTypeVisuals.util";
+import {
+  ledgerPaymentTypeStripLabel,
+  ledgerPaymentTypeVisual,
+} from "@/components/ledger/paymentTypeVisuals.util";
 import { FinanceTxnTypography } from "@/constants/FinanceTxnTypography";
 import Theme from "@/constants/Theme";
 
@@ -144,16 +147,18 @@ export const LedgerPaymentModeTile = memo(function LedgerPaymentModeTile({
 export const LedgerPaymentTypeIcon = memo(function LedgerPaymentTypeIcon({
   kind,
   size = 32,
+  color,
 }: {
   kind: string;
   size?: number;
+  color?: string;
 }) {
   if (size > 26) {
-    return <PaymentTypeLogo kind={kind} size={size} />;
+    return <PaymentTypeLogo kind={kind} size={size} color={color} />;
   }
   return (
     <View style={[stripStyles.iconSlot, { width: size, height: size }]}>
-      <PaymentTypeStripGlyph kind={kind} size={size} />
+      <PaymentTypeStripGlyph kind={kind} size={size} color={color} />
     </View>
   );
 });
@@ -246,33 +251,41 @@ export const LedgerProtocolStripTypeTile = memo(function LedgerProtocolStripType
 }: LedgerProtocolStripTileBaseProps & { kind: string }) {
   const visual = ledgerPaymentTypeVisual(kind);
   const dims = stripTileSize(variant);
+  const ink = selected ? visual.color : Theme.textPrimaryDark;
+  const chipLabel = ledgerPaymentTypeStripLabel(kind || label);
 
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
+      accessibilityLabel={label}
       accessibilityState={{ selected: !!selected }}
       style={({ pressed }) => [
         stripStyles.tile,
         { minHeight: dims.minHeight },
-        width != null && { width },
         variant === "compact" && stripStyles.tileCompact,
-        selected && { borderColor: visual.color, backgroundColor: visual.tint },
+        width != null && { width: Math.max(width, 88) },
+        selected && {
+          borderColor: visual.color,
+          backgroundColor: visual.tint,
+          borderWidth: 2,
+        },
         pressed && stripStyles.tilePressed,
       ]}
     >
       <View style={[stripStyles.iconSlot, { width: dims.iconSlot, height: dims.iconSlot }]}>
-        <PaymentTypeStripGlyph kind={kind} size={dims.iconSlot} />
+        <PaymentTypeStripGlyph kind={kind} size={dims.logo} color={ink} />
       </View>
       <Text
         style={[
           stripStyles.label,
           variant === "compact" && stripStyles.labelCompact,
-          selected && { color: visual.color, fontWeight: "800" },
+          { color: ink },
+          selected && stripStyles.labelSelected,
         ]}
-        numberOfLines={2}
+        numberOfLines={1}
       >
-        {label}
+        {chipLabel}
       </Text>
     </Pressable>
   );

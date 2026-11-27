@@ -481,16 +481,31 @@ export function TripPhoneAssignmentWizard({
 
   /** If assigned phone arrives after open (async profile), backfill empty Edit field. */
   useEffect(() => {
-    if (!visible || !isReassign) return;
+    if (!visible || !isReassign || driverAction === "SWAP") return;
     if (driverPhone.trim()) return;
     if (!resolvedActiveDriverPhone.trim()) return;
     onDriverPhoneChange(formatMobileNumber(resolvedActiveDriverPhone));
   }, [
     visible,
     isReassign,
+    driverAction,
     resolvedActiveDriverPhone,
     driverPhone,
     onDriverPhoneChange,
+  ]);
+
+  useEffect(() => {
+    if (driverAction !== "SWAP" || driverNameManual || !lookup.phoneComplete) return;
+    const suggested = lookup.suggestedName?.trim();
+    if (!suggested || driverName.trim() === suggested) return;
+    onDriverNameChange(suggested);
+  }, [
+    driverAction,
+    driverNameManual,
+    lookup.phoneComplete,
+    lookup.suggestedName,
+    driverName,
+    onDriverNameChange,
   ]);
 
   useEffect(() => {
@@ -954,7 +969,17 @@ export function TripPhoneAssignmentWizard({
                 onDriverActionChange={(action) => {
                   setDriverAction(action);
                   if (action !== "PREVIEW") setReassignFocus("driver");
-                  if (action === "EDIT") editCurrentDriver();
+                  if (action === "EDIT") {
+                    setDriverNameManual(true);
+                    onDriverPhoneChange(formatMobileNumber(resolvedActiveDriverPhone));
+                    onDriverNameChange(resolvedActiveDriverName);
+                    editCurrentDriver();
+                  }
+                  if (action === "SWAP") {
+                    setDriverNameManual(false);
+                    onDriverPhoneChange("");
+                    onDriverNameChange("");
+                  }
                 }}
                 vehicleAction={vehicleAction}
                 onVehicleActionChange={(action) => {
@@ -964,54 +989,58 @@ export function TripPhoneAssignmentWizard({
                 }}
                 driverPanelBody={
                   <View style={{ gap: 12, flex: 1 }}>
-                    {windowWidth >= 720 ? (
-                      <View style={aws.sectionHintRow}>
-                        <Text style={aws.sectionHint}>Update name or phone</Text>
-                      </View>
-                    ) : null}
-                    <View
-                      style={[
-                        aws.fieldsGrid,
-                        windowWidth < 720 && aws.fieldsGridPhone,
-                      ]}
-                    >
-                      <View
-                        style={
-                          windowWidth < 720 ? aws.fieldPhone : aws.fieldHalf
-                        }
-                      >
-                        <Text style={aws.fieldLabel}>Name</Text>
+                    {driverAction === "SWAP" ? (
+                      <View style={{ gap: 8 }}>
+                        <Text style={aws.dockHint}>
+                          Enter the new number first. If it is already in the app, the name fills in.
+                        </Text>
+                        <Text style={aws.dockLabel}>Phone</Text>
                         <TextInput
-                          style={aws.input}
+                          style={aws.dockInput}
+                          value={driverPhone}
+                          onChangeText={handlePhoneChange}
+                          placeholder="Enter the new number first"
+                          placeholderTextColor={Theme.textMuted}
+                          keyboardType="phone-pad"
+                          autoComplete="off"
+                          textContentType="none"
+                          autoFocus
+                        />
+                        <Text style={aws.dockLabel}>Name</Text>
+                        <TextInput
+                          style={aws.dockInput}
                           value={driverName}
                           onChangeText={handleDriverNameChange}
-                          placeholder="Enter full name"
+                          editable={lookup.phoneComplete}
+                          placeholder={
+                            lookup.phoneComplete ? "Name for this number" : "Filled after the number"
+                          }
                           placeholderTextColor={Theme.textMuted}
                           autoCapitalize="words"
                         />
                       </View>
-                      <View
-                        style={
-                          windowWidth < 720 ? aws.fieldPhone : aws.fieldHalf
-                        }
-                      >
-                        <View style={aws.sectionHintRow}>
-                          <Text style={[aws.fieldLabel, { marginBottom: 0 }]}>
-                            Phone
+                    ) : (
+                      <View style={{ gap: 8 }}>
+                        <Text style={aws.dockLabel}>Name</Text>
+                        <TextInput
+                          style={aws.dockInput}
+                          value={driverName}
+                          onChangeText={handleDriverNameChange}
+                          placeholder="Driver name"
+                          placeholderTextColor={Theme.textMuted}
+                          autoCapitalize="words"
+                        />
+                        <Text style={aws.dockLabel}>Phone</Text>
+                        <View style={aws.dockLocked}>
+                          <Text style={aws.dockLockedText} numberOfLines={1}>
+                            {formatMobileNumber(resolvedActiveDriverPhone) || "No number on this trip"}
                           </Text>
                         </View>
-                        <TextInput
-                          style={[aws.input, { marginTop: 6 }]}
-                          value={driverPhone}
-                          onChangeText={handlePhoneChange}
-                          placeholder="10-digit mobile number"
-                          placeholderTextColor={Theme.textMuted}
-                          keyboardType="phone-pad"
-                          autoComplete="tel"
-                          textContentType="telephoneNumber"
-                        />
+                        <Text style={aws.dockHint}>
+                          Only the name changes. This phone stays on the trip.
+                        </Text>
                       </View>
-                    </View>
+                    )}
                     {lookup.matches.length > 1 ? (
                       <View style={{ gap: 8 }}>
                         <Text style={aws.fieldLabel}>Select matching profile</Text>
@@ -1056,7 +1085,7 @@ export function TripPhoneAssignmentWizard({
                 }
                 vehiclePanelBody={
                   <View style={{ gap: 8 }}>
-                    <Text style={aws.fieldLabel}>Plate</Text>
+                    <Text style={aws.dockLabel}>Plate</Text>
                     <InputFormatPicker
                       options={INDIAN_VEHICLE_FORMATS}
                       value={plateFormat}
@@ -1064,7 +1093,7 @@ export function TripPhoneAssignmentWizard({
                       testID="trip-assign-plate-format"
                     />
                     <TextInput
-                      style={[aws.input, { fontWeight: "800", letterSpacing: 0.6 }]}
+                      style={[aws.dockInput, { fontWeight: "800", letterSpacing: 0.6 }]}
                       value={vehiclePlate}
                       onChangeText={handleVehicleChange}
                       placeholder={

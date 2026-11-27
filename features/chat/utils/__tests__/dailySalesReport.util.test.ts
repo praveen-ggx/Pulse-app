@@ -127,4 +127,23 @@ describe("dailySalesReport.util", () => {
     expect(report.grand.trips).toBe(1);
     expect(report.grand.revenue).toBe(2500);
   });
+
+  it("counts an open trip's per-trip sale when client price is still empty", () => {
+    const report = buildDailySalesReportFromTrips(
+      [
+        {
+          client_name: "Open Lane",
+          client_price: 0,
+          sale_rate_basis: "per_trip",
+          sale_unit_rate: 18000,
+          pickup_date: "2026-11-18",
+          status: "assigned",
+        },
+      ],
+      [],
+      "2026-11-27",
+    );
+    expect(report.grand.trips).toBe(1);
+    expect(report.grand.revenue).toBe(18000);
+  });
 });

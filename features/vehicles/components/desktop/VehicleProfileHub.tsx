@@ -5,6 +5,10 @@
 import Theme from "@/constants/Theme";
 import Layout from "@/constants/Layout";
 import { partyPageChrome } from "@/features/party/components/partyProfilePageChrome";
+import {
+  PartyProfileCompactChrome,
+  vehicleToChromeModel,
+} from "@/features/party/components/PartyProfileCompactChrome";
 import { VehicleProfileDriversSection } from "@/features/vehicles/components/desktop/VehicleProfileDriversSection";
 import { VehicleProfileOverviewPanel } from "@/features/vehicles/components/desktop/VehicleProfileOverviewPanel";
 import { VehicleProfilePerformanceSection } from "@/features/vehicles/components/desktop/VehicleProfilePerformanceSection";
@@ -82,9 +86,13 @@ export function VehicleProfileHub({
 
   const pagePad = isPage
     ? isWide
-      ? Math.max(24, Math.min(32, Math.round(windowWidth * 0.02)))
+      ? Math.max(24, Math.min(40, Math.round(windowWidth * 0.028)))
       : Layout.screenPaddingHorizontal
     : 16;
+  const chromeModel = useMemo(
+    () => vehicleToChromeModel(vehicle, tripCount),
+    [vehicle, tripCount],
+  );
   const pageMaxWidth = isPage && isWide ? undefined : isPage ? 720 : 960;
   const pageFrameStyle = useMemo(
     () =>
@@ -176,6 +184,7 @@ export function VehicleProfileHub({
           accessibilityRole="tab"
           accessibilityState={{ selected: active }}
         >
+          <View style={[hub.sideNavAccent, active && hub.sideNavAccentActive]} />
           <Text style={[hub.sideNavText, active && hub.sideNavTextActive]}>{t.label}</Text>
         </Pressable>
       );
@@ -219,6 +228,13 @@ export function VehicleProfileHub({
 
   return (
     <View style={[hub.root, isPage && hub.rootPage]}>
+      {isPage ? (
+        <PartyProfileCompactChrome
+          model={chromeModel}
+          onBack={onBack}
+          horizontalInset={pagePad}
+        />
+      ) : (
       <View style={[hub.stickyHeader, isPage && hub.stickyHeaderPage]}>
         <View
           style={[
@@ -262,6 +278,7 @@ export function VehicleProfileHub({
           ) : null}
         </View>
       </View>
+      )}
 
       {!(isPage && isWide) ? (
         <View style={[hub.tabBar, isPage && hub.tabBarPage, isPage && pageFrameStyle]}>
@@ -480,27 +497,35 @@ const hub = StyleSheet.create({
   sideNavItem: {
     flexDirection: "row",
     alignItems: "center",
-    minHeight: Theme.actionBtnHeightRow,
-    paddingVertical: 6,
-    paddingHorizontal: 10,
+    gap: 10,
+    minHeight: 40,
+    paddingVertical: 8,
+    paddingRight: 10,
     borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "transparent",
   },
   sideNavItemHover: {
-    backgroundColor: Theme.brandBlueMist,
-    borderColor: Theme.brandBlue,
+    backgroundColor: Theme.surface,
   },
   sideNavItemActive: {
-    backgroundColor: Theme.brandBlueSoft,
-    borderColor: Theme.brandBlue,
+    backgroundColor: Theme.fiscalTabActiveBg,
+  },
+  sideNavAccent: {
+    width: 3,
+    alignSelf: "stretch",
+    borderRadius: 2,
+    backgroundColor: "transparent",
+  },
+  sideNavAccentActive: {
+    backgroundColor: Theme.analyticsHeroBg,
   },
   sideNavText: {
     flex: 1,
-    ...partyPageChrome.name,
+    fontSize: 12,
+    fontWeight: "700",
+    color: Theme.textRouteCard,
   },
   sideNavTextActive: {
-    color: Theme.brandBlueInk,
+    color: Theme.analyticsHeroBg,
     fontWeight: "800",
   },
   scroll: { flex: 1 },

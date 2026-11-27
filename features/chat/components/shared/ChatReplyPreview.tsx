@@ -1,7 +1,7 @@
 import Theme from "@/constants/Theme";
 import { partyPageChrome } from "@/features/party/components/partyProfilePageChrome";
 import { stripChatInlineMarkdown } from "@/features/chat/utils/chatInlineMarkdown.util";
-import { X } from "lucide-react-native";
+import { FileText, X } from "lucide-react-native";
 import { Pressable, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
 export type ReplyPreviewData = {
@@ -9,6 +9,8 @@ export type ReplyPreviewData = {
   senderName: string;
   content: string;
   messageType?: string | null;
+  fileName?: string | null;
+  fileMeta?: string | null;
 };
 
 function summarizeReplyContent(data: ReplyPreviewData): string {
@@ -18,6 +20,9 @@ function summarizeReplyContent(data: ReplyPreviewData): string {
     return raw ? `Story · ${raw.length > 80 ? raw.slice(0, 80) + "…" : raw}` : "Story";
   }
   if (t === "image") return "Image";
+  if (t === "ops_briefing") {
+    return (data.fileName ?? data.content ?? "Report file").trim() || "Report file";
+  }
   if (t === "document_share" || t === "document_upload") return "Document";
   if (t === "status_change") return "Status update";
   if (t === "ledger_event" || t === "ledger" || t === "payment") return "Payment";
@@ -39,7 +44,24 @@ export function ChatReplyThreadStrip({
 }) {
   const snippet = summarizeReplyContent(reply);
   const who = (reply.senderName ?? "").trim();
-  const body = (
+  const isReport = (reply.messageType ?? "") === "ops_briefing";
+  const body = isReport ? (
+    <>
+      <View style={strip.rail} />
+      <View style={strip.fileIcon}>
+        <FileText size={14} color={Theme.brandBlueInk} strokeWidth={2.2} />
+      </View>
+      <View style={strip.body}>
+        <Text style={strip.fileName} numberOfLines={1}>
+          {(reply.fileName ?? snippet).trim() || "Report file"}
+        </Text>
+        <Text style={strip.fileMeta} numberOfLines={1}>
+          {[who, reply.fileMeta].filter(Boolean).join("  ·  ") || "Tap to preview"}
+        </Text>
+      </View>
+      <Text style={strip.previewMark}>Preview</Text>
+    </>
+  ) : (
     <>
       <View style={strip.rail} />
       <View style={strip.body}>
@@ -129,6 +151,30 @@ const strip = StyleSheet.create({
     flexShrink: 1,
     minWidth: 0,
     justifyContent: "center",
+  },
+  fileIcon: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: Theme.brandBlue,
+  },
+  fileName: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: Theme.textPrimaryDark,
+  },
+  fileMeta: {
+    fontSize: 10,
+    fontWeight: "500",
+    color: Theme.textSecondary,
+  },
+  previewMark: {
+    fontSize: 10,
+    fontWeight: "700",
+    color: Theme.brandBlueInk,
+    paddingRight: 8,
   },
   line: {
     flexShrink: 1,

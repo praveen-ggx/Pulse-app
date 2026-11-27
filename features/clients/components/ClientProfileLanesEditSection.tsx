@@ -17,7 +17,6 @@ import { LocationSearchField } from "@/features/trips/components/add-trip/Locati
 import { TripCommodityFields } from "@/features/trips/components/add-trip/TripCommodityFields";
 import { LoadingIndicator } from "@/components/LoadingIndicator";
 import { PartyLaneRouteCard } from "@/features/party/components/PartyLaneRouteCard";
-import { formatINRChip } from "@/lib/format";
 import { formatCityStateLabel } from "@/lib/placeCityState.util";
 import { coordsOrUnset } from "@/lib/maps/placeSearch.util";
 import { getLaneDistanceKm, type LatLon } from "@/lib/routingService";
@@ -240,16 +239,6 @@ export function ClientProfileLanesEditSection({
       origin_label: hubOriginLabel(warehouseId),
       origin_coords: hubCoords(warehouseId),
     }));
-  };
-
-  /** Apply an existing hub lane into the form for update (management) or duplicate-as-new. */
-  const applyLaneTag = (lane: ClientLaneRate) => {
-    setEditingId(lane.id);
-    setAddingLane(false);
-    // A saved lane's distance is authoritative — treat it as user-set so the
-    // auto-fill cannot overwrite it.
-    distanceTouchedRef.current = lane.distance_km != null;
-    setDraft(laneToDraft(lane, warehouses));
   };
 
   /** Valid To before Valid From would silently hide the lane from every picker. */
@@ -561,34 +550,6 @@ export function ClientProfileLanesEditSection({
               </View>
             );
           })}
-          {hubLanes.length === 0 ? (
-            <Text style={styles.sideNavEmpty}>No lanes on this hub yet</Text>
-          ) : (
-            hubLanes.map((lane) => {
-              const active = editingId === lane.id;
-              const price = lanePrice(lane);
-              return (
-                <TouchableOpacity
-                  key={lane.id}
-                  style={[styles.navLane, active && styles.navLaneOn]}
-                  onPress={() => applyLaneTag(lane)}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: active }}
-                >
-                  <Text style={[styles.navLaneDest, active && styles.navLaneDestOn]} numberOfLines={1}>
-                    {formatCityStateLabel(lane.destination_label) ||
-                      (lane.destination_label ?? "").trim() ||
-                      "Destination"}
-                  </Text>
-                  <Text style={[styles.navLaneMeta, active && styles.navLaneMetaOn]} numberOfLines={1}>
-                    {(lane.vehicle_type ?? "").trim() || "Any vehicle"}
-                    {" · "}
-                    {price > 0 ? formatINRChip(price) : "TBD"}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })
-          )}
         </View>
 
         <View style={styles.mainPane}>
@@ -1162,7 +1123,7 @@ const styles = StyleSheet.create({
     ...partyPageChrome.pillText,
     color: Theme.textPrimaryDark,
   },
-  phoneHubChipTextOn: { color: Theme.buttonPrimaryText },
+  phoneHubChipTextOn: { color: Theme.buttonDarkText },
   phoneHubPlus: {
     width: 26,
     height: 26,

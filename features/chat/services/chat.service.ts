@@ -1109,6 +1109,7 @@ export async function syncNetworkConversationsWithCache(
 export {
   getOrCreateNetworkConversation,
   sendNetworkMessage,
+  unsendNetworkMessage,
 } from "./networkConversation.service";
 
 export async function getNetworkMessagesByConversation(

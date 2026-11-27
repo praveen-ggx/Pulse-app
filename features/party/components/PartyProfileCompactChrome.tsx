@@ -85,7 +85,7 @@ export function publicEntityToChromeModel(entity: PublicProfileEntity): PartyPro
     ratingDisplay: display,
     ratingEmpty: empty,
     avatarUrl: entity.avatarUrl,
-    avatarSeed: entity.avatarSeed,
+    avatarSeed: (entity.avatarSeed ?? "").trim() || entity.id,
     showVerified: entity.isVerified,
     metaChips: entity.isIntegrated ? [{ label: "Verified partner" }] : [],
     metrics: entity.metrics,

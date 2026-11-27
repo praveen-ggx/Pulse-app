@@ -1,4 +1,7 @@
-import { lookupDriversByPhoneVariants } from "@/features/trips/utils/driverPhoneLookup.util";
+import {
+  lookupDriversByPhoneVariants,
+  mobileDigitsFromTyping,
+} from "@/features/trips/utils/driverPhoneLookup.util";
 
 const mockSearchExistingDriversByPhone = jest.fn();
 
@@ -62,5 +65,22 @@ describe("lookupDriversByPhoneVariants", () => {
     release();
     await Promise.all([a, b]);
     expect(mockSearchExistingDriversByPhone).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("mobileDigitsFromTyping", () => {
+  it("lets backspace remove the last digit of a complete number", () => {
+    expect(mobileDigitsFromTyping("987654321")).toBe("987654321");
+    expect(mobileDigitsFromTyping("")).toBe("");
+    expect(mobileDigitsFromTyping("9")).toBe("9");
+  });
+
+  it("replaces a complete number when the field is cleared then typed", () => {
+    expect(mobileDigitsFromTyping("9123456789")).toBe("9123456789");
+    expect(mobileDigitsFromTyping("9988776655")).toBe("9988776655");
+  });
+
+  it("strips +91 only on paste of more than 10 digits", () => {
+    expect(mobileDigitsFromTyping("+91 98765 43210")).toBe("9876543210");
   });
 });

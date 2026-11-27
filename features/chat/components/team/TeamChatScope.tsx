@@ -27,7 +27,9 @@ import {
   Users,
 } from "lucide-react-native";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "expo-router";
 import Theme from "@/constants/Theme";
+import { ROUTES } from "@/lib/routes";
 import { useAuth } from "@/contexts/AuthContext";
 import { ChatPartyAvatar } from "@/features/chat/components/ChatPartyAvatar";
 import { ChatMobileComposer } from "@/features/chat/components/ChatMobileComposer";
@@ -37,7 +39,6 @@ import {
   type DocumentSharePayload,
 } from "@/features/chat/components/DocumentShareSheet";
 import { useDocumentPreview } from "@/features/chat/components/DocumentPreviewModal";
-import { ChatSlackDesktopComposer } from "@/features/chat/components/desktop/ChatSlackDesktopComposer";
 import { ChatSlackDesktopThreadHeader } from "@/features/chat/components/desktop/ChatSlackDesktopChrome";
 import {
   ChatSlackPeopleStrip,
@@ -49,21 +50,25 @@ import {
   SLACK_TYPE,
 } from "@/features/chat/components/mobile/chatSlackMobile.styles";
 import { ChatSlackMessageRow } from "@/features/chat/components/mobile/ChatSlackMessageRow";
+import { ChatOpsBriefingImage } from "@/features/chat/components/shared/ChatOpsBriefingImage";
 import { ChatDateDivider } from "@/features/chat/components/shared/ChatDateDivider";
 import { ChatHistoryExpiryNotice } from "@/features/chat/components/shared/ChatHistoryExpiryNotice";
 import {
   ChatSlackDocumentAttachment,
   ChatSlackDocumentAttachmentCompact,
 } from "@/features/chat/components/shared/ChatSlackDocumentAttachment";
+import { NetworkTabErrorBoundary } from "@/components/network/NetworkTabErrorBoundary";
 import { ChatListSkeleton } from "@/features/chat/components/shared/ChatListSkeleton";
 import { ChatThreadSkeleton } from "@/features/chat/components/shared/ChatThreadSkeleton";
 import { BrowseTeamChannelsModal } from "@/features/chat/components/team/BrowseTeamChannelsModal";
 import { CreateTeamChannelModal } from "@/features/chat/components/team/CreateTeamChannelModal";
 import { TeamChannelSettingsModal } from "@/features/chat/components/team/TeamChannelSettingsModal";
+import { useChatPeerReadCursors } from "@/features/chat/hooks/useChatPeerReadCursors";
 import { useChatThreadRealtime } from "@/features/chat/hooks/useChatThreadRealtime";
 import { useTeamChannels } from "@/features/chat/hooks/useTeamChannels";
 import { useTeamConversations } from "@/features/chat/hooks/useTeamConversations";
 import {
+  deletePlatformChatMessage,
   listChatReactions,
   markChatConversationRead,
   sendPlatformChatMessage,
@@ -71,10 +76,12 @@ import {
 } from "@/features/chat/services/chatPlatform.service";
 import { toggleReactionOptimistic } from "@/features/chat/utils/toggleReactionOptimistic.util";
 import {
+  asTeamPeerProfileMap,
   resolveTeamPeerProfiles,
   type TeamMemberCandidate,
 } from "@/features/chat/services/teamChat.service";
 import {
+  fetchOrgOpsBriefing,
   listTeamChannelMembers,
   type TeamChannelListItem,
 } from "@/features/chat/services/teamChannel.service";
@@ -89,12 +96,38 @@ import {
 } from "@/features/chat/utils/chatMentions.util";
 import type { ChatPlatformMessageRow } from "@/features/chat/types/chatPlatform.types";
 import { generateClientMessageId } from "@/features/chat/utils/chatOutbox.util";
-import { resolveDocumentShareDisplay } from "@/features/chat/utils/documentShareDisplay.util";
+import {
+  canUnsendOutgoing,
+  overlayCursorIdentities,
+  resolvePlatformOutgoingDeliveryStatus,
+} from "@/features/chat/utils/platformDeliveryStatus.util";
+import { queryKeys } from "@/lib/queryKeys";
+import {
+  isChatDocumentShareMessage,
+  resolveDocumentShareDisplay,
+} from "@/features/chat/utils/documentShareDisplay.util";
+import {
+  resolveChatDocumentStorageUrl,
+  tryChatDocumentBlobObjectUrl,
+} from "@/features/chat/utils/resolveChatDocumentUrl.util";
 import { buildDocumentRuns } from "@/features/chat/utils/documentAttachmentRun.util";
 import { formatChatInboxTime } from "@/features/chat/utils/formatChatInboxTime.util";
 import { formatChatPartyHandle } from "@/features/chat/utils/partyDisplay";
-import { resolveChatDocumentStorageUrl } from "@/features/chat/utils/resolveChatDocumentUrl.util";
 import { buildSlackMessageGroupMap } from "@/features/chat/utils/slackMessageGroup.util";
+import {
+  DAILY_SALES_CHANNEL_KEY,
+  emptyDailySalesReport,
+} from "@/features/chat/utils/dailySalesReport.util";
+import {
+  isDefaultOpsChannel,
+  loadingWatchToBriefing,
+  opsChannelSpec,
+  parseOpsBriefing,
+  sampleOpsBriefing,
+  salesReportToBriefing,
+} from "@/features/chat/utils/opsBriefing.util";
+/** Keep in-file: Metro/Hermes can drop the named import and throw at runtime. */
+const LOADING_CHANNEL_KEY = "loading";
 import {
   channelDisplayTitle,
   formatChannelHandle,
@@ -197,7 +230,7 @@ function teamLocalDateKey(iso: string): string {
   return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 }
 
-export function TeamChatScope({
+function TeamChatScopeView({
   bottomPad = 24,
   variant = "full",
   selectedId: controlledSelectedId,
@@ -207,6 +240,7 @@ export function TeamChatScope({
 }: Props) {
   const { width: windowWidth } = useWindowDimensions();
   const isDesktopSlack = windowWidth >= 900;
+  const router = useRouter();
   const { profile } = useAuth();
   const selfUid = profile?.uid ?? "";
   const {
@@ -291,10 +325,39 @@ export function TeamChatScope({
     enabled: Boolean(orgId) && Boolean(selectedId) && variant !== "inbox",
     staleTime: 5 * 60_000,
   });
+  const opsChannel = opsChannelSpec(selectedChannel?.channelKey);
+  const isOpsBriefingThread = Boolean(opsChannel);
+  const opsBriefingPreviewQ = useQuery({
+    queryKey: ["q", "chat-team", "ops-briefing", orgId, opsChannel?.key ?? ""],
+    queryFn: () => fetchOrgOpsBriefing(orgId, opsChannel!.key),
+    enabled: Boolean(orgId) && isOpsBriefingThread && variant !== "inbox",
+    staleTime: opsChannel?.key === LOADING_CHANNEL_KEY ? 15_000 : 60_000,
+    refetchInterval:
+      opsChannel?.key === LOADING_CHANNEL_KEY
+        ? 30_000
+        : opsChannel?.key === DAILY_SALES_CHANNEL_KEY
+          ? 60_000
+          : false,
+    refetchOnWindowFocus: true,
+    retry: 1,
+  });
   const thread = useChatThreadRealtime(
     variant === "inbox" ? null : selectedId,
     orgId || null,
   );
+  const peerReads = useChatPeerReadCursors(
+    variant === "inbox" ? null : selectedId,
+    selfUid || null,
+  );
+
+  useEffect(() => {
+    if (variant !== "thread") return;
+    if (selectedId) return;
+    const daily = joinedChannels.find(
+      (c) => c.channelKey === DAILY_SALES_CHANNEL_KEY,
+    );
+    if (daily) setSelectedId(daily.id);
+  }, [variant, selectedId, joinedChannels, setSelectedId]);
 
   const openChannel = useCallback(
     (channel: TeamChannelListItem) => {
@@ -368,6 +431,40 @@ export function TeamChatScope({
     enabled: Boolean(orgId) && threadSenderIdsMissing.length > 0,
     staleTime: 60_000,
   });
+  const threadSenderProfiles = useMemo(
+    () => asTeamPeerProfileMap(threadSenderProfilesQ.data),
+    [threadSenderProfilesQ.data],
+  );
+
+  const seenByCursors = useMemo(
+    () =>
+      overlayCursorIdentities(peerReads.cursors, [
+        ...members.map((m) => ({
+          userId: m.userId,
+          name: m.fullName,
+          avatarUrl: m.avatarUrl,
+          avatarSeed: m.avatarSeed,
+        })),
+        ...(channelMembersQ.data ?? []).map((m) => ({
+          userId: m.userId,
+          name: m.fullName,
+          avatarUrl: m.avatarUrl,
+          avatarSeed: m.avatarSeed,
+        })),
+        ...[...threadSenderProfiles].map(([userId, p]) => ({
+          userId,
+          name: p.fullName,
+          avatarUrl: p.avatarUrl,
+          avatarSeed: p.avatarSeed,
+        })),
+      ]),
+    [
+      peerReads.cursors,
+      members,
+      channelMembersQ.data,
+      threadSenderProfiles,
+    ],
+  );
 
   useEffect(() => {
     if (optimistic.length === 0) return;
@@ -588,7 +685,7 @@ export function TeamChatScope({
     ]
       .filter(Boolean)
       .join(" · ");
-    setDraft((prev) => (prev.trim() ? `${tag} — ${prev}` : `${tag} — `));
+    setDraft((prev) => (prev.trim() ? `${tag} — ${prev.trim()}` : tag));
   }, []);
 
   // ── Reply / mention derived state ─────────────────────────────────────────
@@ -724,7 +821,7 @@ export function TeamChatScope({
         } satisfies ResolvedPartyAvatarIdentity,
       });
     }
-    for (const [uid, p] of threadSenderProfilesQ.data ?? []) {
+    for (const [uid, p] of threadSenderProfiles) {
       if (!uid || uid === selfUid || seen.has(uid)) continue;
       people.push({
         id: uid,
@@ -785,7 +882,7 @@ export function TeamChatScope({
     selectedRow?.peer?.userId,
     members,
     selfUid,
-    threadSenderProfilesQ.data,
+    threadSenderProfiles,
     recentTripsQ.data,
   ]);
 
@@ -805,12 +902,22 @@ export function TeamChatScope({
   const openSharedDocument = useCallback(
     async (row: OptimisticRow) => {
       const display = resolveDocumentShareDisplay(row);
-      if (!display?.storagePath) return;
+      if (!display?.storagePath) {
+        Alert.alert("Preview unavailable", "This file has no stored path to open.");
+        return;
+      }
       setOpeningDocId(row.id);
       try {
-        const url = await resolveChatDocumentStorageUrl(display.storagePath);
+        let url = await resolveChatDocumentStorageUrl(display.storagePath);
         if (!url) {
-          Alert.alert("Preview unavailable", "Could not open this file.");
+          const blob = await tryChatDocumentBlobObjectUrl(display.storagePath);
+          url = blob?.url ?? null;
+        }
+        if (!url) {
+          Alert.alert(
+            "Preview unavailable",
+            "Could not open this file. Try again, or open it from the trip documents tab.",
+          );
           return;
         }
         await openDocPreview(url, display.mimeType, display.documentName);
@@ -884,8 +991,8 @@ export function TeamChatScope({
       buildDocumentRuns(displayMessages, {
         isDocument: (m) =>
           !m.deleted_at &&
-          (m.message_type === "document" || m.message_type === "document_share") &&
-          Boolean(resolveDocumentShareDisplay(m)),
+          isChatDocumentShareMessage(m) &&
+          Boolean(resolveDocumentShareDisplay(m)?.storagePath),
         senderKey: (m) => m.sender_user_id || m.sender_name || m.id,
         caption: (m) => docCaption(m),
         createdAt: (m) => m.created_at,
@@ -1002,6 +1109,49 @@ export function TeamChatScope({
     [],
   );
 
+  const deleteOwnMessage = useCallback(
+    async (row: OptimisticRow) => {
+      if (!selectedId) return;
+      const status = resolvePlatformOutgoingDeliveryStatus({
+        messageId: row.id,
+        createdAt: row.created_at,
+        failed: Boolean(row._failed),
+        minPeerReadAt: peerReads.minReadAt,
+        peerHasOpened: peerReads.peerHasOpened,
+      });
+      if (!canUnsendOutgoing(status)) {
+        Alert.alert("Already seen", "This message can’t be deleted after it’s been seen.");
+        return;
+      }
+      if (row.id.startsWith("optimistic-") || row._failed) {
+        setOptimistic((prev) =>
+          prev.filter((m) => (m.client_message_id || m.id) !== (row.client_message_id || row.id)),
+        );
+        return;
+      }
+      const now = new Date().toISOString();
+      queryClient.setQueryData<ChatPlatformMessageRow[]>(
+        queryKeys.chatPlatform.messages(selectedId),
+        (old) =>
+          (old ?? []).map((m) => (m.id === row.id ? { ...m, deleted_at: now } : m)),
+      );
+      try {
+        await deletePlatformChatMessage(row.id);
+      } catch (e) {
+        queryClient.setQueryData<ChatPlatformMessageRow[]>(
+          queryKeys.chatPlatform.messages(selectedId),
+          (old) =>
+            (old ?? []).map((m) => (m.id === row.id ? { ...m, deleted_at: null } : m)),
+        );
+        Alert.alert(
+          "Couldn’t delete",
+          e instanceof Error ? e.message : "Try again before the other person opens it.",
+        );
+      }
+    },
+    [selectedId, peerReads.minReadAt, peerReads.peerHasOpened, queryClient],
+  );
+
   const retryFailed = useCallback(
     async (row: OptimisticRow) => {
       if (!selectedId || !row.client_message_id) return;
@@ -1013,9 +1163,7 @@ export function TeamChatScope({
         ),
       );
       try {
-        const isDoc =
-          row.message_type === "document" ||
-          row.message_type === "document_share";
+        const isDoc = isChatDocumentShareMessage(row);
         const retryMentions = Array.isArray(row.metadata?.mention_user_ids)
           ? (row.metadata.mention_user_ids as unknown[]).filter(
               (v): v is string => typeof v === "string",
@@ -1253,6 +1401,7 @@ export function TeamChatScope({
               setChannelSettingsOpen(false);
               setSelectedId(null);
             }}
+            lockedDefault={isDefaultOpsChannel(selectedChannel.channelKey)}
           />
         ) : null}
 
@@ -1334,6 +1483,29 @@ export function TeamChatScope({
                 );
               }
               const own = item.sender_user_id === selfUid;
+              const opsBriefing = parseOpsBriefing(
+                (item.metadata ?? null) as Record<string, unknown> | null,
+              );
+              if (opsBriefing) {
+                return (
+                  <View style={{ paddingHorizontal: 12, paddingVertical: 6 }}>
+                    <ChatOpsBriefingImage
+                      briefing={opsBriefing}
+                      openImagePreview={openDocPreview}
+                      onOpenTrip={(tripId) =>
+                        router.push(ROUTES.tripDetail(tripId))
+                      }
+                    />
+                  </View>
+                );
+              }
+              if (item.deleted_at) {
+                return (
+                  <View style={styles.deletedRow}>
+                    <Text style={styles.deletedText}>Message deleted</Text>
+                  </View>
+                );
+              }
               const senderName = item.sender_name || (own ? "You" : peerName);
               const senderId = String(item.sender_user_id ?? "").trim();
               const senderMember = senderId
@@ -1341,7 +1513,7 @@ export function TeamChatScope({
                 : null;
               const senderProfile =
                 !senderMember && senderId && !own
-                  ? threadSenderProfilesQ.data?.get(senderId) ?? null
+                  ? threadSenderProfiles.get(senderId) ?? null
                   : null;
               const ownAvatarUrl =
                 (profile?.avatar_url ?? "").trim() || null;
@@ -1373,10 +1545,7 @@ export function TeamChatScope({
                         avatarSeed: null,
                       };
               const group = teamSlackGroupMap.get(item.id);
-              const isDocMsg =
-                item.message_type === "document" ||
-                item.message_type === "document_share";
-              const docDisplay = isDocMsg
+              const docDisplay = isChatDocumentShareMessage(item)
                 ? resolveDocumentShareDisplay(item)
                 : null;
               const docRun = docRuns.runs.get(item.id) ?? null;
@@ -1415,6 +1584,32 @@ export function TeamChatScope({
                     }
                     highlighted={jumpHighlightId === item.id}
                     mentionsMe={mentionsMeIds.has(item.id)}
+                    deliveryStatus={
+                      own
+                        ? resolvePlatformOutgoingDeliveryStatus({
+                            messageId: item.id,
+                            createdAt: item.created_at,
+                            failed: Boolean(item._failed),
+                            minPeerReadAt: peerReads.minReadAt,
+                            peerHasOpened: peerReads.peerHasOpened,
+                          })
+                        : undefined
+                    }
+                    readCursors={own ? seenByCursors : undefined}
+                    onDelete={
+                      own &&
+                      canUnsendOutgoing(
+                        resolvePlatformOutgoingDeliveryStatus({
+                          messageId: item.id,
+                          createdAt: item.created_at,
+                          failed: Boolean(item._failed),
+                          minPeerReadAt: peerReads.minReadAt,
+                          peerHasOpened: peerReads.peerHasOpened,
+                        }),
+                      )
+                        ? () => void deleteOwnMessage(item)
+                        : undefined
+                    }
                     reactions={reactionsFor(item.id)}
                     onReact={
                       item.id.startsWith("optimistic-")
@@ -1475,59 +1670,87 @@ export function TeamChatScope({
               );
             }}
             ListEmptyComponent={
-              <View style={styles.threadEmpty}>
-                {isChannelThread ? (
-                  <View
-                    style={[
-                      styles.channelAvatar,
-                      { width: 64, height: 64, borderRadius: 18 },
-                    ]}
-                  >
-                    <ChannelIcon
-                      size={28}
-                      color={Theme.primary}
-                      strokeWidth={2.2}
-                    />
+              <View
+                style={[
+                  styles.threadEmpty,
+                  isOpsBriefingThread && styles.threadEmptyReport,
+                ]}
+              >
+                {isOpsBriefingThread && opsChannel ? (
+                  <View style={{ alignSelf: "stretch", width: "100%" }}>
+                    {opsBriefingPreviewQ.isPending ? (
+                      <Text style={styles.emptySub}>Loading live numbers…</Text>
+                    ) : opsBriefingPreviewQ.isError ? (
+                      <Text style={styles.emptySub}>
+                        Couldn’t load live numbers. Pull to retry.
+                      </Text>
+                    ) : (
+                      <ChatOpsBriefingImage
+                        briefing={
+                          opsBriefingPreviewQ.data ??
+                          (opsChannel.key === DAILY_SALES_CHANNEL_KEY
+                            ? salesReportToBriefing(emptyDailySalesReport())
+                            : opsChannel.key === LOADING_CHANNEL_KEY
+                              ? loadingWatchToBriefing({
+                                  kind: "loading_watch",
+                                  report_date: emptyDailySalesReport().report_date,
+                                  stale_hours: 24,
+                                  count: 0,
+                                  trips: [],
+                                  note: null,
+                                })
+                              : sampleOpsBriefing(opsChannel.key))
+                        }
+                        openImagePreview={openDocPreview}
+                        onOpenTrip={(tripId) =>
+                          router.push(ROUTES.tripDetail(tripId))
+                        }
+                      />
+                    )}
                   </View>
                 ) : (
-                  <ChatPartyAvatar identity={peerIdentity} size={64} />
+                  <>
+                    {isChannelThread ? (
+                      <View
+                        style={[
+                          styles.channelAvatar,
+                          { width: 64, height: 64, borderRadius: 18 },
+                        ]}
+                      >
+                        <ChannelIcon
+                          size={28}
+                          color={Theme.primary}
+                          strokeWidth={2.2}
+                        />
+                      </View>
+                    ) : (
+                      <ChatPartyAvatar identity={peerIdentity} size={64} />
+                    )}
+                    <Text style={styles.emptyTitle}>{threadTitle}</Text>
+                    <Text style={styles.emptySub}>
+                      {isChannelThread
+                        ? selectedChannel?.topic?.trim() ||
+                          "This is the start of the channel. Share the plan, drop updates, and keep everyone aligned."
+                        : "This is the beginning of your conversation. Share updates, docs, or say hello."}
+                    </Text>
+                  </>
                 )}
-                <Text style={styles.emptyTitle}>{threadTitle}</Text>
-                <Text style={styles.emptySub}>
-                  {isChannelThread
-                    ? selectedChannel?.topic?.trim() ||
-                      "This is the start of the channel. Share the plan, drop updates, and keep everyone aligned."
-                    : "This is the beginning of your conversation. Share updates, docs, or say hello."}
-                </Text>
               </View>
             }
           />
         )}
 
-        {isDesktopSlack ? (
-          <ChatSlackDesktopComposer
-            value={draft}
-            onChangeText={setDraft}
-            onSend={(text, meta) => void send(text, meta)}
-            onOpenAttach={() => setShowDocShare(true)}
-            placeholder={composerHint}
-            replyContext={replyTo}
-            onCancelReply={() => setReplyTo(null)}
-            mentionCandidates={mentionCandidates}
-          />
-        ) : (
-          <ChatMobileComposer
-            value={draft}
-            onChangeText={setDraft}
-            onSend={(text, meta) => void send(text, meta)}
-            onOpenAttach={() => setShowDocShare(true)}
-            placeholder={composerHint}
-            hideQuickChips
-            replyContext={replyTo}
-            onCancelReply={() => setReplyTo(null)}
-            mentionCandidates={mentionCandidates}
-          />
-        )}
+        <ChatMobileComposer
+          value={draft}
+          onChangeText={setDraft}
+          onSend={(text, meta) => void send(text, meta)}
+          onOpenAttach={() => setShowDocShare(true)}
+          placeholder={composerHint}
+          hideQuickChips
+          replyContext={replyTo}
+          onCancelReply={() => setReplyTo(null)}
+          mentionCandidates={mentionCandidates}
+        />
         <DocumentShareSheet
           visible={showDocShare}
           tripId={null}
@@ -1686,7 +1909,9 @@ export function TeamChatScope({
                     style={[styles.dmName, active && styles.dmNameActive]}
                     numberOfLines={1}
                   >
-                    {name}
+                    {isDefaultOpsChannel(ch.channelKey)
+                      ? ch.channelKey
+                      : name}
                   </Text>
                   {ch.topic ? (
                     <Text style={styles.dmPreview} numberOfLines={1}>
@@ -1817,6 +2042,14 @@ export function TeamChatScope({
         }}
       />
     </View>
+  );
+}
+
+export function TeamChatScope(props: Props) {
+  return (
+    <NetworkTabErrorBoundary>
+      <TeamChatScopeView {...props} />
+    </NetworkTabErrorBoundary>
   );
 }
 
@@ -2006,6 +2239,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 28,
     gap: 10,
   },
+  threadEmptyReport: {
+    alignItems: "stretch",
+    paddingTop: 12,
+    paddingHorizontal: 10,
+    paddingBottom: 16,
+  },
   emptyTitle: {
     fontSize: 16,
     fontWeight: "700",
@@ -2088,6 +2327,16 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: "#F3F4F6",
+  },
+  deletedRow: {
+    paddingHorizontal: 52,
+    paddingVertical: 6,
+  },
+  deletedText: {
+    fontSize: 11,
+    fontWeight: "400",
+    fontStyle: "italic",
+    color: Theme.textMutedDemo,
   },
   failedRow: {
     paddingHorizontal: 56,

@@ -1170,6 +1170,7 @@ export function ConnectionsView({
         keyExtractor={(item) => `${item.role}-${item.id}`}
         renderItem={renderHubConnectionListCard}
         onVisiblePageChange={onVisiblePageChange}
+        contentPaddingHorizontal={isMobileHub ? 12 : NETWORK_HUB_GRID_ROW_PADDING_H}
       />
     );
 

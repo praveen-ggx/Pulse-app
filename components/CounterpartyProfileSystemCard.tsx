@@ -29,8 +29,13 @@ import { resolveSupplierVaultDocType } from "@/features/suppliers/utils/supplier
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import FontAwesome from "@expo/vector-icons/FontAwesome";
 import { ClientProfileHubsEditSection } from "@/features/clients/components/ClientProfileHubsEditSection";
+import {
+  PartyProfileCompactChrome,
+  type PartyProfileChromeModel,
+} from "@/features/party/components/PartyProfileCompactChrome";
 import { ClientProfileAgreementSection } from "@/features/clients/components/ClientProfileAgreementSection";
 import { ClientProfileLanesEditSection } from "@/features/clients/components/ClientProfileLanesEditSection";
+import { PartyLaneRouteCard } from "@/features/party/components/PartyLaneRouteCard";
 import { ClientProfileFinanceStatementSection } from "@/features/clients/components/ClientProfileFinanceStatementSection";
 import { ClientProfileMarginAnalysisSection } from "@/features/clients/components/ClientProfileMarginAnalysisSection";
 import { ClientProfilePerformanceSection } from "@/features/clients/components/ClientProfilePerformanceSection";
@@ -98,6 +103,37 @@ function spocContactValue(phone: string | null | undefined): string {
   const value = (phone ?? "").trim();
   if (/^linked-/i.test(value)) return "";
   return value;
+}
+
+function dedupeCommaParts(value: string): string {
+  const parts = value
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const seen = new Set<string>();
+  const unique: string[] = [];
+  for (const part of parts) {
+    const key = part.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    unique.push(part);
+  }
+  return unique.join(", ");
+}
+
+function hubOverviewPlace(
+  hub: ProfileWarehouse,
+  ext?: ClientWarehouseExtended,
+): { title: string; place: string; pin: string } {
+  const title = (hub.name || ext?.name || "Hub").trim();
+  const city = (ext?.city ?? "").trim();
+  const state = (ext?.state ?? "").trim();
+  const pin = (ext?.pincode ?? "").trim();
+  const cityState = [city, state].filter(Boolean).join(", ");
+  const raw = dedupeCommaParts((hub.address || ext?.address || "").trim());
+  const place = cityState || raw || "Location not set";
+  const pinFromRaw = !pin && /\b\d{6}\b/.test(raw) ? (raw.match(/\b\d{6}\b/)?.[0] ?? "") : pin;
+  return { title, place, pin: pinFromRaw };
 }
 
 function dateDraft(value: string | null | undefined): string {
@@ -307,6 +343,8 @@ export type CounterpartyProfileSystemCardProps = {
   warehouses?: ProfileWarehouse[];
   contracts?: ProfileContract[];
   kycDocs?: ProfileKycDoc[];
+  /** Public-profile hero (ROLE CLIENT / TRUST TIER) in place of the compact identity strip. */
+  identityChrome?: PartyProfileChromeModel | null;
   /** Page header accessory, rendered beside the customer name. */
   headerSlot?: ReactNode;
   /** Extra fields rendered inside the Edit profile dialog (client page). */
@@ -519,6 +557,7 @@ export function CounterpartyProfileSystemCard({
   contracts = [],
   kycDocs = [],
   headerSlot,
+  identityChrome = null,
   editSlot,
   onClose,
   onEditPress,
@@ -570,6 +609,30 @@ export function CounterpartyProfileSystemCard({
   const analyticsPartyId =
     type === "client" ? clientId : type === "supplier" ? supplierId : undefined;
   const showAnalyticsTabs = Boolean(organizationId && analyticsPartyId);
+  const isPhonePage = isPage && !useExploreRail;
+  /** Phone party page: hero scrolls with body (public-profile pattern), tabs stick. */
+  const scrollHeroWithPage = isPhonePage && Boolean(identityChrome);
+
+  const compactPartyTabLabel = useCallback((id: ViewTab, label: string) => {
+    if (!isPhonePage) return label;
+    switch (id) {
+      case "HUBS":
+        return "Hubs";
+      case "CONTRACTS":
+        return "Lanes";
+      case "VAULT":
+        return "Docs";
+      case "FINANCE":
+        return "Finance";
+      case "PERFORMANCE":
+        return "Performance";
+      case "MARGIN":
+        return "Margin";
+      default:
+        return label;
+    }
+  }, [isPhonePage]);
+
   const analyticsPartyRole: "client" | "supplier" =
     type === "supplier" ? "supplier" : "client";
   const pageViewTabs = useMemo(
@@ -601,6 +664,15 @@ export function CounterpartyProfileSystemCard({
   const [isAsideResizing, setIsAsideResizing] = useState(false);
   const asideWidthRef = useRef(ASIDE_DEFAULT);
   const asideDragStartWidthRef = useRef(ASIDE_DEFAULT);
+  const tabScrollRef = useRef<ScrollView>(null);
+  const tabOffsetRef = useRef<Partial<Record<ViewTab, number>>>({});
+
+  useEffect(() => {
+    if (!isPhonePage) return;
+    const x = tabOffsetRef.current[viewTab];
+    if (x == null) return;
+    tabScrollRef.current?.scrollTo({ x: Math.max(0, x - 16), animated: true });
+  }, [isPhonePage, viewTab]);
 
   const clampAsideWidth = useCallback(
     (next: number) => {
@@ -1636,6 +1708,12 @@ export function CounterpartyProfileSystemCard({
         { paddingTop: isPage ? 0 : insets.top },
       ]}
     >
+      {scrollHeroWithPage ? null : isPage && identityChrome ? (
+        <PartyProfileCompactChrome
+          model={identityChrome}
+          onBack={onClose}
+        />
+      ) : (
       <View style={[styles.viewStickyHeader, isPage && styles.viewStickyHeaderPage]}>
         <View
           style={[
@@ -1703,12 +1781,14 @@ export function CounterpartyProfileSystemCard({
           </View>
         </View>
       </View>
+      )}
 
       {/* Compact identity chrome on all page tabs (including Overview) */}
-      {isPage ? (
+      {isPage && identityChrome ? null : isPage ? (
         <View
           style={[
             styles.pageCompactChrome,
+            !isWide && styles.pageCompactChromePhone,
             {
               paddingHorizontal: pagePad,
               width: "100%",
@@ -1716,6 +1796,13 @@ export function CounterpartyProfileSystemCard({
             },
           ]}
         >
+          <View
+            style={
+              !isWide
+                ? styles.pageCompactIdentityPhone
+                : styles.pageCompactIdentityWide
+            }
+          >
           <View style={styles.pageCompactAvatarRing}>
             <View style={[styles.avatarCircle, styles.pageCompactAvatar]}>
               {profileImageUri ? (
@@ -1737,7 +1824,10 @@ export function CounterpartyProfileSystemCard({
             <Text style={styles.pageCompactEyebrow} numberOfLines={1}>
               {headerTitle}
             </Text>
-            <Text style={styles.pageCompactName} numberOfLines={1}>
+            <Text
+              style={[styles.pageCompactName, !isWide && styles.pageCompactNamePhone]}
+              numberOfLines={isPhonePage ? 2 : 1}
+            >
               {organizationName}
             </Text>
             <View style={styles.pageCompactPillRow}>
@@ -1769,16 +1859,17 @@ export function CounterpartyProfileSystemCard({
               ) : null}
             </View>
           </View>
-          <View style={styles.pageCompactStats}>
-            <View style={styles.pageCompactStat}>
+          </View>
+          <View style={[styles.pageCompactStats, !isWide && styles.pageCompactStatsPhone]}>
+            <View style={[styles.pageCompactStat, !isWide && styles.pageCompactStatPhone]}>
               <Text style={styles.pageCompactStatLabel}>Hubs</Text>
               <Text style={styles.pageCompactStatValue}>{warehouses.length}</Text>
             </View>
-            <View style={styles.pageCompactStat}>
+            <View style={[styles.pageCompactStat, !isWide && styles.pageCompactStatPhone]}>
               <Text style={styles.pageCompactStatLabel}>Lanes</Text>
               <Text style={styles.pageCompactStatValue}>{contracts.length}</Text>
             </View>
-            <View style={styles.pageCompactStat}>
+            <View style={[styles.pageCompactStat, !isWide && styles.pageCompactStatPhone]}>
               <Text style={styles.pageCompactStatLabel}>Ready</Text>
               <Text style={styles.pageCompactStatValue}>{completion}%</Text>
             </View>
@@ -1786,7 +1877,7 @@ export function CounterpartyProfileSystemCard({
         </View>
       ) : null}
 
-      {showAnalyticsTabs && !useExploreRail ? (
+      {showAnalyticsTabs && !useExploreRail && !scrollHeroWithPage ? (
         <View
           style={[
             styles.viewTabBar,
@@ -1802,11 +1893,15 @@ export function CounterpartyProfileSystemCard({
         >
           {isPage ? (
           <ScrollView
+            ref={tabScrollRef}
             horizontal
             nestedScrollEnabled
-            showsHorizontalScrollIndicator
+            showsHorizontalScrollIndicator={false}
             style={[styles.viewTabScroll, styles.viewTabScrollPage]}
-            contentContainerStyle={styles.viewTabScrollPageContent}
+            contentContainerStyle={[
+              styles.viewTabScrollPageContent,
+              isPhonePage && styles.viewTabScrollPageContentPhone,
+            ]}
             keyboardShouldPersistTaps="handled"
           >
           {pageViewTabs.map((tab) => {
@@ -1814,9 +1909,13 @@ export function CounterpartyProfileSystemCard({
             return (
               <Pressable
                 key={tab.id}
+                onLayout={(event) => {
+                  tabOffsetRef.current[tab.id] = event.nativeEvent.layout.x;
+                }}
                 style={(state) => [
                   styles.viewTabChip,
                   styles.viewTabChipPage,
+                  isPhonePage && styles.viewTabChipPagePhone,
                   active && styles.viewTabChipActivePage,
                   !active &&
                     (state.pressed || Boolean((state as { hovered?: boolean }).hovered)) &&
@@ -1830,11 +1929,12 @@ export function CounterpartyProfileSystemCard({
                   style={[
                     styles.viewTabChipText,
                     styles.viewTabChipTextPage,
+                    isPhonePage && styles.viewTabChipTextPagePhone,
                     active && styles.viewTabChipTextActivePage,
                   ]}
                   numberOfLines={1}
                 >
-                  {tab.label}
+                  {compactPartyTabLabel(tab.id, tab.label)}
                 </Text>
               </Pressable>
             );
@@ -1894,7 +1994,7 @@ export function CounterpartyProfileSystemCard({
             maxWidth: undefined,
             alignSelf: "stretch",
             width: "100%",
-            paddingHorizontal: useExploreRail ? 0 : pagePad,
+            paddingHorizontal: useExploreRail || scrollHeroWithPage ? 0 : pagePad,
           },
         ]}
       >
@@ -1935,14 +2035,93 @@ export function CounterpartyProfileSystemCard({
 
       <ScrollView
         style={styles.viewScroll}
+        stickyHeaderIndices={scrollHeroWithPage && showAnalyticsTabs ? [1] : undefined}
         contentContainerStyle={[
           pageScrollContentStyle,
           useExploreRail && styles.viewScrollContentBesideNav,
+          scrollHeroWithPage && { paddingTop: 0 },
         ]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
       >
+        {scrollHeroWithPage && identityChrome ? (
+          <View
+            style={{
+              marginHorizontal: -pagePad,
+            }}
+          >
+            <PartyProfileCompactChrome
+              model={identityChrome}
+              onBack={onClose}
+            />
+          </View>
+        ) : null}
+        {scrollHeroWithPage && showAnalyticsTabs ? (
+          <View
+            style={[
+              styles.viewTabBar,
+              styles.viewTabBarPage,
+              {
+                marginHorizontal: -pagePad,
+                paddingHorizontal: pagePad,
+                maxWidth: undefined,
+                alignSelf: "stretch",
+                width: "100%",
+              },
+              !isWide && styles.viewTabBarPageNarrow,
+            ]}
+          >
+            <ScrollView
+              ref={tabScrollRef}
+              horizontal
+              nestedScrollEnabled
+              showsHorizontalScrollIndicator={false}
+              style={[styles.viewTabScroll, styles.viewTabScrollPage]}
+              contentContainerStyle={[
+                styles.viewTabScrollPageContent,
+                isPhonePage && styles.viewTabScrollPageContentPhone,
+              ]}
+              keyboardShouldPersistTaps="handled"
+            >
+              {pageViewTabs.map((tab) => {
+                const active = viewTab === tab.id;
+                return (
+                  <Pressable
+                    key={tab.id}
+                    onLayout={(event) => {
+                      tabOffsetRef.current[tab.id] = event.nativeEvent.layout.x;
+                    }}
+                    style={(state) => [
+                      styles.viewTabChip,
+                      styles.viewTabChipPage,
+                      isPhonePage && styles.viewTabChipPagePhone,
+                      active && styles.viewTabChipActivePage,
+                      !active &&
+                        (state.pressed || Boolean((state as { hovered?: boolean }).hovered)) &&
+                        styles.viewTabChipHover,
+                    ]}
+                    onPress={() => setViewTab(tab.id)}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: active }}
+                  >
+                    <Text
+                      style={[
+                        styles.viewTabChipText,
+                        styles.viewTabChipTextPage,
+                        isPhonePage && styles.viewTabChipTextPagePhone,
+                        active && styles.viewTabChipTextActivePage,
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {compactPartyTabLabel(tab.id, tab.label)}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
+        ) : null}
         {showAnalyticsTabs && organizationId && analyticsPartyId && viewTab === "FINANCE" ? (
           <>
             <ClientProfileFinanceStatementSection
@@ -2084,7 +2263,13 @@ export function CounterpartyProfileSystemCard({
                 isWide ? styles.pageRegistryRowWide : styles.twoColStack,
               ]}
             >
-              <View style={[styles.colBlock, styles.pageColBlock]}>
+              <View
+                style={[
+                  styles.colBlock,
+                  styles.pageColBlock,
+                  !isWide && styles.colBlockStack,
+                ]}
+              >
                 <View style={[styles.sectionHeadingRow, styles.pageSectionHeadingRow]}>
                   <Text style={[styles.sectionHeading, styles.pageSectionHeading]}>
                     Contact Registry
@@ -2095,7 +2280,7 @@ export function CounterpartyProfileSystemCard({
                       hitSlop={8}
                       style={styles.pageSectionAction}
                     >
-                      <Text style={styles.linkCta}>Manage hubs</Text>
+                      <Text style={styles.pageGhostLink}>Manage hubs</Text>
                     </TouchableOpacity>
                   ) : (
                     <View style={styles.pageSectionActionSpacer} />
@@ -2105,6 +2290,7 @@ export function CounterpartyProfileSystemCard({
                   style={[
                     styles.registryCard,
                     styles.pageRegistryCard,
+                    !isWide && mode !== "edit" && styles.pageRegistryCardPhone,
                     mode === "edit" && styles.pageRegistryCardEditing,
                   ]}
                 >
@@ -2182,6 +2368,50 @@ export function CounterpartyProfileSystemCard({
                         </View>
                       ))}
                     </>
+                  ) : !isWide ? (
+                    <>
+                      <View style={styles.phoneDossierHero}>
+                        <View style={styles.phoneDossierHeroIcon}>
+                          <FontAwesome
+                            name="building-o"
+                            size={14}
+                            color={Theme.textPrimaryDark}
+                          />
+                        </View>
+                        <View style={{ flex: 1, minWidth: 0 }}>
+                          <Text style={styles.pageFieldLabel}>
+                            {type === "client" ? "Client name" : "Partner name"}
+                          </Text>
+                          <Text style={styles.phoneDossierName} numberOfLines={2}>
+                            {organizationName.trim() || "—"}
+                          </Text>
+                        </View>
+                      </View>
+                      <View style={styles.phoneFactGrid}>
+                        <View style={styles.phoneFact}>
+                          <Text style={styles.pageFieldLabel}>
+                            {type === "client" ? "SPOC" : "Admin"}
+                          </Text>
+                          <Text style={styles.pageFieldValue} numberOfLines={2}>
+                            {(adminName ?? "").trim() || "—"}
+                          </Text>
+                        </View>
+                        <View style={styles.phoneFact}>
+                          <Text style={styles.pageFieldLabel}>
+                            {type === "client" ? "Contact" : "Phone"}
+                          </Text>
+                          <Text style={styles.pageFieldValue} numberOfLines={2}>
+                            {spocContactValue(phone) || "—"}
+                          </Text>
+                        </View>
+                        <View style={[styles.phoneFact, styles.phoneFactWide]}>
+                          <Text style={styles.pageFieldLabel}>Email</Text>
+                          <Text style={styles.pageFieldValue} numberOfLines={2}>
+                            {(email ?? "").trim() || "—"}
+                          </Text>
+                        </View>
+                      </View>
+                    </>
                   ) : (
                     (
                       type === "client"
@@ -2243,8 +2473,8 @@ export function CounterpartyProfileSystemCard({
                         >
                           <FontAwesome
                             name={item.icon}
-                            size={14}
-                            color={Theme.brandBlueInk}
+                            size={12}
+                            color={Theme.textMutedDemo}
                           />
                         </View>
                         <View style={{ flex: 1, minWidth: 0 }}>
@@ -2264,7 +2494,13 @@ export function CounterpartyProfileSystemCard({
                 </View>
               </View>
 
-              <View style={[styles.colBlock, styles.pageColBlock]}>
+              <View
+                style={[
+                  styles.colBlock,
+                  styles.pageColBlock,
+                  !isWide && styles.colBlockStack,
+                ]}
+              >
                 <View style={[styles.sectionHeadingRow, styles.pageSectionHeadingRow]}>
                   <Text style={[styles.sectionHeading, styles.pageSectionHeading]}>
                     {type === "client" ? "Commercial Identity" : "Tax Identity"}
@@ -2306,7 +2542,7 @@ export function CounterpartyProfileSystemCard({
                         accessibilityRole="button"
                         accessibilityLabel="Edit commercial identity"
                       >
-                        <FontAwesome name="pencil" size={11} color={Theme.buttonPrimaryText} />
+                        <FontAwesome name="pencil" size={9} color={Theme.textPrimaryDark} />
                         <Text style={styles.inlineEditBtnText}>Edit</Text>
                       </TouchableOpacity>
                     )
@@ -2318,6 +2554,7 @@ export function CounterpartyProfileSystemCard({
                   style={[
                     styles.registryCard,
                     styles.pageRegistryCard,
+                    !isWide && mode !== "edit" && styles.pageRegistryCardPhone,
                     mode === "edit" && styles.pageRegistryCardEditing,
                   ]}
                 >
@@ -2448,6 +2685,60 @@ export function CounterpartyProfileSystemCard({
                         <Text style={styles.inlineEditError}>{editError}</Text>
                       ) : null}
                     </>
+                  ) : !isWide ? (
+                    <>
+                      <View style={styles.phoneFactGrid}>
+                        <View style={styles.phoneFact}>
+                          <Text style={styles.pageFieldLabel}>GST</Text>
+                          <Text style={styles.pageFieldValue} numberOfLines={2}>
+                            {(gstNumber ?? "").trim() || "—"}
+                          </Text>
+                        </View>
+                        <View style={styles.phoneFact}>
+                          <Text style={styles.pageFieldLabel}>PAN</Text>
+                          <Text style={styles.pageFieldValue} numberOfLines={2}>
+                            {(panNumber ?? "").trim() || "—"}
+                          </Text>
+                        </View>
+                        {type === "client" ? (
+                          <>
+                            <View style={styles.phoneFact}>
+                              <Text style={styles.pageFieldLabel}>Valid from</Text>
+                              <Text style={styles.pageFieldValue} numberOfLines={1}>
+                                {formatDdMmYyyy(dateDraft(validFrom)) || "—"}
+                              </Text>
+                            </View>
+                            <View style={styles.phoneFact}>
+                              <Text style={styles.pageFieldLabel}>Valid to</Text>
+                              <Text style={styles.pageFieldValue} numberOfLines={1}>
+                                {formatDdMmYyyy(dateDraft(validTo)) || "—"}
+                              </Text>
+                            </View>
+                          </>
+                        ) : (
+                          <>
+                            <View style={styles.phoneFact}>
+                              <Text style={styles.pageFieldLabel}>Partner type</Text>
+                              <Text style={styles.pageFieldValue} numberOfLines={1}>
+                                {isIntegrated ? "Integrated" : "Offline"}
+                              </Text>
+                            </View>
+                            <View style={styles.phoneFact}>
+                              <Text style={styles.pageFieldLabel}>Region</Text>
+                              <Text style={styles.pageFieldValue} numberOfLines={1}>
+                                {isPrimaryRegion(primaryRegion) ? primaryRegion : "—"}
+                              </Text>
+                            </View>
+                          </>
+                        )}
+                        <View style={[styles.phoneFact, styles.phoneFactWide, styles.phoneFactLast]}>
+                          <Text style={styles.pageFieldLabel}>Billing address</Text>
+                          <Text style={styles.pageFieldValue} numberOfLines={4}>
+                            {(billingAddress ?? "").trim() || "—"}
+                          </Text>
+                        </View>
+                      </View>
+                    </>
                   ) : (
                     <>
                       {(
@@ -2503,9 +2794,7 @@ export function CounterpartyProfileSystemCard({
                           key={item.label}
                           style={[
                             styles.identityFieldRow,
-                            index === arr.length - 1 &&
-                              type !== "client" &&
-                              styles.identityFieldRowLast,
+                            index === arr.length - 1 && styles.identityFieldRowLast,
                           ]}
                         >
                           <Text style={styles.pageFieldLabel}>{item.label}</Text>
@@ -2514,44 +2803,6 @@ export function CounterpartyProfileSystemCard({
                           </Text>
                         </View>
                       ))}
-                      {type === "client" ? (
-                        <View style={[styles.identityFieldRow, styles.identityFieldRowLast]}>
-                          <Text style={styles.pageFieldLabel}>Operations Hubs</Text>
-                          {warehouses.length === 0 ? (
-                            <Text style={styles.pageFieldValue}>—</Text>
-                          ) : (
-                            <View style={styles.hubChipWrap}>
-                              {warehouses.map((hub) => {
-                                const title = hub.name.trim() || "Hub";
-                                const addr = hub.address.trim();
-                                return (
-                                  <Pressable
-                                    key={hub.id}
-                                    onPress={() => setViewTab("HUBS")}
-                                    style={styles.hubChip}
-                                  >
-                                    <FontAwesome
-                                      name="archive"
-                                      size={11}
-                                      color={Theme.driverEmerald}
-                                    />
-                                    <View style={{ flex: 1, minWidth: 0 }}>
-                                      <Text style={styles.hubChipTitle} numberOfLines={1}>
-                                        {title}
-                                      </Text>
-                                      {addr ? (
-                                        <Text style={styles.hubChipAddr} numberOfLines={1}>
-                                          {addr}
-                                        </Text>
-                                      ) : null}
-                                    </View>
-                                  </Pressable>
-                                );
-                              })}
-                            </View>
-                          )}
-                        </View>
-                      ) : null}
                     </>
                   )}
                 </View>
@@ -2560,17 +2811,76 @@ export function CounterpartyProfileSystemCard({
 
             {type === "client" ? (
             <>
+            <View style={styles.overviewSection}>
+              <View style={[styles.blockHeadingRow, styles.overviewHeadingRow]}>
+                <View style={styles.overviewTitleWrap}>
+                  <Text style={[styles.overviewSectionTitle, styles.pageSectionHeading]}>
+                    Operations hubs
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  onPress={() => setViewTab("HUBS")}
+                  hitSlop={8}
+                  style={styles.pageGhostBtn}
+                  activeOpacity={0.85}
+                >
+                  <Text style={styles.pageGhostLink}>Manage</Text>
+                </TouchableOpacity>
+              </View>
+              {warehouses.length === 0 ? (
+                <Text style={styles.emptyMuted}>No hubs on file.</Text>
+              ) : (
+                <View style={styles.hubChipWrap}>
+                  {warehouses.map((hub) => {
+                    const ext = editableWarehouses.find((row) => row.id === hub.id);
+                    const place = hubOverviewPlace(hub, ext);
+                    return (
+                      <Pressable
+                        key={hub.id}
+                        onPress={() => setViewTab("HUBS")}
+                        style={styles.hubChip}
+                      >
+                        <View style={styles.hubChipIcon}>
+                          <FontAwesome
+                            name="archive"
+                            size={11}
+                            color={Theme.textMutedDemo}
+                          />
+                        </View>
+                        <View style={{ flex: 1, minWidth: 0 }}>
+                          <Text style={styles.hubChipTitle} numberOfLines={1}>
+                            {place.title}
+                          </Text>
+                          <Text style={styles.hubChipAddr} numberOfLines={1}>
+                            {place.place}
+                          </Text>
+                        </View>
+                        {place.pin ? (
+                          <View style={styles.hubChipPin}>
+                            <Text style={styles.hubChipPinLabel}>PIN</Text>
+                            <Text style={styles.hubChipPinValue}>{place.pin}</Text>
+                          </View>
+                        ) : null}
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              )}
+            </View>
+            <View style={styles.overviewSection}>
             <View style={[styles.blockHeadingRow, styles.overviewHeadingRow]}>
               <View style={styles.overviewTitleWrap}>
-                <Text style={styles.overviewSectionTitle}>Lanes</Text>
+                <Text style={[styles.overviewSectionTitle, styles.pageSectionHeading]}>
+                  Lanes
+                </Text>
               </View>
               <TouchableOpacity
                 onPress={() => setViewTab("CONTRACTS")}
                 hitSlop={8}
-                style={styles.secondaryAction}
+                style={styles.pageGhostBtn}
                 activeOpacity={0.85}
               >
-                <Text style={styles.secondaryActionText}>View Rate Cards</Text>
+                <Text style={styles.pageGhostLink}>View rate cards</Text>
               </TouchableOpacity>
             </View>
             <View
@@ -2633,61 +2943,49 @@ export function CounterpartyProfileSystemCard({
             {filteredContracts.length === 0 ? (
               <Text style={styles.emptyMuted}>No lane contracts on file.</Text>
             ) : (
-              <View style={styles.laneList}>
-                {filteredContracts.map((cnt, idx) => (
-                  <Pressable
-                    key={cnt.id}
-                    style={(state) => [
-                      styles.laneCard,
-                      !isWide && styles.laneCardNarrow,
-                      idx === filteredContracts.length - 1 && styles.laneCardLast,
-                      (state.pressed || Boolean((state as { hovered?: boolean }).hovered)) &&
-                        styles.laneCardHover,
-                    ]}
-                  >
-                    {isWide ? (
-                      <>
-                        <FontAwesome name="map-marker" size={12} color={Theme.textMuted} />
-                        <Text style={styles.laneCardRoute} numberOfLines={1}>
-                          {cnt.pickup}
-                          <Text style={styles.laneCardArrow}>{" → "}</Text>
-                          {cnt.destination}
+              <View style={[styles.laneList, !isWide && styles.phoneLaneDeck]}>
+                {filteredContracts.map((cnt, idx) =>
+                  !isWide ? (
+                    <PartyLaneRouteCard
+                      key={cnt.id}
+                      origin={cnt.pickup}
+                      destination={cnt.destination}
+                      vehicleLabel={(cnt.vehicleType ?? "").trim() || "—"}
+                      rateLabel={`₹${Math.round(cnt.price).toLocaleString("en-IN")}`}
+                      last={idx === filteredContracts.length - 1}
+                      onPress={() => setViewTab("CONTRACTS")}
+                    />
+                  ) : (
+                    <Pressable
+                      key={cnt.id}
+                      onPress={() => setViewTab("CONTRACTS")}
+                      style={(state) => [
+                        styles.laneCard,
+                        idx === filteredContracts.length - 1 && styles.laneCardLast,
+                        (state.pressed || Boolean((state as { hovered?: boolean }).hovered)) &&
+                          styles.laneCardHover,
+                      ]}
+                    >
+                      <FontAwesome name="map-marker" size={12} color={Theme.textMuted} />
+                      <Text style={styles.laneCardRoute} numberOfLines={1}>
+                        {cnt.pickup}
+                        <Text style={styles.laneCardArrow}>{" → "}</Text>
+                        {cnt.destination}
+                      </Text>
+                      <View style={styles.laneTruckChip}>
+                        <Text style={styles.laneCardTruck} numberOfLines={1}>
+                          {(cnt.vehicleType ?? "").trim() || "—"}
                         </Text>
-                        <View style={styles.laneTruckChip}>
-                          <Text style={styles.laneCardTruck} numberOfLines={1}>
-                            {(cnt.vehicleType ?? "").trim() || "—"}
-                          </Text>
-                        </View>
-                        <Text style={styles.laneCardRate}>
-                          ₹{Math.round(cnt.price).toLocaleString("en-IN")}
-                        </Text>
-                      </>
-                    ) : (
-                      <>
-                        <View style={styles.laneCardTopNarrow}>
-                          <FontAwesome name="map-marker" size={12} color={Theme.textMuted} />
-                          <Text style={styles.laneCardRouteNarrow} numberOfLines={2}>
-                            {cnt.pickup}
-                            <Text style={styles.laneCardArrow}>{" → "}</Text>
-                            {cnt.destination}
-                          </Text>
-                        </View>
-                        <View style={styles.laneCardMetaNarrow}>
-                          <View style={styles.laneTruckChip}>
-                            <Text style={styles.laneCardTruck} numberOfLines={1}>
-                              {(cnt.vehicleType ?? "").trim() || "—"}
-                            </Text>
-                          </View>
-                          <Text style={styles.laneCardRateNarrow}>
-                            ₹{Math.round(cnt.price).toLocaleString("en-IN")}
-                          </Text>
-                        </View>
-                      </>
-                    )}
-                  </Pressable>
-                ))}
+                      </View>
+                      <Text style={styles.laneCardRate}>
+                        ₹{Math.round(cnt.price).toLocaleString("en-IN")}
+                      </Text>
+                    </Pressable>
+                  ),
+                )}
               </View>
             )}
+            </View>
             </>
             ) : null}
           </View>
@@ -3442,9 +3740,9 @@ const styles = StyleSheet.create({
     color: Theme.textOnPrimary,
   },
   viewTabBarPage: {
-    backgroundColor: Theme.cardWhite,
-    borderBottomWidth: 1,
-    borderBottomColor: Theme.borderInput,
+    backgroundColor: Theme.screenBackground,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Theme.borderLight,
     paddingTop: 0,
     paddingBottom: 0,
   },
@@ -3633,21 +3931,46 @@ const styles = StyleSheet.create({
     width: "100%",
   },
   pageSectionHeadingRow: {
-    minHeight: 36,
-    marginBottom: 10,
+    minHeight: 24,
+    marginBottom: 8,
     width: "100%",
+    alignItems: "center",
   },
   pageSectionHeading: {
     flex: 1,
     minWidth: 0,
+    fontSize: 8,
+    fontWeight: "600",
+    fontStyle: "italic",
+    color: Theme.textMutedDemo,
+    letterSpacing: 0.9,
+    textTransform: "uppercase",
+  },
+  pageGhostLink: {
+    fontSize: 8,
+    fontWeight: "600",
+    fontStyle: "italic",
+    color: Theme.textSecondary,
+    letterSpacing: 0.2,
+    textTransform: "uppercase",
+  },
+  pageGhostBtn: {
+    minHeight: 22,
+    paddingHorizontal: 8,
+    borderRadius: 11,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+    backgroundColor: Theme.screenBackground,
+    alignItems: "center",
+    justifyContent: "center",
   },
   pageSectionAction: {
     marginLeft: "auto",
     flexShrink: 0,
   },
   pageSectionActionSpacer: {
-    width: 72,
-    height: 32,
+    width: 48,
+    height: 22,
   },
   pageCompactChrome: {
     flexDirection: "row",
@@ -3659,6 +3982,45 @@ const styles = StyleSheet.create({
     backgroundColor: Theme.cardWhite,
     borderBottomWidth: 1,
     borderBottomColor: Theme.brandBlue,
+    width: "100%",
+  },
+  pageCompactChromePhone: {
+    flexDirection: "column",
+    alignItems: "stretch",
+    flexWrap: "nowrap",
+    gap: 12,
+    paddingTop: 10,
+    paddingBottom: 14,
+  },
+  pageCompactIdentityPhone: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    width: "100%",
+    minWidth: 0,
+  },
+  pageCompactIdentityWide: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+    flex: 1,
+    minWidth: 0,
+  },
+  pageCompactNamePhone: {
+    fontSize: 16,
+    lineHeight: 21,
+    letterSpacing: -0.3,
+  },
+  pageCompactStatsPhone: {
+    width: "100%",
+    marginLeft: 0,
+    flexShrink: 1,
+    gap: 8,
+  },
+  pageCompactStatPhone: {
+    flex: 1,
+    minWidth: 0,
+    paddingHorizontal: 6,
   },
   pageCompactAvatarRing: {
     padding: 3,
@@ -3706,8 +4068,10 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    flexShrink: 0,
+    flexShrink: 1,
+    flexGrow: 0,
     marginLeft: "auto",
+    minWidth: 0,
   },
   pageCompactStat: {
     minWidth: 60,
@@ -3733,89 +4097,185 @@ const styles = StyleSheet.create({
     color: Theme.brandBlueInk,
   },
   hubChipWrap: {
-    marginTop: 8,
     gap: 8,
+    width: "100%",
   },
   hubChip: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: 10,
     paddingVertical: 10,
     paddingHorizontal: 12,
     borderRadius: 14,
-    backgroundColor: Theme.driverEmeraldMuted,
+    backgroundColor: Theme.surfaceForm,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: Theme.driverEmeraldBorderSoft,
+    borderColor: Theme.borderLight,
+    width: "100%",
+  },
+  hubChipIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: Theme.screenBackground,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
   },
   hubChipTitle: {
-    fontSize: 13,
-    fontWeight: "800",
+    fontSize: 12,
+    fontWeight: "600",
+    fontStyle: "italic",
     color: Theme.textPrimaryDark,
+    letterSpacing: -0.1,
   },
   hubChipAddr: {
-    fontSize: 11,
+    fontSize: 9,
+    fontWeight: "400",
+    fontStyle: "italic",
+    color: Theme.textMutedDemo,
+    marginTop: 1,
+    lineHeight: 12,
+  },
+  hubChipPin: {
+    alignItems: "flex-end",
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 11,
+    backgroundColor: Theme.screenBackground,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+  },
+  hubChipPinLabel: {
+    fontSize: 7,
     fontWeight: "600",
-    color: Theme.textMuted,
-    marginTop: 2,
+    fontStyle: "italic",
+    color: Theme.textMutedDemo,
+    letterSpacing: 0.35,
+  },
+  hubChipPinValue: {
+    fontSize: 11,
+    fontWeight: "700",
+    fontStyle: "italic",
+    color: Theme.textPrimaryDark,
   },
   pageRegistryRow: {
-    marginBottom: 18,
+    marginBottom: 12,
     width: "100%",
     alignSelf: "stretch",
   },
   pageRegistryCard: {
     flex: 1,
-    borderRadius: 14,
+    borderRadius: 18,
     borderWidth: 1,
-    borderColor: Theme.brandBlue,
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    backgroundColor: Theme.cardWhite,
+    borderColor: Theme.borderLight,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    backgroundColor: Theme.screenBackground,
     gap: 0,
   },
-  pageRegistryCardEditing: {
-    borderColor: Theme.brandBlue,
-    backgroundColor: Theme.brandBlueMist,
+  pageRegistryCardPhone: {
+    paddingHorizontal: 0,
+    paddingVertical: 0,
+    overflow: "hidden",
+  },
+  phoneDossierHero: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 12,
     paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Theme.borderLight,
+  },
+  phoneDossierHeroIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: Theme.surfaceForm,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  phoneDossierName: {
+    fontSize: 16,
+    fontWeight: "700",
+    fontStyle: "italic",
+    color: Theme.textPrimaryDark,
+    letterSpacing: -0.3,
+    lineHeight: 20,
+  },
+  phoneFactGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+  },
+  phoneFact: {
+    width: "50%",
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Theme.borderLight,
+    borderRightWidth: StyleSheet.hairlineWidth,
+    borderRightColor: Theme.borderLight,
+  },
+  phoneFactWide: {
+    width: "100%",
+    borderRightWidth: 0,
+  },
+  phoneFactLast: {
+    borderBottomWidth: 0,
+  },
+  phoneLaneDeck: {
+    borderRadius: 18,
+    borderColor: Theme.borderLight,
+    backgroundColor: Theme.screenBackground,
+  },
+  pageRegistryCardEditing: {
+    borderColor: Theme.borderLight,
+    backgroundColor: Theme.surfaceForm,
+    paddingVertical: 10,
     gap: 4,
   },
   pageRegistryRowItem: {
     gap: 10,
     paddingVertical: 10,
-    borderBottomColor: Theme.brandBlue,
+    borderBottomColor: Theme.borderLight,
   },
   registryIconWrapPageSized: {
     width: 32,
     height: 32,
     borderRadius: 10,
-    backgroundColor: Theme.brandBlueSoft,
-    borderWidth: 1,
-    borderColor: Theme.brandBlue,
+    backgroundColor: Theme.screenBackground,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
   },
   pageFieldLabel: {
-    fontSize: 10,
-    fontWeight: "800",
-    color: Theme.textMuted,
+    fontSize: 7,
+    fontWeight: "600",
+    fontStyle: "italic",
+    color: Theme.textMutedDemo,
     textTransform: "uppercase",
-    letterSpacing: 0.5,
-    marginBottom: 2,
+    letterSpacing: 0.35,
+    marginBottom: 1,
   },
   pageFieldValue: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: Theme.brandBlueInk,
-    lineHeight: 18,
+    fontSize: 12,
+    fontWeight: "600",
+    color: Theme.textPrimaryDark,
+    lineHeight: 16,
+    letterSpacing: -0.1,
     textTransform: "none",
   },
   identityFieldRow: {
     paddingVertical: 10,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Theme.brandBlue,
+    borderBottomColor: Theme.borderLight,
     gap: 2,
   },
   identityFieldRowLast: {
     borderBottomWidth: 0,
-    paddingBottom: 6,
+    paddingBottom: 8,
   },
   registryIconWrapEdit: {
     width: 32,
@@ -3828,20 +4288,22 @@ const styles = StyleSheet.create({
   inlineEditBtn: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: Theme.buttonPrimaryRadius,
-    backgroundColor: Theme.brandBlue,
-    borderWidth: Theme.buttonPrimaryBorderWidth,
-    borderColor: Theme.buttonPrimaryBorder,
+    gap: 5,
+    minHeight: 22,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 11,
+    backgroundColor: Theme.screenBackground,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
   },
   inlineEditBtnText: {
-    fontSize: 10,
-    fontWeight: "800",
-    color: Theme.buttonPrimaryText,
+    fontSize: 8,
+    fontWeight: "600",
+    fontStyle: "italic",
+    color: Theme.textPrimaryDark,
     textTransform: "uppercase",
-    letterSpacing: 0.3,
+    letterSpacing: 0.2,
   },
   inlineEditActions: {
     flexDirection: "row",
@@ -3935,6 +4397,23 @@ const styles = StyleSheet.create({
     paddingRight: 40,
     flexGrow: 0,
   },
+  viewTabScrollPageContentPhone: {
+    gap: 0,
+    minHeight: 32,
+    paddingLeft: 2,
+    paddingRight: 20,
+  },
+  viewTabChipPagePhone: {
+    minHeight: 32,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  viewTabChipTextPagePhone: {
+    fontSize: 9,
+    fontWeight: "600",
+    fontStyle: "italic",
+    letterSpacing: 0.15,
+  },
   viewTabTrack: {
     flexDirection: "row",
     alignItems: "center",
@@ -3955,13 +4434,13 @@ const styles = StyleSheet.create({
   },
   viewTabChipPage: {
     borderWidth: 0,
-    borderBottomWidth: 2,
+    borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: "transparent",
     borderRadius: 0,
     backgroundColor: "transparent",
-    minHeight: 40,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
+    minHeight: 32,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
     justifyContent: "center",
     flexShrink: 0,
   },
@@ -3970,18 +4449,19 @@ const styles = StyleSheet.create({
   },
   viewTabChipActivePage: {
     backgroundColor: "transparent",
-    borderBottomColor: Theme.brandBlueInk,
+    borderBottomColor: Theme.textPrimaryDark,
   },
   viewTabChipTextPage: {
-    fontSize: 13,
+    fontSize: 9,
     fontWeight: "600",
-    letterSpacing: 0,
+    fontStyle: "italic",
+    letterSpacing: 0.15,
     textTransform: "none",
-    color: Theme.textRouteCard,
+    color: Theme.textMutedDemo,
   },
   viewTabChipTextActivePage: {
-    color: Theme.brandBlueInk,
-    fontWeight: "700",
+    color: Theme.textPrimaryDark,
+    fontWeight: "600",
   },
   iconBtn: {
     width: 44,
@@ -4051,7 +4531,7 @@ const styles = StyleSheet.create({
     textTransform: "none",
     color: Theme.buttonPrimaryText,
   },
-  viewScroll: { flex: 1 },
+  viewScroll: { flex: 1, minWidth: 0 },
   viewScrollContent: {
     paddingHorizontal: 16,
     paddingTop: 16,
@@ -4390,8 +4870,20 @@ const styles = StyleSheet.create({
     borderLeftWidth: StyleSheet.hairlineWidth,
     borderLeftColor: Theme.borderInput,
   },
-  twoColStack: { flexDirection: "column" },
+  twoColStack: {
+    flexDirection: "column",
+    flexWrap: "nowrap",
+    alignItems: "stretch",
+    width: "100%",
+  },
   colBlock: { flex: 1, minWidth: 0 },
+  colBlockStack: {
+    flexGrow: 0,
+    flexShrink: 0,
+    flexBasis: "auto",
+    width: "100%",
+    maxWidth: "100%",
+  },
   colBlockNarrow: { flex: 0.95 },
   colBlockWide: { flex: 1.05 },
   colBlockThird: { flex: 1, minWidth: 0 },
@@ -4504,20 +4996,28 @@ const styles = StyleSheet.create({
   registryLabelPage: { fontSize: 8, letterSpacing: 0.3, marginBottom: 0 },
   registryValue: { fontSize: 16, fontWeight: "700", color: Theme.textPrimary },
   registryValuePage: { fontSize: 12, fontWeight: "600", color: Theme.textPrimaryDark, lineHeight: 15 },
-  overviewBlock: { gap: 14, marginBottom: 4, width: "100%", alignSelf: "stretch" },
-  overviewBlockNarrow: { gap: 14, marginBottom: 8 },
-  overviewHeadingRow: { marginBottom: 0, minHeight: 0 },
+  overviewBlock: { gap: 12, marginBottom: 4, width: "100%", alignSelf: "stretch" },
+  overviewBlockNarrow: { gap: 12, marginBottom: 8 },
+  overviewSection: {
+    width: "100%",
+    gap: 10,
+    alignSelf: "stretch",
+  },
+  overviewHeadingRow: { marginBottom: 0, minHeight: 32, flexWrap: "wrap" },
   overviewTitleWrap: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
     minWidth: 0,
+    flex: 1,
   },
   overviewSectionTitle: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: Theme.textPrimaryDark,
-    letterSpacing: 0.2,
+    fontSize: 8,
+    fontWeight: "600",
+    fontStyle: "italic",
+    color: Theme.textMutedDemo,
+    letterSpacing: 0.9,
+    textTransform: "uppercase",
   },
   overviewLaneToolbar: {
     flexDirection: "row",
@@ -4545,6 +5045,12 @@ const styles = StyleSheet.create({
   overviewLaneCountNarrow: {
     alignSelf: "flex-end",
     paddingHorizontal: 2,
+    fontSize: 8,
+    fontWeight: "600",
+    fontStyle: "italic",
+    color: Theme.textMutedDemo,
+    letterSpacing: 0.6,
+    textTransform: "uppercase",
   },
   detailGrid: {
     width: "100%",
@@ -4607,11 +5113,11 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    paddingVertical: 8,
+    paddingVertical: 10,
     paddingHorizontal: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Theme.borderInput,
-    backgroundColor: Theme.cardWhite,
+    borderBottomColor: Theme.borderLight,
+    backgroundColor: Theme.screenBackground,
   },
   laneCardNarrow: {
     flexDirection: "column",
@@ -4638,17 +5144,21 @@ const styles = StyleSheet.create({
   laneCardRoute: {
     flex: 1,
     minWidth: 0,
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: "600",
+    fontStyle: "italic",
     color: Theme.textPrimaryDark,
+    letterSpacing: -0.1,
   },
   laneCardRouteNarrow: {
     flex: 1,
     minWidth: 0,
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: "600",
+    fontStyle: "italic",
     color: Theme.textPrimaryDark,
-    lineHeight: 18,
+    lineHeight: 16,
+    letterSpacing: -0.1,
   },
   laneCardArrow: {
     fontSize: 12,
@@ -4709,6 +5219,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 0,
     gap: 8,
     minHeight: 18,
+    flexWrap: "wrap",
+    width: "100%",
   },
   blockHeadingRowDense: {
     marginBottom: 4,
@@ -5053,7 +5565,12 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   badgeText: { fontSize: 10, fontWeight: "900", textTransform: "uppercase", letterSpacing: -0.2 },
-  emptyMuted: { fontSize: 12, color: Theme.textMuted, fontWeight: "500" },
+  emptyMuted: {
+    fontSize: 9,
+    fontStyle: "italic",
+    color: Theme.textMutedDemo,
+    fontWeight: "400",
+  },
   emptyMutedPadded: { fontSize: 12, color: Theme.textMuted, fontWeight: "500", padding: 14 },
   editorRoot: { flex: 1, backgroundColor: Theme.cardWhite },
   editorHeader: {

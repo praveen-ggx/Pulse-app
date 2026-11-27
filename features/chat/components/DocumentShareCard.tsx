@@ -1,7 +1,10 @@
 import React, { useMemo, useState } from "react";
 import { Alert, StyleSheet, Text, View } from "react-native";
 import type { TripMessageRow } from "../types/chat.types";
-import { resolveChatDocumentStorageUrl } from "../utils/resolveChatDocumentUrl.util";
+import {
+  resolveChatDocumentStorageUrl,
+  tryChatDocumentBlobObjectUrl,
+} from "../utils/resolveChatDocumentUrl.util";
 import { resolveDocumentShareDisplay } from "../utils/documentShareDisplay.util";
 import { ChatSlackDocumentAttachment } from "./shared/ChatSlackDocumentAttachment";
 import { useDocumentPreview } from "./DocumentPreviewModal";
@@ -38,8 +41,12 @@ export function DocumentShareCard({ message, isOwn, inline = false }: DocumentSh
   const handleOpen = async () => {
     setOpening(true);
     try {
-      const url =
+      let url =
         linkUri ?? (await resolveChatDocumentStorageUrl(display.storagePath));
+      if (!url) {
+        const blob = await tryChatDocumentBlobObjectUrl(display.storagePath);
+        url = blob?.url ?? null;
+      }
       if (url) {
         if (!linkUri) setLinkUri(url);
         await openPreview(url, display.mimeType, display.documentName);

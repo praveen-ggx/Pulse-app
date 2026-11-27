@@ -188,7 +188,7 @@ function SupplierPartyDetailSidebar({ bundle, kycScore, perfScore, onTabChange, 
           <Text style={supplierStyles.sidebarActionBtnText}>Contracts ({bundle.contracts.length})</Text>
         </Pressable>
         <Pressable style={supplierStyles.sidebarActionBtn} onPress={() => onTabChange("finance")} accessibilityRole="button">
-          <Text style={[supplierStyles.sidebarActionBtnText, { fontSize: 13 }]}>₹</Text>
+          <Text style={supplierStyles.sidebarActionBtnText}>₹</Text>
           <Text style={supplierStyles.sidebarActionBtnText}>Ledger</Text>
         </Pressable>
         {onEdit ? (

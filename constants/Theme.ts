@@ -223,6 +223,10 @@ export const Theme = {
   /** Compact ghost/primary action buttons (notifications + compliance). */
   actionBtnInk: "#181C32",
   actionBtnGhostBorder: "#DBDFE9",
+  actionBtnHeight: 26,
+  actionBtnHeightRow: 30,
+  actionBtnRadius: 6,
+  actionBtnFontSize: 10,
   /** Text/icons on dark/black filled CTAs (hub grid, registry, matte black). Not pastel-blue pills. */
   buttonDarkText: "#ffffff",
   fabBackground: "#151515",

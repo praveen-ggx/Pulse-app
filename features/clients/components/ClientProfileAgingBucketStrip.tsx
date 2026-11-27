@@ -2,6 +2,7 @@
  * Receivable aging — segmented filter strip (tap bucket to filter AR).
  */
 import Theme from "@/constants/Theme";
+import { partyPageChrome } from "@/features/party/components/partyProfilePageChrome";
 import type {
   AgingBucketKey,
   ClientPaymentAging,
@@ -84,7 +85,7 @@ export function ClientProfileAgingBucketStrip({
       <View style={styles.head}>
         <View style={styles.headLeft}>
           <View style={styles.headIcon}>
-            <FontAwesome name="clock-o" size={11} color={Theme.brandBlueInk} />
+            <FontAwesome name="clock-o" size={11} color={Theme.textMutedDemo} />
           </View>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={[styles.title, compact && styles.titleSm]} numberOfLines={1}>
@@ -210,10 +211,7 @@ export function ClientProfileAgingBucketStrip({
 
 const styles = StyleSheet.create({
   wrap: {
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: Theme.brandBlue,
-    backgroundColor: Theme.cardWhite,
+    ...partyPageChrome.card,
     overflow: "hidden",
   },
   head: {
@@ -224,8 +222,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Theme.brandBlue,
-    backgroundColor: Theme.brandBlueMist,
+    borderBottomColor: Theme.borderLight,
+    backgroundColor: Theme.surfaceForm,
   },
   headLeft: {
     flexDirection: "row",
@@ -235,20 +233,12 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   headIcon: {
+    ...partyPageChrome.iconWrap,
     width: 26,
     height: 26,
     borderRadius: 8,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: Theme.brandBlueSoft,
-    borderWidth: 1,
-    borderColor: Theme.brandBlue,
   },
-  title: {
-    fontSize: 11,
-    fontWeight: "800",
-    color: Theme.brandBlueInk,
-  },
+  title: partyPageChrome.sectionTitle,
   titleSm: { fontSize: 10 },
   subtitle: {
     marginTop: 1,
@@ -341,18 +331,11 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     gap: 4,
   },
-  cellLabel: {
-    fontSize: 9,
-    fontWeight: "800",
-    color: Theme.textRouteCard,
-    letterSpacing: 0.2,
-  },
+  cellLabel: partyPageChrome.label,
   cellLabelSm: { fontSize: 8 },
   cellValue: {
-    fontSize: 13,
-    fontWeight: "800",
+    ...partyPageChrome.value,
     fontVariant: ["tabular-nums"],
-    color: Theme.brandBlueInk,
   },
   cellValueSm: { fontSize: 12 },
   cellMeta: {

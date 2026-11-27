@@ -1,8 +1,9 @@
-import { useLocalSearchParams } from "expo-router";
+import { Redirect, useLocalSearchParams, type Href } from "expo-router";
 
 import PublicProfileScreen from "@/features/public-profile/components/PublicProfileScreen";
 import { usePublicProfileEntity } from "@/features/public-profile/hooks/usePublicProfileEntity";
 import type { PublicProfileEntityType } from "@/features/public-profile/types";
+import { ROUTES } from "@/lib/routes";
 import { useSafeBack } from "@/lib/useSafeBack";
 
 type ParamShape = { type?: string | string[]; id?: string | string[] };
@@ -22,11 +23,16 @@ export default function PublicProfileRoute() {
   const entityType = pickParam(type) as PublicProfileEntityType;
   const entityId = pickParam(id);
   const isValidType = VALID_TYPES.includes(entityType);
+  const isCustomerDetail = entityType === "client" && Boolean(entityId);
 
   const { entity, loading, errorMessage } = usePublicProfileEntity(
-    isValidType ? entityType : null,
-    entityId || null,
+    isValidType && !isCustomerDetail ? entityType : null,
+    isCustomerDetail ? null : entityId || null,
   );
+
+  if (isCustomerDetail) {
+    return <Redirect href={ROUTES.clientProfile(entityId) as Href} />;
+  }
 
   const resolvedError =
     !isValidType || !entityId

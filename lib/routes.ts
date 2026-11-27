@@ -292,11 +292,17 @@ export const ROUTES = {
     if (!tab) return base;
     return `${base}?tab=${encodeURIComponent(tab)}` as const;
   },
-  /** Read-only party profile (client / supplier / driver) — connections hub avatar, chat, etc. */
+  /**
+   * Party profile. Customers always land on the management detail page
+   * (`/party/customers/:id`). Supplier / driver keep the public preview.
+   */
   publicProfile: (
     type: "client" | "supplier" | "driver",
     partyId: string,
-  ) => `/public-profile/${type}/${encodeURIComponent(partyId)}` as const,
+  ) =>
+    type === "client"
+      ? (`/party/customers/${encodeURIComponent(partyId)}` as const)
+      : (`/public-profile/${type}/${encodeURIComponent(partyId)}` as const),
   /** Finance entity detail (trips, cash flow). */
   clientDetail: (clientId: string, tab?: 'trips' | 'cash') => {
     const base = `/client/${encodeURIComponent(clientId)}` as const;

@@ -280,23 +280,16 @@ export function SupplierProfileOverviewPanel({
         }}
         disabled={importing}
         style={[
-          {
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 6,
-            backgroundColor: METRONIC.link,
-            paddingHorizontal: 12,
-            paddingVertical: 10,
-            borderRadius: 8,
-            alignSelf: "flex-start",
-          },
+          supplierStyles.sidebarActionBtn,
+          supplierStyles.sidebarActionBtnPrimary,
+          { alignSelf: "flex-start" },
           compact && spStyles.importBtnCompact,
         ]}
       >
         {importing
-          ? <ActivityIndicator size="small" color="#fff" />
-          : <Download size={13} color="#fff" strokeWidth={2} />}
-        <Text style={{ fontSize: 13, fontWeight: "600", color: "#fff" }}>
+          ? <ActivityIndicator size="small" color={Theme.textOnPrimary} />
+          : <Download size={12} color={Theme.textOnPrimary} strokeWidth={2} />}
+        <Text style={[supplierStyles.sidebarActionBtnText, supplierStyles.sidebarActionBtnTextPrimary]}>
           {importing ? "Importing…" : "Import from profile"}
         </Text>
       </Pressable>

@@ -129,9 +129,6 @@ export const queryKeys = {
 
   clients: {
     all: (orgId: string) => ["q", "clients", orgId] as const,
-    /** Linked (integrated) org avatar for a client profile header; signed URL resolved. */
-    linkedOrgAvatar: (linkedOrgId: string) =>
-      ["q", "clients", "linked-org-avatar", linkedOrgId] as const,
     finite: (orgId: string) => ["q", "clients", orgId, "finite"] as const,
     infinite: (orgId: string, pageSize: number) =>
       ["q", "clients", orgId, "infinite", pageSize] as const,

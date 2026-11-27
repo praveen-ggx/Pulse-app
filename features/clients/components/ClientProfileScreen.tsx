@@ -15,8 +15,11 @@ import { useClientManagementBundleQuery } from "@/features/clients/hooks/useClie
 import type { ClientManagementBundle } from "@/features/clients/types/clientManagement.types";
 import { KYC_DOC_LABELS } from "@/features/clients/types/clientManagement.types";
 import type { ClientRow } from "@/features/clients/services/clients.service";
-import { useLinkedOrgAvatarQuery } from "@/features/clients/hooks/useLinkedOrgAvatarQuery";
 import { computeKycScore } from "@/features/clients/utils/clientManagement.util";
+import {
+  resolvePartyIdentityAvatarSeed,
+  resolvePartyIdentityImageUrl,
+} from "@/features/party/utils/resolvePartyIdentityImage.util";
 import { formatCityStateLabel } from "@/lib/placeCityState.util";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import {
@@ -24,6 +27,7 @@ import {
   parseInvoicePodPolicy,
 } from "@/features/invoicing/utils/invoicePodPolicy.util";
 import { formatINR } from "@/lib/format";
+import { useClientsQuery } from "@/lib/queries";
 import { useMemo } from "react";
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -100,19 +104,14 @@ export function ClientProfileScreen({ clientId, onBack }: Props) {
   const orgId = currentOrganization?.id ?? null;
 
   const bundleQ = useClientManagementBundleQuery(orgId, clientId);
+  const directoryQ = useClientsQuery(orgId);
 
   const bundle = bundleQ.data;
   const client = bundle?.client as ClientRow | null | undefined;
-  const linkedOrgIdForAvatar =
-    (client?.is_integrated ?? Boolean(client?.linked_organization_id))
-      ? client?.linked_organization_id?.trim() || null
-      : null;
-  // On error or while loading, fall back to the client's own avatar / initials.
-  const linkedAvatarQ = useLinkedOrgAvatarQuery(linkedOrgIdForAvatar);
-  const linkedAvatar = (linkedOrgIdForAvatar && linkedAvatarQ.data) || {
-    avatarUrl: null,
-    avatarSeed: null,
-  };
+  const directoryClient = useMemo(
+    () => (directoryQ.data ?? []).find((row) => row.id === clientId) ?? null,
+    [clientId, directoryQ.data],
+  );
 
   const warehouses = useMemo(
     () => (bundle ? mapWarehouses(bundle) : []),
@@ -156,14 +155,16 @@ export function ClientProfileScreen({ clientId, onBack }: Props) {
     parsedPodPolicy.ok && parsedPodPolicy.policy
       ? invoicePodPolicyLabel(parsedPodPolicy.policy)
       : null;
-  const offlineAvatarUrl = (client.avatar_url ?? "").trim() || null;
-  const offlineAvatarSeed = (client.avatar_seed ?? "").trim() || null;
-  const organizationImageUrl = isIntegrated
-    ? linkedAvatar.avatarUrl || offlineAvatarUrl
-    : offlineAvatarUrl;
-  const organizationAvatarSeed = isIntegrated
-    ? linkedAvatar.avatarSeed || offlineAvatarSeed
-    : null;
+  const organizationImageUrl = resolvePartyIdentityImageUrl({
+    partyId: clientId,
+    directoryRow: directoryClient,
+    bundleAvatarUrl: client.avatar_url,
+  });
+  const organizationAvatarSeed = resolvePartyIdentityAvatarSeed({
+    partyId: clientId,
+    directoryRow: directoryClient,
+    bundleAvatarSeed: client.avatar_seed,
+  });
 
   return (
     <View
@@ -203,8 +204,8 @@ export function ClientProfileScreen({ clientId, onBack }: Props) {
           isIntegrated={isIntegrated}
           organizationImageUrl={organizationImageUrl}
           organizationAvatarSeed={organizationAvatarSeed}
-          avatarUrl={offlineAvatarUrl}
-          avatarSeed={offlineAvatarSeed}
+          avatarUrl={organizationImageUrl}
+          avatarSeed={organizationAvatarSeed}
           entityDisplayId={client.display_id ?? client.id?.slice(0, 8) ?? null}
           warehouses={warehouses}
           contracts={contracts}

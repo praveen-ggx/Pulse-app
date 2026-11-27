@@ -476,12 +476,11 @@ const styles = StyleSheet.create({
   chip: {
     paddingHorizontal: 8,
     paddingVertical: 3,
-    minHeight: 21,
+    minHeight: 32,
     borderRadius: 11,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: Theme.borderLight,
     backgroundColor: Theme.cardWhite,
-    minHeight: 32,
     justifyContent: "center",
   },
   chipActive: {

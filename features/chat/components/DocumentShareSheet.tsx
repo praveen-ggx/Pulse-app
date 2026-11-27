@@ -1382,16 +1382,6 @@ const s = StyleSheet.create({
     borderColor: Theme.borderLight,
     backgroundColor: Theme.screenBackground,
   },
-  previewBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: Theme.borderLight,
-    backgroundColor: Theme.screenBackground,
-  },
   check: {
     width: 16,
     height: 16,

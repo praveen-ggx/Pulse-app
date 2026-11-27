@@ -162,7 +162,7 @@ function asNum(v: unknown): number {
 export function parseLoadingWatch(
   metadata: Record<string, unknown> | null | undefined,
 ): LoadingWatchPayload | null {
-  if (String(metadata?.kind ?? "") !== "loading_watch") return null;
+  if (!metadata || String(metadata.kind ?? "") !== "loading_watch") return null;
   const tripsRaw = Array.isArray(metadata.trips) ? metadata.trips : [];
   return {
     kind: "loading_watch",

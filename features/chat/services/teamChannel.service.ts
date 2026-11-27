@@ -136,15 +136,15 @@ export async function ensureOrgDefaultOpsChannel(
         ? "ensure_org_loading_channel"
         : "ensure_org_ops_briefing_channel";
   const { data, error } = await supabase().rpc(
-    rpcName,
-    spec.key === DAILY_SALES_CHANNEL_KEY || spec.key === LOADING_CHANNEL_KEY
+    rpcName as never,
+    (spec.key === DAILY_SALES_CHANNEL_KEY || spec.key === LOADING_CHANNEL_KEY
       ? { p_organization_id: organizationId }
       : {
           p_organization_id: organizationId,
           p_channel_key: spec.key,
           p_title: spec.title,
           p_topic: spec.topic,
-        },
+        }) as never,
   );
   if (!error) return (data ?? null) as ChatConversationRow | null;
 
@@ -194,7 +194,10 @@ export async function ensureDefaultOpsChannels(
 }
 
 async function fetchAllOrgRows<T>(
-  page: (from: number, to: number) => Promise<{ data: T[] | null; error: { message: string } | null }>,
+  page: (
+    from: number,
+    to: number,
+  ) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
 ): Promise<T[]> {
   const size = 200;
   const out: T[] = [];

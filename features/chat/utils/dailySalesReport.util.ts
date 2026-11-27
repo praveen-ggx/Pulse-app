@@ -53,7 +53,7 @@ function asTotals(raw: unknown): DailySalesTotals {
 export function parseDailySalesReport(
   metadata: Record<string, unknown> | null | undefined,
 ): DailySalesReportPayload | null {
-  if (String(metadata?.kind ?? "") !== "daily_sales_report") return null;
+  if (!metadata || String(metadata.kind ?? "") !== "daily_sales_report") return null;
   const clientsRaw = Array.isArray(metadata.clients) ? metadata.clients : [];
   const regionsRaw = Array.isArray(metadata.regions) ? metadata.regions : [];
   return {
@@ -386,7 +386,7 @@ export function buildDailySalesReportFromTrips(
   const regions: DailySalesRegionBlock[] = REGION_ORDER.filter((name) =>
     regionClientAcc.has(name),
   ).map((name) => {
-    const rows = [...(regionClientAcc.get(name) ?? []).entries()]
+    const rows = [...(regionClientAcc.get(name) ?? new Map<string, Acc>()).entries()]
       .map(([client, acc]) => toRow(client, acc))
       .sort((a, b) => b.revenue - a.revenue || a.client_name.localeCompare(b.client_name));
     return { name, rows, total: sumRows(rows) };

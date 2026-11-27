@@ -22,6 +22,14 @@ jest.mock('@/lib/supabase', () => ({
   getSupabaseBaseUrl: () => 'http://127.0.0.1:54321',
 }));
 
+// Invoice-flow tests drive digital POD through the trip_documents REST path.
+// The batch-RPC path is covered by invoicingDigitalPodRpc.service.test.ts, so
+// here the RPC helper reports "unavailable" (null) and the service falls back.
+jest.mock('@/features/trips/services/tripDocumentLrPod.service', () => ({
+  ...jest.requireActual('@/features/trips/services/tripDocumentLrPod.service'),
+  fetchHardPodTripIdsViaRpc: jest.fn().mockResolvedValue(null),
+}));
+
 jest.mock('@/features/trips/services/tripWorkflow.service', () => ({
   recordTripWorkflowEvent: (...args: unknown[]) => mockRecordTripWorkflowEvent(...args),
 }));

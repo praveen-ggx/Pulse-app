@@ -2103,6 +2103,9 @@ export function DriverTripFlowCard({
       ) : null}
 
       {pageMode ? (
+        // Completed: hero, stops and vehicle row are all null — an empty flex:1
+        // ScrollView would push "Delivery Complete!" to the bottom of the page.
+        step === 'completed' ? null : (
         <ScrollView
           style={styles.pageMain}
           contentContainerStyle={styles.pageMainContent}
@@ -2111,7 +2114,7 @@ export function DriverTripFlowCard({
           bounces={false}
         >
           {missionHero}
-          {showMultiStop && step !== 'completed' ? (
+          {showMultiStop ? (
             <DriverMissionStopsList
               stops={executionStops}
               currentStopId={currentStop?.stopId ?? null}
@@ -2132,7 +2135,7 @@ export function DriverTripFlowCard({
               }}
             />
           ) : null}
-          {canManageOwnerVehicles && step !== 'completed' ? (
+          {canManageOwnerVehicles ? (
             <Pressable
               onPress={openVehiclePicker}
               style={({ pressed }) => [
@@ -2156,6 +2159,7 @@ export function DriverTripFlowCard({
             </Pressable>
           ) : null}
         </ScrollView>
+        )
       ) : (
         <>
           {missionHero}

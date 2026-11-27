@@ -15,8 +15,7 @@ import { useClientManagementBundleQuery } from "@/features/clients/hooks/useClie
 import type { ClientManagementBundle } from "@/features/clients/types/clientManagement.types";
 import { KYC_DOC_LABELS } from "@/features/clients/types/clientManagement.types";
 import type { ClientRow } from "@/features/clients/services/clients.service";
-import { getLinkedOrgProfile } from "@/features/clients/services/clients.service";
-import { getSignedAvatarUrl } from "@/lib/avatarUpload";
+import { useLinkedOrgAvatarQuery } from "@/features/clients/hooks/useLinkedOrgAvatarQuery";
 import { computeKycScore } from "@/features/clients/utils/clientManagement.util";
 import { formatCityStateLabel } from "@/lib/placeCityState.util";
 import { useOrganization } from "@/contexts/OrganizationContext";
@@ -25,7 +24,7 @@ import {
   parseInvoicePodPolicy,
 } from "@/features/invoicing/utils/invoicePodPolicy.util";
 import { formatINR } from "@/lib/format";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -104,43 +103,16 @@ export function ClientProfileScreen({ clientId, onBack }: Props) {
 
   const bundle = bundleQ.data;
   const client = bundle?.client as ClientRow | null | undefined;
-  const [linkedAvatar, setLinkedAvatar] = useState<{
-    avatarUrl: string | null;
-    avatarSeed: string | null;
-  }>({ avatarUrl: null, avatarSeed: null });
-
   const linkedOrgIdForAvatar =
     (client?.is_integrated ?? Boolean(client?.linked_organization_id))
       ? client?.linked_organization_id?.trim() || null
       : null;
-  useEffect(() => {
-    let cancelled = false;
-    // Clear first so a previous customer's logo never shows for this one.
-    setLinkedAvatar({ avatarUrl: null, avatarSeed: null });
-    if (!linkedOrgIdForAvatar) return;
-    void (async () => {
-      const { profile } = await getLinkedOrgProfile(linkedOrgIdForAvatar);
-      const raw = (profile?.avatarUrl ?? "").trim();
-      // get_connection_partner_display may return a storage path (profiles.avatar_url);
-      // sign it like ClientDetailScreen does. Unsigned paths never reach <Image>.
-      const avatarUrl = !raw
-        ? null
-        : /^https?:\/\//i.test(raw)
-          ? raw
-          : await getSignedAvatarUrl(raw);
-      if (cancelled) return;
-      setLinkedAvatar({
-        avatarUrl: avatarUrl || null,
-        avatarSeed: (profile?.avatarSeed ?? "").trim() || null,
-      });
-    })().catch((e) => {
-      // Keep the client's own avatar / initials on failure.
-      console.warn("[ClientProfileScreen] linked org avatar failed", e);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [linkedOrgIdForAvatar]);
+  // On error or while loading, fall back to the client's own avatar / initials.
+  const linkedAvatarQ = useLinkedOrgAvatarQuery(linkedOrgIdForAvatar);
+  const linkedAvatar = (linkedOrgIdForAvatar && linkedAvatarQ.data) || {
+    avatarUrl: null,
+    avatarSeed: null,
+  };
 
   const warehouses = useMemo(
     () => (bundle ? mapWarehouses(bundle) : []),

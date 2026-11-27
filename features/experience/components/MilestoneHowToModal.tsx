@@ -831,7 +831,7 @@ const styles = StyleSheet.create({
     borderColor: Theme.accentGold,
   },
   nextCardReady: {
-    backgroundColor: "rgba(16, 185, 129, 0.12)",
+    backgroundColor: Theme.milestoneNextReadyBg,
     borderColor: Theme.success,
   },
   nextIcon: {

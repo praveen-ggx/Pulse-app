@@ -11,3 +11,9 @@ describe("DriverTripFlowCard dock clearance", () => {
     expect(src).not.toContain("!pageMode && edgeToEdge ? styles.flowBodyFlushBottom");
   });
 });
+
+describe("DriverTripFlowCard completed page layout", () => {
+  it("does not render the empty page ScrollView once the trip is completed", () => {
+    expect(src).toMatch(/\{pageMode \? \([\s\S]{0,300}step === 'completed' \? null : \(\s*<ScrollView/);
+  });
+});

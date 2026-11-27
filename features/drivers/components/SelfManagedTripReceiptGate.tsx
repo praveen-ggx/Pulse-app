@@ -22,44 +22,78 @@ import * as tripsService from "@/features/trips/services/trips.service";
 import { ROUTES } from "@/lib/routes";
 import { useFocusEffect } from "@react-navigation/native";
 import { type Href, useRouter } from "expo-router";
-import { type ReactNode, useCallback, useState } from "react";
+import { type ReactNode, useCallback, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
 type Props = {
   tripId: string;
   onClose: () => void;
   children: ReactNode;
+  /**
+   * "driver" (default): driver-app route. Waits for the check, then shows the
+   * receipt or the trip.
+   * "org": office trip-detail route. Renders the trip at once and swaps to the
+   * receipt only when the signed-in user drives or owns this Self-Managed trip
+   * (getDriverOwnedTrip). Office users who merely can see the trip never get
+   * the receipt, and are never held on a loading screen.
+   */
+  scope?: "driver" | "org";
 };
 
-export function SelfManagedTripReceiptGate({ tripId, onClose, children }: Props) {
+type Phase = "loading" | "self" | "pass";
+
+export function SelfManagedTripReceiptGate({
+  tripId,
+  onClose,
+  children,
+  scope = "driver",
+}: Props) {
   const router = useRouter();
-  const [phase, setPhase] = useState<"loading" | "self" | "pass">("loading");
+  const [phase, setPhaseState] = useState<Phase>("loading");
+  const phaseRef = useRef<Phase>("loading");
+  const loadSeq = useRef(0);
+  const setPhase = useCallback((next: Phase) => {
+    phaseRef.current = next;
+    setPhaseState(next);
+  }, []);
   const [receipt, setReceipt] = useState<DriverLedgerReceiptPreview | null>(null);
   /** Hide receipt while nested expense / capture screens are open (avoids Modal stack overlap). */
   const [overlayOpen, setOverlayOpen] = useState(true);
 
   const load = useCallback(async () => {
+    const seq = ++loadSeq.current;
+    const stale = () => seq !== loadSeq.current;
     const id = String(tripId ?? "").trim();
     if (!id) {
       setPhase("pass");
       return;
     }
-    const owned = await getDriverOwnedTrip(id);
-    let trip = owned.trip;
-    if (!trip) {
-      const accessible = await tripsService.getAccessibleTripById(id);
-      trip = accessible.trip;
-    }
-    if (!isSelfManagedTripDetail(trip)) {
-      setReceipt(null);
-      setPhase("pass");
+    let trip: Awaited<ReturnType<typeof getDriverOwnedTrip>>["trip"] = null;
+    let receivedMap: Record<string, number> = {};
+    let expenseRes!: Awaited<ReturnType<typeof listDriverTripExpensesByTripIds>>;
+    try {
+      trip = (await getDriverOwnedTrip(id)).trip;
+      if (!trip && scope === "driver") {
+        trip = (await tripsService.getAccessibleTripById(id)).trip;
+      }
+      if (stale()) return;
+      if (!isSelfManagedTripDetail(trip)) {
+        setReceipt(null);
+        setPhase("pass");
+        return;
+      }
+      [receivedMap, expenseRes] = await Promise.all([
+        receivedByTripFromDriverBooks(),
+        listDriverTripExpensesByTripIds([id]),
+      ]);
+    } catch (e) {
+      // Never strand the user on a spinner: fall through to the normal trip screen.
+      console.warn("[SelfManagedTripReceiptGate] check failed; showing trip", e);
+      if (!stale()) setPhase("pass");
       return;
     }
-
-    const [receivedMap, expenseRes] = await Promise.all([
-      receivedByTripFromDriverBooks(),
-      listDriverTripExpensesByTripIds([id]),
-    ]);
+    if (stale()) return;
+    if (!isSelfManagedTripDetail(trip)) return; // narrows; checked above
     const received = Math.max(0, Math.round(Number(receivedMap[id] ?? 0) || 0));
     const expenses = (expenseRes.entries ?? [])
       .filter((row) => String(row.tripId) === id)
@@ -119,21 +153,25 @@ export function SelfManagedTripReceiptGate({ tripId, onClose, children }: Props)
       primaryAction: due > 0 ? { label: "Capture", onPress: openCapture } : undefined,
     });
     setPhase("self");
-  }, [router, tripId]);
+  }, [router, scope, setPhase, tripId]);
 
   useFocusEffect(
     useCallback(() => {
       setOverlayOpen(true);
+      // Office route: check once per trip, then only refresh an open receipt
+      // (amounts change after Capture / Log expense). Never re-check a trip that passed.
+      if (scope === "org" && phaseRef.current === "pass") return undefined;
       void load();
       return () => {
         // Nested routes leave this screen focused under the stack on some
         // platforms; always drop the Modal so expense/camera never sit under it.
         setOverlayOpen(false);
       };
-    }, [load]),
+    }, [load, scope]),
   );
 
   if (phase === "pass") return <>{children}</>;
+  if (scope === "org" && phase === "loading") return <>{children}</>;
 
   return (
     <View style={styles.fill}>

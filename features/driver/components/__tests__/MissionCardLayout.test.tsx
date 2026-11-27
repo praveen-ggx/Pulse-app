@@ -40,6 +40,12 @@ describe('MissionCardLayout header', () => {
     expect(view.queryByLabelText('View delivery details')).toBeNull();
   });
 
+  it('shows Map chip when onViewMap is provided', () => {
+    const onViewMap = jest.fn();
+    const view = render(<MissionCardLayout {...base} onViewMap={onViewMap} />);
+    expect(view.getByLabelText('View route on map')).toBeTruthy();
+  });
+
   it('Commerce (plan stops) shows one row per stop and the details chip', () => {
     const planStops = planStopsFromLabeled([
       { id: 'pu', sequence: 1, type: 'pickup', place: 'Guindy Warehouse', isCurrent: false },

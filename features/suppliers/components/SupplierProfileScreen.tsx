@@ -15,8 +15,13 @@ import { readSupplierPrimaryRegion } from "@/features/suppliers/services/supplie
 import type { SupplierManagementBundle } from "@/features/suppliers/types/supplierManagement.types";
 import { mapSupplierVerificationVaultDocs } from "@/features/suppliers/utils/supplierVerificationVault.util";
 import { SupplierVendorOnboardingVault } from "@/features/suppliers/components/vendor-onboarding/SupplierVendorOnboardingVault";
+import {
+  resolvePartyIdentityAvatarSeed,
+  resolvePartyIdentityImageUrl,
+} from "@/features/party/utils/resolvePartyIdentityImage.util";
 import { useMemberAccess } from "@/lib/useMemberAccess";
 import { formatINR } from "@/lib/format";
+import { useSuppliersQuery } from "@/lib/queries";
 import { useMemo } from "react";
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -58,9 +63,14 @@ export function SupplierProfileScreen({ supplierId, onBack }: Props) {
   const orgId = currentOrganization?.id ?? null;
   const { can: canSurface } = useMemberAccess();
   const bundleQ = useSupplierManagementBundleQuery(orgId, supplierId);
+  const directoryQ = useSuppliersQuery(orgId);
 
   const bundle = bundleQ.data;
   const supplier = bundle?.supplier;
+  const directorySupplier = useMemo(
+    () => (directoryQ.data ?? []).find((row) => row.id === supplierId) ?? null,
+    [directoryQ.data, supplierId],
+  );
 
   const warehouses = useMemo(
     () => (bundle ? mapWarehouses(bundle) : []),
@@ -107,6 +117,16 @@ export function SupplierProfileScreen({ supplierId, onBack }: Props) {
     (supplier.name || supplier.company_name || supplier.contact_person || "Partner").trim();
   const isIntegrated =
     supplier.supplier_type === "integrated" || Boolean(supplier.linked_organization_id);
+  const organizationImageUrl = resolvePartyIdentityImageUrl({
+    partyId: supplierId,
+    directoryRow: directorySupplier,
+    bundleAvatarUrl: supplier.avatar_url,
+  });
+  const organizationAvatarSeed = resolvePartyIdentityAvatarSeed({
+    partyId: supplierId,
+    directoryRow: directorySupplier,
+    bundleAvatarSeed: supplier.avatar_seed,
+  });
 
   return (
     <View
@@ -133,6 +153,10 @@ export function SupplierProfileScreen({ supplierId, onBack }: Props) {
         gridVolumeLabel={volumeLabel}
         networkTrustLabel={networkTrustLabel}
         isIntegrated={isIntegrated}
+        organizationImageUrl={organizationImageUrl}
+        organizationAvatarSeed={organizationAvatarSeed}
+        avatarUrl={organizationImageUrl}
+        avatarSeed={organizationAvatarSeed}
         entityDisplayId={supplier.id?.slice(0, 8) ?? null}
         warehouses={warehouses}
         contracts={contracts}

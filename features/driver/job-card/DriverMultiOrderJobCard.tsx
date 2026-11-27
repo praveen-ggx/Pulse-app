@@ -276,15 +276,11 @@ export function DriverMultiOrderJobCard({
     ? (routePlanKind(String(currentStop.stopType)) === 'drop' ? 'drop' : 'pickup')
     : 'pickup';
 
-  // Page-mode commerce is a full job flow (no map shell) — skip pin updates.
+  // Keep corridor pins published even in page mode so Map-on-demand can fit the route.
   useEffect(() => {
     if (!onRoutePlanMapChange) return;
-    if (variant === 'page') {
-      onRoutePlanMapChange(null);
-      return;
-    }
     onRoutePlanMapChange(buildDriverRoutePlanMap(trip.id, stops, currentId, focusKind, currentId));
-  }, [trip.id, stops, currentId, focusKind, onRoutePlanMapChange, variant]);
+  }, [trip.id, stops, currentId, focusKind, onRoutePlanMapChange]);
 
   useEffect(() => {
     return () => onRoutePlanMapChange?.(null);

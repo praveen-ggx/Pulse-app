@@ -1,5 +1,6 @@
 import { CenteredLoadingView } from "@/components/CenteredLoadingView";
 import { ROUTES } from "@/lib/routes";
+import { getDriverOwnedTrip } from "@/features/driver/services/driverOwnedTrip.service";
 import { getAccessibleTripById, type TripRow } from "@/features/trips/services/trips.service";
 import { Redirect, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
@@ -26,12 +27,19 @@ export default function TripExpenseLauncherRoute() {
       setError("Trip not found.");
       return;
     }
-    void getAccessibleTripById(tripId).then((res) => {
-      if (!mounted) return;
-      setTrip(res.trip ?? null);
-      setError(res.error ? res.error.message : res.trip ? null : "Trip not found.");
-      setLoading(false);
-    });
+    void getAccessibleTripById(tripId)
+      .then(async (res) => {
+        if (res.trip) return res;
+        const owned = await getDriverOwnedTrip(tripId);
+        if (owned.trip) return owned;
+        return res.error && !owned.error ? res : owned;
+      })
+      .then((res) => {
+        if (!mounted) return;
+        setTrip(res.trip ?? null);
+        setError(res.error ? res.error.message : res.trip ? null : "Trip not found.");
+        setLoading(false);
+      });
     return () => {
       mounted = false;
     };

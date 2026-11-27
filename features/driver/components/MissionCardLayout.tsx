@@ -21,6 +21,7 @@ import {
 import {
   AlertTriangle,
   ChevronRight,
+  Map,
   Navigation,
   Pencil,
   Route,
@@ -71,6 +72,8 @@ export interface MissionCardLayoutProps {
   guidanceMessage?: string | null;
   /** Opens turn-by-turn navigation to the current target. */
   onNavigate?: (() => void) | null;
+  /** Opens the in-app route map (full-page jobs — map on demand). */
+  onViewMap?: (() => void) | null;
   /** Opens the order and product details sheet. */
   onViewDetails?: (() => void) | null;
 }
@@ -100,6 +103,7 @@ export function MissionCardLayout({
   dwellLabel = null,
   guidanceMessage = null,
   onNavigate = null,
+  onViewMap = null,
   onViewDetails = null,
 }: MissionCardLayoutProps) {
   const showVehicleRow = !!vehicleNumber?.trim();
@@ -355,130 +359,160 @@ export function MissionCardLayout({
       <View style={styles.contentWrap}>
         {destinationLabel ? (
           <View style={styles.destinationBlock}>
-            <View style={styles.destinationTopRow}>
-              <View style={styles.destinationTextCol}>
-                {showPlan ? (
-                  <>
-                    <View style={styles.planMetaRow}>
-                      <Text
-                        style={[
-                          styles.destinationHeading,
-                          styles.planMetaLabel,
-                          { color: Theme.textMuted, marginTop: 0 },
-                        ]}
-                        numberOfLines={1}
-                      >
-                        {tripRef ?? destinationHeading ?? 'TRIP PLAN'}
-                      </Text>
-                      {tripDate ? (
-                        <Text
-                          style={[styles.routeDate, { color: Theme.textMuted }]}
-                          numberOfLines={1}
-                        >
-                          {tripDate}
-                        </Text>
-                      ) : null}
-                      {onViewDetails ? (
-                        <Pressable
-                          onPress={onViewDetails}
-                          accessibilityRole="button"
-                          accessibilityLabel="View delivery details"
-                          hitSlop={8}
-                          style={styles.detailsChip}
-                        >
-                          <Text style={styles.detailsChipText}>View details</Text>
-                        </Pressable>
-                      ) : null}
-                    </View>
-                    <View style={styles.planList} accessibilityRole="summary">
-                      {planRows.map((row, index) => {
-                        const drop = row.kind === 'drop';
-                        const last = index === planRows.length - 1;
-                        return (
-                          <View key={row.key} style={styles.planRow}>
-                            <View style={styles.planRail}>
-                              <View
-                                style={[
-                                  styles.planDot,
-                                  {
-                                    backgroundColor: drop ? Theme.driverGold : FLOW_EMERALD,
-                                    borderColor: row.isCurrent
-                                      ? drop
-                                        ? Theme.driverGold
-                                        : FLOW_EMERALD
-                                      : 'transparent',
-                                  },
-                                ]}
-                              />
-                              {last ? null : (
-                                <View style={[styles.planLine, { backgroundColor: Theme.border }]} />
-                              )}
-                            </View>
-                            <View style={styles.planCopy}>
-                              <Text
-                                style={[
-                                  styles.planCaption,
-                                  { color: drop ? Theme.driverGold : FLOW_EMERALD },
-                                ]}
-                                numberOfLines={1}
-                              >
-                                {row.caption}
-                              </Text>
-                              <Text
-                                style={[styles.planPlace, { color: Theme.textPrimaryDark }]}
-                                numberOfLines={2}
-                              >
-                                {row.place}
-                              </Text>
-                            </View>
-                          </View>
-                        );
-                      })}
-                    </View>
-                  </>
-                ) : (
-                  <>
-                    <View style={styles.routeTitleRow}>
-                      <Text
-                        style={[styles.destinationLabel, { color: Theme.textPrimaryDark }]}
-                        numberOfLines={2}
-                      >
-                        {typeof destinationLabel === 'string' ? destinationLabel : routeLabel}
-                      </Text>
-                      {tripDate ? (
-                        <Text
-                          style={[styles.routeDate, { color: Theme.textMuted }]}
-                          numberOfLines={1}
-                        >
-                          {tripDate}
-                        </Text>
-                      ) : null}
-                    </View>
+            <View style={styles.destinationTextCol}>
+              {showPlan ? (
+                <>
+                  <View style={styles.planMetaRow}>
                     <Text
-                      style={[styles.destinationHeading, { color: Theme.textMuted }]}
+                      style={[
+                        styles.destinationHeading,
+                        styles.planMetaLabel,
+                        { color: Theme.textMuted, marginTop: 0 },
+                      ]}
                       numberOfLines={1}
                     >
-                      {tripRef ?? destinationHeading}
+                      {tripRef ?? destinationHeading ?? 'TRIP PLAN'}
                     </Text>
-                  </>
-                )}
-              </View>
-              {onNavigate ? (
-                <Pressable
-                  onPress={onNavigate}
-                  style={({ pressed }) => [
-                    styles.navigateChip,
-                    pressed && { opacity: 0.88 },
-                  ]}
-                  accessibilityRole="button"
-                  accessibilityLabel="Open navigation"
-                  hitSlop={8}
-                >
-                  <Navigation size={12} color={FLOW_EMERALD} strokeWidth={2.4} />
-                  <Text style={styles.navigateChipText}>Navigate</Text>
-                </Pressable>
-              ) : null}
+                    {tripDate ? (
+                      <Text
+                        style={[styles.routeDate, { color: Theme.textMuted }]}
+                        numberOfLines={1}
+                      >
+                        {tripDate}
+                      </Text>
+                    ) : null}
+                    {onViewDetails ? (
+                      <Pressable
+                        onPress={onViewDetails}
+                        accessibilityRole="button"
+                        accessibilityLabel="View delivery details"
+                        hitSlop={8}
+                        style={styles.detailsChip}
+                      >
+                        <Text style={styles.detailsChipText}>View details</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                  <View style={styles.planList} accessibilityRole="summary">
+                    {planRows.map((row, index) => {
+                      const drop = row.kind === 'drop';
+                      const last = index === planRows.length - 1;
+                      return (
+                        <View key={row.key} style={styles.planRow}>
+                          <View style={styles.planRail}>
+                            <View
+                              style={[
+                                styles.planDot,
+                                {
+                                  backgroundColor: drop ? Theme.driverGold : FLOW_EMERALD,
+                                  borderColor: row.isCurrent
+                                    ? drop
+                                      ? Theme.driverGold
+                                      : FLOW_EMERALD
+                                    : 'transparent',
+                                },
+                              ]}
+                            />
+                            {last ? null : (
+                              <View style={[styles.planLine, { backgroundColor: Theme.border }]} />
+                            )}
+                          </View>
+                          <View style={styles.planCopy}>
+                            <Text
+                              style={[
+                                styles.planCaption,
+                                { color: drop ? Theme.driverGold : FLOW_EMERALD },
+                              ]}
+                              numberOfLines={1}
+                            >
+                              {row.caption}
+                            </Text>
+                            <Text
+                              style={[styles.planPlace, { color: Theme.textPrimaryDark }]}
+                              numberOfLines={2}
+                            >
+                              {row.place}
+                            </Text>
+                          </View>
+                        </View>
+                      );
+                    })}
+                  </View>
+                </>
+              ) : (
+                <>
+                  <Text
+                    style={[styles.destinationLabel, { color: Theme.textPrimaryDark }]}
+                    numberOfLines={2}
+                  >
+                    {typeof destinationLabel === 'string' ? destinationLabel : routeLabel}
+                  </Text>
+                  <View style={styles.routeMetaRow}>
+                    {tripRef ? (
+                      <Text
+                        style={[styles.destinationHeading, { color: Theme.textMuted, marginTop: 0 }]}
+                        numberOfLines={1}
+                      >
+                        {tripRef}
+                      </Text>
+                    ) : destinationHeading ? (
+                      <Text
+                        style={[styles.destinationHeading, { color: Theme.textMuted, marginTop: 0 }]}
+                        numberOfLines={1}
+                      >
+                        {destinationHeading}
+                      </Text>
+                    ) : (
+                      <View style={styles.routeMetaSpacer} />
+                    )}
+                    {tripDate ? (
+                      <Text
+                        style={[styles.routeDate, { color: Theme.textMuted }]}
+                        numberOfLines={1}
+                      >
+                        {tripDate}
+                      </Text>
+                    ) : null}
+                  </View>
+                </>
+              )}
             </View>
+
+            {onNavigate || onViewMap ? (
+              <View style={styles.routeActionRow}>
+                {onViewMap ? (
+                  <Pressable
+                    onPress={onViewMap}
+                    style={({ pressed }) => [
+                      styles.navigateChip,
+                      styles.mapChip,
+                      pressed && { opacity: 0.88 },
+                    ]}
+                    accessibilityRole="button"
+                    accessibilityLabel="View route on map"
+                    hitSlop={8}
+                  >
+                    <Map size={12} color={FLOW_EMERALD} strokeWidth={2.4} />
+                    <Text style={styles.navigateChipText}>Map</Text>
+                  </Pressable>
+                ) : null}
+                {onNavigate ? (
+                  <Pressable
+                    onPress={onNavigate}
+                    style={({ pressed }) => [
+                      styles.navigateChip,
+                      pressed && { opacity: 0.88 },
+                    ]}
+                    accessibilityRole="button"
+                    accessibilityLabel="Open navigation"
+                    hitSlop={8}
+                  >
+                    <Navigation size={12} color={FLOW_EMERALD} strokeWidth={2.4} />
+                    <Text style={styles.navigateChipText}>Navigate</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : null}
 
             {progressFraction != null ? (
               <View style={styles.progressBarTrack}>
@@ -503,12 +537,14 @@ export function MissionCardLayout({
               </View>
             ) : null}
 
-            <Text
-              style={[styles.destinationCaption, { color: Theme.textMuted }]}
-              numberOfLines={1}
-            >
-              {caption}
-            </Text>
+            {caption ? (
+              <Text
+                style={[styles.destinationCaption, { color: Theme.textMuted }]}
+                numberOfLines={1}
+              >
+                {caption}
+              </Text>
+            ) : null}
           </View>
         ) : null}
 
@@ -544,16 +580,16 @@ export function MissionCardLayout({
 const styles = StyleSheet.create({
   /** Flush to sheet edges — Haulr white sheet aligned with JobRequestCard. */
   flowHero: {
-    paddingTop: TRIP_SHEET_HERO_PAD.top,
+    paddingTop: 12,
     paddingHorizontal: TRIP_SHEET_HERO_PAD.horizontal,
-    paddingBottom: TRIP_SHEET_HERO_PAD.bottom,
-    gap: 10,
+    paddingBottom: 10,
+    gap: 8,
     backgroundColor: Theme.surface,
   },
   contentWrap: {
     paddingHorizontal: TRIP_SHEET_BODY_PAD.horizontal,
-    paddingTop: TRIP_SHEET_BODY_PAD.top,
-    gap: TRIP_SHEET_BODY_PAD.gap,
+    paddingTop: 8,
+    gap: 8,
   },
   heroTopRow: {
     flexDirection: 'row',
@@ -646,8 +682,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     minWidth: 0,
     paddingHorizontal: 10,
-    paddingVertical: 10,
-    borderRadius: 16,
+    paddingVertical: 8,
+    borderRadius: 14,
     backgroundColor: Theme.driverJobNoteBg,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: Theme.driverJobCardBorder,
@@ -800,16 +836,27 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   destinationBlock: {
-    gap: 0,
-  },
-  destinationTopRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
+    gap: 8,
   },
   destinationTextCol: {
     flex: 1,
     minWidth: 0,
+    gap: 4,
+  },
+  routeMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    minWidth: 0,
+  },
+  routeMetaSpacer: {
+    flex: 1,
+  },
+  routeActionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   planMetaRow: {
     flexDirection: 'row',
@@ -883,25 +930,21 @@ const styles = StyleSheet.create({
     letterSpacing: -0.15,
     lineHeight: 16,
   },
-  routeTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 8,
-    minWidth: 0,
-  },
   destinationHeading: {
     marginTop: 5,
     fontSize: 12,
     fontWeight: '600',
     letterSpacing: 0.2,
+    flexShrink: 1,
+    minWidth: 0,
   },
   destinationLabel: {
     flexShrink: 1,
     minWidth: 0,
-    fontSize: 21,
+    fontSize: 16,
     fontWeight: '800',
-    letterSpacing: -0.4,
-    lineHeight: 26,
+    letterSpacing: -0.3,
+    lineHeight: 21,
   },
   routeDate: {
     flexShrink: 0,
@@ -911,16 +954,20 @@ const styles = StyleSheet.create({
   navigateChip: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 5,
-    paddingHorizontal: 10,
+    paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 12,
     backgroundColor: Theme.surface,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'rgba(4,120,87,0.35)',
     flexShrink: 0,
-    marginTop: 2,
-    maxWidth: 118,
+    minHeight: 36,
+  },
+  mapChip: {
+    backgroundColor: Theme.driverEmeraldMuted,
+    borderColor: Theme.driverEmeraldBorderSoft,
   },
   navigateChipText: {
     fontSize: 11,
@@ -932,7 +979,7 @@ const styles = StyleSheet.create({
     height: 4,
     borderRadius: 2,
     backgroundColor: Theme.border,
-    marginTop: 14,
+    marginTop: 2,
   },
   progressBarFill: {
     height: 4,
@@ -949,8 +996,8 @@ const styles = StyleSheet.create({
     marginLeft: -6,
   },
   destinationCaption: {
-    marginTop: 10,
-    fontSize: 13,
+    marginTop: 0,
+    fontSize: 12,
     fontWeight: '600',
   },
   metaRow: {

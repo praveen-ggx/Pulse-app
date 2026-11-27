@@ -797,6 +797,26 @@ function isTripUuid(id: string): boolean {
   return UUID_RE.test(id);
 }
 
+/** Same UUID filter the batch RPC uses. Invoice preview must REST anything else. */
+export function isTripDocumentBatchUuid(id: string): boolean {
+  return isTripUuid(id);
+}
+
+/** Missing function only — not permission, timeout, or connection exhaustion. */
+export function isMissingRpcFunctionError(e: unknown, msg?: string): boolean {
+  const code =
+    e && typeof e === "object" && "code" in e
+      ? String((e as { code?: unknown }).code ?? "")
+      : "";
+  const lower = (msg ?? formatPostgrestError(e)).toLowerCase();
+  return (
+    code === "PGRST202" ||
+    code === "42883" ||
+    lower.includes("could not find the function") ||
+    (lower.includes("function") && lower.includes("does not exist"))
+  );
+}
+
 /** Max simultaneous `trip_documents`/`trips` chunk queries per call — large orgs can
  *  otherwise produce dozens of chunks (e.g. 3000 ids / 40 = 75), firing that many
  *  connections at once via `Promise.all`. */
@@ -897,6 +917,51 @@ async function fetchLrPodRowsViaRpc(
 /** @internal — Jest only. */
 export function __resetTripDocumentLrPodRpcProbeForTests(): void {
   lrPodBatchRpcAvailable = null;
+}
+
+/**
+ * Invoice digital-POD presence: trips that have `document_type === "pod"` only.
+ * Does not treat `soft_pod` / `pod_soft` as invoice digital POD.
+ * Returns `null` only when the batch RPC is missing or there are no UUID ids.
+ * Permission, timeout, and connection errors throw — they must not fall back
+ * to a second `trip_documents` read. Hub still uses fetchLrPodRowsViaRpc.
+ */
+export async function fetchHardPodTripIdsViaRpc(
+  tripIds: string[],
+): Promise<Set<string> | null> {
+  if (lrPodBatchRpcAvailable === false) return null;
+
+  const uuidIds = tripIds.filter(isTripUuid);
+  if (uuidIds.length === 0) return null;
+
+  const chunks = chunkIds(uuidIds, TRIP_ID_CHUNK_RPC);
+  try {
+    const parts = await runWithConcurrencyLimit(chunks, CHUNK_CONCURRENCY, async (chunk) => {
+      const { data, error } = await supabase().rpc(
+        "get_trip_documents_lr_pod_batch",
+        { p_trip_ids: chunk },
+      );
+      if (error) throw error;
+      return (data ?? []) as TripDocumentLrPodRow[];
+    });
+    const rows: TripDocumentLrPodRow[] = [];
+    for (const part of parts) rows.push(...part);
+    lrPodBatchRpcAvailable = true;
+    const found = new Set<string>();
+    for (const row of rows) {
+      if (String(row.document_type ?? "").trim().toLowerCase() !== "pod") continue;
+      const id = String(row.trip_id ?? "").trim();
+      if (id) found.add(id);
+    }
+    return found;
+  } catch (e) {
+    const msg = formatPostgrestError(e);
+    if (isMissingRpcFunctionError(e, msg)) {
+      lrPodBatchRpcAvailable = false;
+      return null;
+    }
+    throw e instanceof Error ? e : new Error(msg);
+  }
 }
 
 async function fetchLrPodRowsViaRest(

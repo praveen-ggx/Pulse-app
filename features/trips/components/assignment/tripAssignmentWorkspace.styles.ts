@@ -1,4 +1,5 @@
 import Theme from "@/constants/Theme";
+import { partyPageChrome } from "@/features/party/components/partyProfilePageChrome";
 import Typography from "@/constants/Typography";
 import Layout from "@/constants/Layout";
 import { typography } from "@/design-system/typography";
@@ -14,6 +15,7 @@ export const aws = StyleSheet.create({
   },
   dialogShell: {
     width: "100%",
+    maxHeight: "100%",
     backgroundColor: Theme.assignmentPageBg,
   },
   swapSheet: {
@@ -226,13 +228,10 @@ export const aws = StyleSheet.create({
     minWidth: 0,
   },
   dialogVehicleLead: {
-    backgroundColor: Theme.cardWhite,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: Theme.networkCardBorder,
+    ...partyPageChrome.card,
     paddingHorizontal: 14,
-    paddingVertical: 10,
-    gap: 2,
+    paddingVertical: 12,
+    gap: 8,
   },
   dialogVehicleIdentity: {
     flexDirection: "row",
@@ -252,30 +251,24 @@ export const aws = StyleSheet.create({
     marginTop: 6,
   },
   dialogSpecChip: {
-    backgroundColor: Theme.surface,
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    gap: 1,
+    ...partyPageChrome.pill,
     minWidth: 88,
+    alignItems: "flex-start",
+    gap: 1,
   },
   dialogSpecLabel: {
-    ...typography.label,
-    color: Theme.textMuted,
-    textTransform: "uppercase",
+    ...partyPageChrome.label,
   },
   dialogSpecValue: {
-    fontSize: 13,
-    lineHeight: 18,
-    fontWeight: "700",
-    color: Theme.textPrimary,
+    ...partyPageChrome.value,
+    color: Theme.brandBlueInk,
   },
   dialogVehiclePlate: {
-    fontSize: 18,
-    lineHeight: 24,
-    fontWeight: "800",
-    letterSpacing: 0.4,
-    color: Theme.textPrimary,
+    ...partyPageChrome.name,
+    fontSize: 16,
+    lineHeight: 20,
+    color: Theme.brandBlueInk,
+    letterSpacing: 0.3,
   },
   dialogSuggest: {
     borderRadius: 12,
@@ -361,27 +354,46 @@ export const aws = StyleSheet.create({
     fontWeight: "700",
     color: Theme.textSecondary,
   },
+  dialogScroll: {
+    flexGrow: 0,
+    flexShrink: 1,
+  },
+  dialogContext: {
+    gap: 10,
+  },
+  dialogContextWide: {
+    flexDirection: "row",
+    alignItems: "stretch",
+  },
+  dialogContextCard: {
+    flexGrow: 1,
+    flexBasis: 0,
+    minWidth: 0,
+  },
+  dialogRouteCard: {
+    ...partyPageChrome.card,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    gap: 6,
+    justifyContent: "center",
+  },
   dialogFitRoute: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
+    gap: 8,
     minWidth: 0,
   },
   dialogFitCity: {
-    flex: 1,
+    flexShrink: 1,
     minWidth: 0,
     fontSize: 15,
     lineHeight: 20,
     fontWeight: "800",
     color: Theme.textPrimary,
   },
-  dialogFitCityEnd: {
-    textAlign: "right",
-  },
   dialogFitMeta: {
-    ...typography.caption,
-    color: Theme.textSecondary,
-    marginTop: -4,
+    ...partyPageChrome.hint,
+    marginTop: 0,
   },
   dialogActivityBackdrop: {
     flex: 1,
@@ -416,7 +428,7 @@ export const aws = StyleSheet.create({
   dialogBody: {
     paddingHorizontal: 16,
     paddingTop: 14,
-    paddingBottom: 8,
+    paddingBottom: 12,
     gap: 12,
   },
   dialogRoute: {
@@ -964,15 +976,13 @@ export const aws = StyleSheet.create({
     backgroundColor: Theme.cardWhite,
   },
   notifyCard: {
+    ...partyPageChrome.card,
     width: "100%",
     minWidth: 0,
     paddingHorizontal: 14,
     paddingTop: 12,
     paddingBottom: 12,
     gap: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Theme.surfaceBorder,
-    backgroundColor: Theme.cardWhite,
   },
   notifyTop: {
     flexDirection: "row",
@@ -987,11 +997,13 @@ export const aws = StyleSheet.create({
     gap: 2,
   },
   notifyKicker: {
-    ...typography.label,
-    color: Theme.textMuted,
+    ...partyPageChrome.label,
   },
   notifyName: {
-    ...typography.title,
+    ...partyPageChrome.name,
+    fontSize: 14,
+    lineHeight: 18,
+    textTransform: "uppercase",
   },
   notifyMeta: {
     ...typography.caption,
@@ -1018,31 +1030,111 @@ export const aws = StyleSheet.create({
     minWidth: 44,
   },
   notifyIconCaption: {
-    ...typography.label,
-    textTransform: "none",
-    letterSpacing: 0,
-    color: Theme.textMuted,
+    ...partyPageChrome.pillText,
+    textTransform: "uppercase",
   },
   notifyIconCaptionActive: {
-    color: Theme.actionBtnInk,
+    color: Theme.analyticsHeroBg,
   },
   notifyIconBtn: {
+    ...partyPageChrome.iconWrap,
     width: 32,
     height: 32,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: Theme.actionBtnGhostBorder,
-    backgroundColor: Theme.cardWhite,
-    alignItems: "center",
-    justifyContent: "center",
     ...Platform.select({
       web: { cursor: "pointer" as unknown as undefined },
       default: {},
     }),
   },
   notifyIconBtnActive: {
-    borderColor: Theme.actionBtnInk,
-    backgroundColor: Theme.surface,
+    borderColor: Theme.analyticsHeroBg,
+    backgroundColor: Theme.fiscalTabActiveBg,
+  },
+  identityDock: {
+    width: "100%",
+    borderRadius: 16,
+    backgroundColor: Theme.buttonDark,
+    paddingHorizontal: 12,
+    paddingTop: 12,
+    paddingBottom: 12,
+    gap: 10,
+  },
+  modeRow: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  modeChip: {
+    flex: 1,
+    minHeight: 40,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Theme.separatorDark,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "transparent",
+  },
+  modeChipOn: {
+    borderColor: Theme.buttonDarkText,
+  },
+  modeChipText: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: Theme.buttonDarkText,
+    letterSpacing: 0.4,
+  },
+  modeChipTextOn: {
+    color: Theme.buttonDarkText,
+  },
+  changeChipOn: {
+    flex: 1,
+    minHeight: 40,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: Theme.cardWhite,
+    borderWidth: 1,
+    borderColor: Theme.cardWhite,
+  },
+  changeChipTextOn: {
+    color: Theme.buttonDark,
+  },
+  dockLabel: {
+    fontSize: 11,
+    marginBottom: 6,
+    color: Theme.buttonDarkText,
+    opacity: 0.7,
+  },
+  dockLocked: {
+    minHeight: 44,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: Theme.separatorDark,
+    backgroundColor: Theme.actionBtnInk,
+    paddingHorizontal: 12,
+    justifyContent: "center",
+  },
+  dockLockedText: {
+    fontSize: 15,
+    lineHeight: 20,
+    color: Theme.buttonDarkText,
+  },
+  dockHint: {
+    marginTop: 6,
+    fontSize: 12,
+    lineHeight: 16,
+    color: Theme.buttonDarkText,
+    opacity: 0.7,
+  },
+  dockInput: {
+    width: "100%",
+    minHeight: 44,
+    paddingHorizontal: 12,
+    paddingVertical: Platform.OS === "web" ? 10 : 12,
+    borderRadius: 10,
+    backgroundColor: Theme.actionBtnInk,
+    borderWidth: 1,
+    borderColor: Theme.separatorDark,
+    fontSize: 15,
+    color: Theme.buttonDarkText,
   },
   notifyGhostBtn: {
     flex: 1,
@@ -1355,9 +1447,7 @@ export const aws = StyleSheet.create({
     textTransform: "uppercase",
   },
   fieldLabel: {
-    ...typography.label,
-    textTransform: "none",
-    letterSpacing: 0,
+    ...partyPageChrome.label,
     marginBottom: 6,
   },
   input: {

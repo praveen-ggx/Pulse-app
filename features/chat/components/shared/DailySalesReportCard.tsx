@@ -134,13 +134,116 @@ function formatReportDate(iso: string): string {
   }).format(d);
 }
 
+function MobileMoney({
+  row,
+  name,
+}: {
+  row: DailySalesClientRow | DailySalesTotals;
+  name?: string;
+}) {
+  const tone = marginTone(row.margin_pct);
+  const title = name ?? ("client_name" in row ? row.client_name : "Total");
+  return (
+    <View style={styles.mobileCard}>
+      <View style={styles.mobileTop}>
+        <Text style={styles.mobileName} numberOfLines={1}>
+          {title}
+        </Text>
+        <Text
+          style={[
+            styles.mobilePct,
+            tone === "up" && styles.pctUp,
+            tone === "mid" && styles.pctMid,
+            tone === "down" && styles.pctDown,
+          ]}
+        >
+          {formatSalesPct(row.margin_pct)}
+        </Text>
+      </View>
+      <Text style={styles.mobileLine}>
+        {row.trips} trips · ₹{formatSalesInr(row.revenue)}
+      </Text>
+      <Text style={styles.mobileMeta}>
+        Cost ₹{formatSalesInr(row.cost)} · Doc ₹{formatSalesInr(row.doc)} · Margin ₹
+        {formatSalesInr(row.margin)}
+      </Text>
+    </View>
+  );
+}
+
+function SalesTable({
+  report,
+  grand,
+  empty,
+}: {
+  report: DailySalesReportPayload;
+  grand: DailySalesTotals;
+  empty: boolean;
+}) {
+  return (
+    <View
+      style={[
+        styles.tablePad,
+        Platform.OS === "web" ? ({ overflowX: "auto" } as object) : null,
+      ]}
+    >
+      <View style={styles.table}>
+        {empty ? (
+          <Text style={styles.emptyCopy}>
+            No billed trips this month yet. As soon as a trip is booked or
+            picked up, it lands here with client, hub region, and money.
+          </Text>
+        ) : (
+          <>
+            <Text style={styles.section}>
+              Client sales {formatSalesPeriodLabel(report.month_start, report.through || report.report_date)}
+            </Text>
+            <HeaderRow />
+            {(report.clients ?? []).map((row) => (
+              <ClientRow key={row.client_name} row={row} />
+            ))}
+            <TotalsRow label="Total" totals={grand} emphasis="grand" />
+            {(report.regions ?? []).length > 0 ? (
+              <>
+                <Text style={[styles.section, { marginTop: 14 }]}>By region</Text>
+                <HeaderRow />
+                {(report.regions ?? []).map((region) => (
+                  <View key={region.name}>
+                    <View style={styles.regionBar}>
+                      <Text style={styles.regionName}>{region.name}</Text>
+                    </View>
+                    {(region.rows ?? []).map((row) => (
+                      <ClientRow
+                        key={`${region.name}-${row.client_name}`}
+                        row={row}
+                      />
+                    ))}
+                    <TotalsRow
+                      label={`${region.name} total`}
+                      totals={region.total}
+                      emphasis="region"
+                    />
+                  </View>
+                ))}
+              </>
+            ) : null}
+          </>
+        )}
+      </View>
+    </View>
+  );
+}
+
 export function DailySalesReportCard({
   report,
   embed,
+  compact,
 }: {
   report: DailySalesReportPayload;
   /** Hide the duplicate navy hero when nested inside an ops briefing sheet. */
   embed?: boolean;
+  /** Stack each client so the report fits a phone without clipping columns. */
+  compact?: boolean;
 }) {
   const grand = report.grand ?? {
     trips: 0,
@@ -211,56 +314,35 @@ export function DailySalesReportCard({
           ))}
         </View>
       ) : null}
-      <View
-        style={[
-          styles.tablePad,
-          Platform.OS === "web" ? ({ overflowX: "auto" } as object) : null,
-        ]}
-      >
-        <View style={styles.table}>
-          {empty ? (
-            <Text style={styles.emptyCopy}>
-              No billed trips this month yet. As soon as a trip is booked or
-              picked up, it lands here with client, hub region, and money.
-            </Text>
-          ) : (
-            <>
-              <Text style={styles.section}>
-                Client sales {formatSalesPeriodLabel(report.month_start, report.through || report.report_date)}
-              </Text>
-              <HeaderRow />
-              {(report.clients ?? []).map((row) => (
-                <ClientRow key={row.client_name} row={row} />
+      {compact && empty ? (
+        <Text style={styles.emptyCopy}>
+          No billed trips this month yet. As soon as a trip is booked or
+          picked up, it lands here with client, hub region, and money.
+        </Text>
+      ) : null}
+      {compact && !empty ? (
+        <View style={styles.mobileStack}>
+          <Text style={styles.section}>
+            Client sales {formatSalesPeriodLabel(report.month_start, report.through || report.report_date)}
+          </Text>
+          {(report.clients ?? []).map((row) => (
+            <MobileMoney key={row.client_name} row={row} />
+          ))}
+          <MobileMoney name="Total" row={grand} />
+          {(report.regions ?? []).map((region) => (
+            <View key={region.name} style={styles.mobileRegion}>
+              <Text style={styles.section}>{region.name}</Text>
+              {(region.rows ?? []).map((row) => (
+                <MobileMoney key={`${region.name}-${row.client_name}`} row={row} />
               ))}
-              <TotalsRow label="Total" totals={grand} emphasis="grand" />
-              {(report.regions ?? []).length > 0 ? (
-                <>
-                  <Text style={[styles.section, { marginTop: 14 }]}>By region</Text>
-                  <HeaderRow />
-                  {(report.regions ?? []).map((region) => (
-                    <View key={region.name}>
-                      <View style={styles.regionBar}>
-                        <Text style={styles.regionName}>{region.name}</Text>
-                      </View>
-                      {(region.rows ?? []).map((row) => (
-                        <ClientRow
-                          key={`${region.name}-${row.client_name}`}
-                          row={row}
-                        />
-                      ))}
-                      <TotalsRow
-                        label={`${region.name} total`}
-                        totals={region.total}
-                        emphasis="region"
-                      />
-                    </View>
-                  ))}
-                </>
-              ) : null}
-            </>
-          )}
+              <MobileMoney name={`${region.name} total`} row={region.total} />
+            </View>
+          ))}
         </View>
-      </View>
+      ) : null}
+      {compact ? null : (
+        <SalesTable report={report} grand={grand} empty={empty} />
+      )}
       {report.note ? <Text style={styles.note}>{report.note}</Text> : null}
     </View>
   );
@@ -484,6 +566,51 @@ const styles = StyleSheet.create({
   pctUp: { color: Theme.positive },
   pctMid: { color: Theme.warning },
   pctDown: { color: Theme.negative },
+  mobileStack: {
+    paddingHorizontal: 8,
+    paddingBottom: 10,
+    gap: 8,
+  },
+  mobileRegion: {
+    gap: 8,
+    marginTop: 6,
+  },
+  mobileCard: {
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+    backgroundColor: Theme.cardWhite,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 3,
+  },
+  mobileTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  mobileName: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 14,
+    fontWeight: "700",
+    color: Theme.textPrimaryDark,
+  },
+  mobilePct: {
+    fontSize: 13,
+    fontWeight: "700",
+    fontVariant: ["tabular-nums"],
+  },
+  mobileLine: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: Theme.textPrimaryDark,
+  },
+  mobileMeta: {
+    fontSize: 12,
+    fontWeight: "500",
+    color: Theme.textMutedDemo,
+  },
   note: {
     fontSize: 12,
     fontWeight: "500",

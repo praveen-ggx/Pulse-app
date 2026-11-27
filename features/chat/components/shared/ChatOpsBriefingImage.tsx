@@ -146,10 +146,12 @@ function YardTable({
 function BriefingSheet({
   briefing,
   wide,
+  compact,
   onOpenTrip,
 }: {
   briefing: OpsBriefing;
   wide?: boolean;
+  compact?: boolean;
   onOpenTrip?: (tripId: string) => void;
 }) {
   return (
@@ -165,10 +167,12 @@ function BriefingSheet({
         <Text style={sheet.title}>{briefing.title}</Text>
         <Text style={sheet.date}>{briefing.dateLabel}</Text>
       </View>
-      <View style={sheet.kpiRow}>
+      <View style={[sheet.kpiRow, compact && sheet.kpiRowCompact]}>
         {briefing.kpis.map((kpi) => (
-          <View key={kpi.label} style={sheet.kpi}>
-            <Text style={sheet.kpiLabel}>{kpi.label}</Text>
+          <View key={kpi.label} style={[sheet.kpi, compact && sheet.kpiCompact]}>
+            <Text style={sheet.kpiLabel} numberOfLines={2}>
+              {kpi.label}
+            </Text>
             <Text style={[sheet.kpiValue, { color: toneColor(kpi.tone) }]}>
               {kpi.value}
             </Text>
@@ -177,11 +181,65 @@ function BriefingSheet({
       </View>
       {briefing.sales ? (
         <View style={sheet.salesWrap}>
-          <DailySalesReportCard report={briefing.sales} embed />
+          <DailySalesReportCard report={briefing.sales} embed compact={compact} />
         </View>
       ) : null}
       {briefing.kind === "loading_watch" && briefing.watch.length > 0 ? (
-        <YardTable rows={briefing.watch} onOpenTrip={onOpenTrip} wide={wide} />
+        compact ? (
+          <View style={sheet.watch}>
+            {briefing.watch.map((row) => {
+              const detail = [row.vehicle, row.driver].filter(Boolean).join(" · ");
+              const body = (
+                <>
+                  <View style={sheet.watchTop}>
+                    <Text style={sheet.watchTitle} numberOfLines={1}>
+                      {row.title}
+                    </Text>
+                    <Text
+                      style={[
+                        sheet.watchBadge,
+                        row.tone === "mid" && { color: Theme.warning },
+                      ]}
+                    >
+                      {row.badge}
+                    </Text>
+                  </View>
+                  {row.subtitle ? (
+                    <Text style={sheet.watchSub}>{row.subtitle}</Text>
+                  ) : null}
+                  {detail ? <Text style={sheet.watchGaps}>{detail}</Text> : null}
+                  {row.remark ? (
+                    <Text style={sheet.watchRemark}>{row.remark}</Text>
+                  ) : (
+                    <Text style={sheet.watchRemarkMuted}>No remark on file</Text>
+                  )}
+                </>
+              );
+              const stripe =
+                row.tone === "alert" ? sheet.watchStripeAlert : sheet.watchStripeMid;
+              if (onOpenTrip && row.id) {
+                return (
+                  <Pressable
+                    key={row.id}
+                    onPress={() => onOpenTrip(row.id)}
+                    style={[sheet.watchRow, stripe]}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Open trip ${row.title}`}
+                  >
+                    {body}
+                  </Pressable>
+                );
+              }
+              return (
+                <View key={row.id} style={[sheet.watchRow, stripe]}>
+                  {body}
+                </View>
+              );
+            })}
+          </View>
+        ) : (
+          <YardTable rows={briefing.watch} onOpenTrip={onOpenTrip} wide={wide} />
+        )
       ) : null}
       {briefing.kind !== "loading_watch" && briefing.watch.length > 0 ? (
         <View style={sheet.watch}>
@@ -290,7 +348,8 @@ export function ChatOpsBriefingImage({
     };
   }, [briefing]);
 
-  const sheetWidth = Math.max(960, Math.min(1120, screenW - 32));
+  const compact = screenW < 980;
+  const sheetWidth = compact ? screenW - 20 : Math.max(960, Math.min(1120, screenW - 32));
 
   const saveImage = () => {
     if (!imageFile || typeof document === "undefined") return;
@@ -352,6 +411,14 @@ export function ChatOpsBriefingImage({
             nestedScrollEnabled
             showsVerticalScrollIndicator
           >
+            {compact ? (
+              <View style={{ width: sheetWidth, alignSelf: "center" }}>
+                {imageError ? (
+                  <Text style={styles.modalError}>{imageError}</Text>
+                ) : null}
+                <BriefingSheet briefing={briefing} compact onOpenTrip={onOpenTrip} />
+              </View>
+            ) : (
             <ScrollView
               horizontal
               nestedScrollEnabled
@@ -365,6 +432,7 @@ export function ChatOpsBriefingImage({
                 <BriefingSheet briefing={briefing} wide onOpenTrip={onOpenTrip} />
               </View>
             </ScrollView>
+            )}
           </ScrollView>
           <Text
             style={[
@@ -427,55 +495,64 @@ export function ChatOpsBriefingImage({
             accessibilityRole="button"
             accessibilityLabel={`Open ${briefing.title}`}
           >
-            <View style={styles.fileKpiRow}>
-              {briefing.kpis.slice(0, 3).map((kpi) => (
-                <View key={kpi.label} style={styles.fileKpi}>
-                  <Text style={styles.fileKpiLabel} numberOfLines={1}>
-                    {kpi.label}
+            <View style={styles.fileSummary}>
+              <View style={styles.fileKpiRow}>
+                {briefing.kpis.slice(0, 3).map((kpi) => (
+                  <View key={kpi.label} style={styles.fileKpi}>
+                    <Text style={styles.fileKpiLabel} numberOfLines={1}>
+                      {kpi.label}
+                    </Text>
+                    <Text
+                      style={[styles.fileKpiValue, { color: toneColor(kpi.tone) }]}
+                      numberOfLines={1}
+                    >
+                      {kpi.value}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+              {clients.length > 0 ? (
+                <View style={styles.fileLine}>
+                  <Text style={styles.fileHeadName}>Client</Text>
+                  <Text style={styles.fileHeadTrips}>Trips</Text>
+                  <Text style={styles.fileHeadMoney}>Sales</Text>
+                </View>
+              ) : null}
+              {clients.map((row) => (
+                <View key={row.client_name} style={styles.fileLine}>
+                  <Text style={styles.fileLineName} numberOfLines={1}>
+                    {row.client_name}
                   </Text>
-                  <Text
-                    style={[styles.fileKpiValue, { color: toneColor(kpi.tone) }]}
-                    numberOfLines={1}
-                  >
-                    {kpi.value}
+                  <Text style={styles.fileLineTrips}>{row.trips}</Text>
+                  <Text style={styles.fileLineMoney} numberOfLines={1}>
+                    ₹{formatSalesInr(row.revenue)}
                   </Text>
                 </View>
               ))}
+              {yardRows.map((row) => (
+                <View key={row.id} style={styles.fileLine}>
+                  <Text style={styles.fileLineName} numberOfLines={1}>
+                    {row.title}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.fileLineWait,
+                      row.tone === "mid" && { color: Theme.warning },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {row.badge}
+                  </Text>
+                </View>
+              ))}
+              <Text style={styles.fileMore} numberOfLines={1}>
+                {moreClients > 0
+                  ? `+${moreClients} more clients · open the full report`
+                  : moreYard > 0
+                    ? `+${moreYard} more trips · open the full report`
+                    : "Open the full report"}
+              </Text>
             </View>
-            {clients.map((row) => (
-              <View key={row.client_name} style={styles.fileLine}>
-                <Text style={styles.fileLineName} numberOfLines={1}>
-                  {row.client_name}
-                </Text>
-                <Text style={styles.fileLineTrips}>{row.trips}</Text>
-                <Text style={styles.fileLineMoney} numberOfLines={1}>
-                  ₹{formatSalesInr(row.revenue)}
-                </Text>
-              </View>
-            ))}
-            {yardRows.map((row) => (
-              <View key={row.id} style={styles.fileLine}>
-                <Text style={styles.fileLineName} numberOfLines={1}>
-                  {row.title}
-                </Text>
-                <Text
-                  style={[
-                    styles.fileLineWait,
-                    row.tone === "mid" && { color: Theme.warning },
-                  ]}
-                  numberOfLines={1}
-                >
-                  {row.badge}
-                </Text>
-              </View>
-            ))}
-            <Text style={styles.fileMore} numberOfLines={1}>
-              {moreClients > 0
-                ? `+${moreClients} more clients · open the full report`
-                : moreYard > 0
-                  ? `+${moreYard} more trips · open the full report`
-                  : "Open the full report"}
-            </Text>
           </Pressable>
         </View>
         {previewModal}
@@ -578,21 +655,25 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingTop: 8,
     paddingBottom: 10,
+  },
+  fileSummary: {
+    width: "100%",
+    maxWidth: 440,
     gap: 4,
   },
   fileKpiRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     gap: 6,
-    marginBottom: 4,
+    marginBottom: 6,
   },
   fileKpi: {
-    flex: 1,
-    minWidth: 0,
-    paddingHorizontal: 8,
+    minWidth: 88,
+    paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 10,
     backgroundColor: Theme.screenBackground,
-    gap: 2,
+    gap: 1,
   },
   fileKpiLabel: {
     ...partyPageChrome.label,
@@ -609,17 +690,32 @@ const styles = StyleSheet.create({
     gap: 8,
     minHeight: 22,
   },
+  fileHeadName: {
+    flex: 1,
+    minWidth: 0,
+    ...partyPageChrome.label,
+  },
+  fileHeadTrips: {
+    width: 40,
+    textAlign: "right",
+    ...partyPageChrome.label,
+  },
+  fileHeadMoney: {
+    width: 108,
+    textAlign: "right",
+    ...partyPageChrome.label,
+  },
   fileLineName: {
     flex: 1,
     minWidth: 0,
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: "600",
     color: Theme.textPrimaryDark,
   },
   fileLineTrips: {
-    width: 36,
+    width: 40,
     textAlign: "right",
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: "600",
     color: Theme.textSecondary,
     fontVariant: ["tabular-nums"],
@@ -627,7 +723,7 @@ const styles = StyleSheet.create({
   fileLineMoney: {
     width: 108,
     textAlign: "right",
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: "700",
     color: Theme.textPrimaryDark,
     fontVariant: ["tabular-nums"],
@@ -823,6 +919,15 @@ const sheet = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 8,
     gap: 2,
+    minWidth: 0,
+  },
+  kpiRowCompact: {
+    flexWrap: "wrap",
+  },
+  kpiCompact: {
+    flexGrow: 1,
+    flexBasis: "46%",
+    maxWidth: "50%",
   },
   kpiLabel: {
     fontSize: 11,

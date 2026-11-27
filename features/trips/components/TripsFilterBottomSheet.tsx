@@ -2,6 +2,7 @@
  * Trips hub filter sheet — light bottom sheet with MMT-style header (reference).
  */
 import Theme from "@/constants/Theme";
+import { partyPageChrome } from "@/features/party/components/partyProfilePageChrome";
 import FontAwesome from "@expo/vector-icons/FontAwesome";
 import {
   Modal,
@@ -371,17 +372,15 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   headerTitle: {
+    ...partyPageChrome.sectionTitle,
     flex: 1,
-    fontSize: 17,
-    fontWeight: "800",
+    fontSize: 11,
+    letterSpacing: 0.8,
     color: Theme.textPrimaryDark,
     textAlign: "center",
-    letterSpacing: -0.3,
   },
   clearAllText: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: Theme.textRouteCard,
+    ...partyPageChrome.ghostBtnText,
     textAlign: "right",
   },
   headerDivider: {
@@ -405,11 +404,8 @@ const styles = StyleSheet.create({
     marginRight: 6,
   },
   sectionTitle: {
-    fontSize: 11,
-    fontWeight: "800",
-    color: Theme.pulseIndigo,
-    letterSpacing: 1.4,
-    textTransform: "uppercase",
+    ...partyPageChrome.sectionTitle,
+    fontSize: 10,
   },
   sectionDivider: {
     height: 1,
@@ -422,28 +418,26 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   chip: {
+    ...partyPageChrome.pill,
     flexDirection: "row",
     alignItems: "center",
-    paddingVertical: 9,
-    paddingHorizontal: 14,
-    backgroundColor: Theme.surface,
+    minHeight: 32,
+    paddingHorizontal: 12,
     maxWidth: "100%",
   },
   chipActive: {
-    backgroundColor: Theme.buttonPrimary,
+    borderColor: Theme.analyticsHeroBg,
+    backgroundColor: Theme.fiscalTabActiveBg,
   },
   chipIcon: {
     marginRight: 5,
   },
   chipText: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: Theme.textPrimaryDark,
-    letterSpacing: -0.1,
+    ...partyPageChrome.pillText,
+    fontSize: 11,
   },
   chipTextActive: {
-    color: Theme.buttonPrimaryText,
-    fontWeight: "700",
+    color: Theme.analyticsHeroBg,
   },
   applyBtn: {
     marginTop: 12,
@@ -455,10 +449,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   applyBtnText: {
+    ...partyPageChrome.ghostBtnText,
     color: Theme.buttonPrimaryText,
-    fontSize: 13,
-    fontWeight: "800",
-    letterSpacing: 1.2,
-    textTransform: "uppercase",
+    fontSize: 12,
+    letterSpacing: 0.6,
   },
 });

@@ -2,7 +2,15 @@
  * Full-page Driver & Vehicle Assignment workspace —
  * recreates the manifest management layout (hero, tabs, dual panels, audit footer).
  */
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import {
+  createContext,
+  useContext,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   Modal,
   Pressable,
@@ -36,6 +44,12 @@ export type ChangeReasonCode =
   | "VEHICLE_BREAKDOWN"
   | "CLIENT_REQUEST"
   | "DOCUMENT_EXPIRED";
+
+const AssignmentSurfaceContext = createContext<"page" | "dock">("page");
+
+export function useAssignmentSurface() {
+  return useContext(AssignmentSurfaceContext);
+}
 
 const CHANGE_REASONS: { value: ChangeReasonCode; label: string; short: string }[] = [
   { value: "AD_HOC_SUBSTITUTION", label: "Ad-hoc substitution", short: "Ad-hoc" },
@@ -277,7 +291,7 @@ function AssignmentPartySignalCard({
                 />
               </View>
               <Text style={[aws.notifyIconCaption, swapping && aws.notifyIconCaptionActive]}>
-                Replace
+                Change
               </Text>
             </Pressable>
           </View>
@@ -668,74 +682,81 @@ export function TripAssignmentWorkspace({
           </TouchableOpacity>
         </View>
 
-        <View style={aws.dialogBody}>
-          <View style={aws.dialogVehicleLead}>
-            <View style={aws.dialogVehicleIdentity}>
-              <PartyAvatar
-                name={vehicleDisplayLabel}
-                entityType="vehicle"
-                initialsColorSeed={vehicleDisplayLabel || tripLabel}
-                avatarUrl={vehicleAvatarUrl}
-                avatarSeed={vehicleAvatarSeed}
-                size={40}
-                shape="rounded"
-              />
-              <View style={aws.dialogVehicleCopy}>
-                <Text style={aws.dialogEyebrow}>
-                  {panelScope === "vehicle" ? "Vehicle on this trip" : "Working vehicle"}
-                </Text>
-                <Text style={aws.dialogVehiclePlate} numberOfLines={1}>
-                  {vehicleDisplayLabel}
-                </Text>
+        <ScrollView
+          style={aws.dialogScroll}
+          contentContainerStyle={aws.dialogBody}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={[aws.dialogContext, !compact && aws.dialogContextWide]}>
+            <View style={[aws.dialogVehicleLead, !compact && aws.dialogContextCard]}>
+              <View style={aws.dialogVehicleIdentity}>
+                <PartyAvatar
+                  name={vehicleDisplayLabel}
+                  entityType="vehicle"
+                  initialsColorSeed={vehicleDisplayLabel || tripLabel}
+                  avatarUrl={vehicleAvatarUrl}
+                  avatarSeed={vehicleAvatarSeed}
+                  size={40}
+                  shape="rounded"
+                />
+                <View style={aws.dialogVehicleCopy}>
+                  <Text style={aws.dialogEyebrow}>
+                    {panelScope === "vehicle" ? "Vehicle on this trip" : "Working vehicle"}
+                  </Text>
+                  <Text style={aws.dialogVehiclePlate} numberOfLines={1}>
+                    {vehicleDisplayLabel}
+                  </Text>
+                </View>
               </View>
+              {(
+                [
+                  ["Type", vehicleTypeLabel],
+                  ["Capacity", vehicleCapacityLabel],
+                  ["Make", vehicleMakeLabel],
+                ] as const
+              ).some(([, value]) => Boolean(value?.trim())) ? (
+                <View style={aws.dialogSpecRow}>
+                  {(
+                    [
+                      ["Type", vehicleTypeLabel],
+                      ["Capacity", vehicleCapacityLabel],
+                      ["Make", vehicleMakeLabel],
+                    ] as const
+                  )
+                    .filter(([, value]) => Boolean(value?.trim()))
+                    .map(([label, value]) => (
+                      <View key={label} style={aws.dialogSpecChip}>
+                        <Text style={aws.dialogSpecLabel}>{label}</Text>
+                        <Text style={aws.dialogSpecValue} numberOfLines={1}>
+                          {value}
+                        </Text>
+                      </View>
+                    ))}
+                </View>
+              ) : (
+                <Text style={aws.dialogFitMeta}>
+                  Type, capacity, and make are not on file.
+                </Text>
+              )}
             </View>
-            {vehicleTypeLabel || vehicleCapacityLabel || vehicleMakeLabel ? (
-              <View style={aws.dialogSpecRow}>
-                {vehicleTypeLabel ? (
-                  <View style={aws.dialogSpecChip}>
-                    <Text style={aws.dialogSpecLabel}>Type</Text>
-                    <Text style={aws.dialogSpecValue} numberOfLines={1}>
-                      {vehicleTypeLabel}
-                    </Text>
-                  </View>
-                ) : null}
-                {vehicleCapacityLabel ? (
-                  <View style={aws.dialogSpecChip}>
-                    <Text style={aws.dialogSpecLabel}>Capacity</Text>
-                    <Text style={aws.dialogSpecValue} numberOfLines={1}>
-                      {vehicleCapacityLabel}
-                    </Text>
-                  </View>
-                ) : null}
-                {vehicleMakeLabel ? (
-                  <View style={aws.dialogSpecChip}>
-                    <Text style={aws.dialogSpecLabel}>Make</Text>
-                    <Text style={aws.dialogSpecValue} numberOfLines={1}>
-                      {vehicleMakeLabel}
-                    </Text>
-                  </View>
-                ) : null}
+            <View style={[aws.dialogRouteCard, !compact && aws.dialogContextCard]}>
+              <Text style={aws.dialogEyebrow}>This trip</Text>
+              <View style={aws.dialogFitRoute}>
+                <Text style={aws.dialogFitCity} numberOfLines={2}>
+                  {origin}
+                </Text>
+                <FontAwesome name="long-arrow-right" size={12} color={Theme.textMuted} />
+                <Text style={aws.dialogFitCity} numberOfLines={2}>
+                  {destination}
+                </Text>
               </View>
-            ) : null}
-            <Text style={aws.dialogFitMeta}>
-              {panelScope === "vehicle"
-                ? "Changing this plate can interrupt a driver who is active on the trip."
-                : "This plate is what puts the driver to work on this trip."}
-            </Text>
+              <Text style={aws.dialogFitMeta} numberOfLines={1}>
+                {clientName}
+                {supplierName !== "—" ? `  ·  ${supplierName}` : ""}
+              </Text>
+            </View>
           </View>
-          <View style={aws.dialogFitRoute}>
-            <Text style={aws.dialogFitCity} numberOfLines={1}>
-              {origin}
-            </Text>
-            <FontAwesome name="long-arrow-right" size={12} color={Theme.textMuted} />
-            <Text style={[aws.dialogFitCity, aws.dialogFitCityEnd]} numberOfLines={1}>
-              {destination}
-            </Text>
-          </View>
-          <Text style={aws.dialogFitMeta} numberOfLines={1}>
-            {clientName}
-            {supplierName !== "—" ? `  ·  ${supplierName}` : ""}
-          </Text>
 
           <View style={[aws.panel, aws.panelSingle, aws.dialogFitPanel]}>
             <AssignmentPartySignalCard
@@ -764,6 +785,36 @@ export function TripAssignmentWorkspace({
                 }
               }}
             />
+            <AssignmentSurfaceContext.Provider value="dock">
+            <View style={aws.identityDock}>
+            <View style={aws.modeRow}>
+              <Pressable
+                onPress={() => {
+                  if (partyKind === "driver") onDriverActionChange("EDIT");
+                  else onVehicleActionChange("EDIT");
+                }}
+                style={[aws.modeChip, partyAction === "EDIT" && aws.modeChipOn]}
+                accessibilityRole="button"
+                accessibilityState={{ selected: partyAction === "EDIT" }}
+              >
+                <Text style={[aws.modeChipText, partyAction === "EDIT" && aws.modeChipTextOn]}>
+                  Edit
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => {
+                  if (partyKind === "driver") onDriverActionChange("SWAP");
+                  else onVehicleActionChange("SWAP");
+                }}
+                style={[aws.modeChip, partyAction === "SWAP" && aws.changeChipOn]}
+                accessibilityRole="button"
+                accessibilityState={{ selected: partyAction === "SWAP" }}
+              >
+                <Text style={[aws.modeChipText, partyAction === "SWAP" && aws.changeChipTextOn]}>
+                  Change
+                </Text>
+              </Pressable>
+            </View>
             {partyAction !== "PREVIEW" ? (
               <View style={aws.panelBody}>
                 <View style={aws.fieldsArea}>
@@ -771,8 +822,10 @@ export function TripAssignmentWorkspace({
                 </View>
               </View>
             ) : null}
+            </View>
+            </AssignmentSurfaceContext.Provider>
           </View>
-        </View>
+        </ScrollView>
 
         <View style={[aws.dialogFoot, { paddingBottom: Math.max(16, insets.bottom + 12) }]}>
           <Text style={[aws.infoBody, aws.scopeNote]}>

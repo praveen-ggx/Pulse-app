@@ -3,6 +3,8 @@
  * without pulling the full chat.service graph (compose, lanes, ratings, …).
  */
 import { supabase } from "@/lib/supabase";
+import type { ConversationImagePreview } from "../utils/conversationImagePreview.util";
+import { resolveDocumentShareDisplay } from "../utils/documentShareDisplay.util";
 import type {
   NetworkConversationRow,
   NetworkMessageRow,
@@ -102,4 +104,43 @@ export async function unsendNetworkMessage(params: {
     .update({ deleted_at: new Date().toISOString() })
     .eq("id", params.messageId)
     .is("deleted_at", null);
+}
+
+/** Newest shared photo per partner DM, for the inbox thumbnail. */
+export async function listLatestNetworkImagePreviews(
+  conversationIds: string[],
+): Promise<Record<string, ConversationImagePreview>> {
+  const ids = [...new Set(conversationIds.map((id) => id.trim()).filter(Boolean))];
+  if (ids.length === 0) return {};
+  const { data, error } = await supabase()
+    .from("network_messages")
+    .select("conversation_id, content, metadata, created_at")
+    .in("conversation_id", ids)
+    .or(
+      "content.ilike.Shared document:%,content.ilike.%.png%,content.ilike.%.jpg%,content.ilike.%.jpeg%,content.ilike.%.webp%",
+    )
+    .order("created_at", { ascending: false })
+    .limit(Math.min(ids.length * 4, 200));
+  if (error) return {};
+
+  const out: Record<string, ConversationImagePreview> = {};
+  for (const row of data ?? []) {
+    const conversationId = String(
+      (row as { conversation_id?: string }).conversation_id ?? "",
+    );
+    if (!conversationId || out[conversationId]) continue;
+    const content = (row as { content?: string | null }).content ?? null;
+    const metadata =
+      (row as { metadata?: Record<string, unknown> | null }).metadata ?? null;
+    const display = resolveDocumentShareDisplay({ content, metadata });
+    if (display?.isImage && display.storagePath) {
+      out[conversationId] = { url: "", storagePath: display.storagePath };
+      continue;
+    }
+    const raw = String(content ?? "").trim();
+    if (/^https?:\/\/.+\.(png|jpe?g|webp|gif)(\?.*)?$/i.test(raw)) {
+      out[conversationId] = { url: raw, storagePath: null };
+    }
+  }
+  return out;
 }

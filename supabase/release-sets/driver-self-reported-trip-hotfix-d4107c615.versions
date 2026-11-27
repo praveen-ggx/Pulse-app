@@ -1,0 +1,14 @@
+# DB-only set for driver self-reported trip hotfix.
+# App merge of PR #159 is a separate authorisation. Do not apply without
+# explicit: GO apply driver-self-reported-trip-hotfix-d4107c615
+#
+# Preprod mapping: 20261126174649 recorded the same executable SQL as
+# 20261126174340 (header comments only). Do not also apply 20261126174649
+# on production.
+#
+# sha256 a1fcbdf73cd372e61e5cc274ac3b0ab4fb528504fc05ef7fe6f907d90a590439  20261126174340_ensure_indie_self_workspace.sql
+20261126174340
+# sha256 424eb35f12320e5f03fad9cf0f536c108b326004432cf6b912e9637ec9e42cc6  20261126180946_driver_phone_active_trip_ignore_stale.sql
+20261126180946
+# sha256 b2823f09bfe19caddb858144b1b4e3706f6d0fcba09a08e7cc6fddf7059a9f1c  20271127001130_driver_busy_only_when_actively_working.sql
+20271127001130

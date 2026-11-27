@@ -88,6 +88,10 @@ export type TripAssignmentWorkspaceProps = {
     onConfirm: () => void;
     scope?: "driver" | "vehicle" | "both";
   } | null;
+  driverAvatarUrl?: string | null;
+  driverAvatarSeed?: string | null;
+  vehicleAvatarUrl?: string | null;
+  vehicleAvatarSeed?: string | null;
   onClose: () => void;
   toastMessage?: string | null;
   /** Optional activity timeline entries for the drawer. */
@@ -173,6 +177,8 @@ function AssignmentPartySignalCard({
   onEdit,
   onSwap,
   hideActions,
+  avatarUrl,
+  avatarSeed,
 }: {
   kind: "driver" | "vehicle";
   name: string;
@@ -186,6 +192,8 @@ function AssignmentPartySignalCard({
   onEdit: () => void;
   onSwap: () => void;
   hideActions?: boolean;
+  avatarUrl?: string | null;
+  avatarSeed?: string | null;
 }) {
   const isDriver = kind === "driver";
   const displayName = name.trim() || "Unassigned";
@@ -199,8 +207,10 @@ function AssignmentPartySignalCard({
           name={displayName}
           entityType={isDriver ? "driver" : "vehicle"}
           initialsColorSeed={name || tripLabel}
-          size={desktop ? 40 : 28}
-          shape="circle"
+          avatarUrl={avatarUrl}
+          avatarSeed={avatarSeed}
+          size={desktop ? 40 : 36}
+          shape={isDriver ? "circle" : "rounded"}
         />
         <View style={aws.notifyCopy}>
           <Text style={[aws.notifyKicker, desktop && aws.notifyKickerDesktop]} numberOfLines={1}>
@@ -314,6 +324,10 @@ export function TripAssignmentWorkspace({
   confirmHint = null,
   confirmLabel = "Save assignment",
   confirmPreview = null,
+  driverAvatarUrl = null,
+  driverAvatarSeed = null,
+  vehicleAvatarUrl = null,
+  vehicleAvatarSeed = null,
   onClose,
   toastMessage = null,
   activityItems,
@@ -720,6 +734,8 @@ export function TripAssignmentWorkspace({
               action={partyAction}
               hideActions
               assigned={partyAssigned}
+              avatarUrl={partyKind === "driver" ? driverAvatarUrl : vehicleAvatarUrl}
+              avatarSeed={partyKind === "driver" ? driverAvatarSeed : vehicleAvatarSeed}
               onEdit={() => {
                 if (partyKind === "driver") {
                   onDriverActionChange(driverAction === "EDIT" ? "PREVIEW" : "EDIT");
@@ -1039,6 +1055,8 @@ export function TripAssignmentWorkspace({
                   action={driverAction}
                   desktop={wide}
                   hideActions={singleChange}
+                  avatarUrl={driverAvatarUrl}
+                  avatarSeed={driverAvatarSeed}
                   assigned={
                     Boolean((trip.driver_id ?? "").trim()) ||
                     Boolean(
@@ -1082,6 +1100,8 @@ export function TripAssignmentWorkspace({
                   tripLabel={tripLabel}
                   action={vehicleAction}
                   desktop={wide}
+                  avatarUrl={vehicleAvatarUrl}
+                  avatarSeed={vehicleAvatarSeed}
                   assigned={
                     Boolean((trip.vehicle_id ?? "").trim()) ||
                     Boolean(

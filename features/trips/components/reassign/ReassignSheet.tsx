@@ -199,6 +199,7 @@ export function ReassignSheet({
     organizationId,
     driverAssignOrgId,
     currentDriverPhone,
+    tripDriverId: trip.driver_id,
     enabled: visible && driverMode === "phone",
   });
 

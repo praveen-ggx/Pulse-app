@@ -7,6 +7,10 @@ import { act, fireEvent, render } from '@testing-library/react-native';
 import { PulseBottomTabBar, type PulseBottomTabBarProps } from '../PulseBottomTabBar';
 
 jest.mock('react-native', () => jest.requireActual('react-native'));
+jest.mock('expo-haptics', () => ({
+  ImpactFeedbackStyle: { Light: 'light' },
+  impactAsync: jest.fn(() => Promise.resolve()),
+}));
 jest.mock('@/lib/preloadRoutes', () => ({
   preloadPulseLoadsRoute: jest.fn(),
   preloadTabScreen: jest.fn(),
@@ -53,6 +57,15 @@ describe('PulseBottomTabBar', () => {
     expect(onTabChange).toHaveBeenCalledWith('compliance');
   });
 
+  it('keeps Comply with Marketplace and Chat, separate from Home', async () => {
+    const { getByLabelText, onTabChange } = renderBar({ activeTab: 'trips' });
+    expect(getByLabelText('Home')).toBeTruthy();
+    expect(getByLabelText('Trips').props.accessibilityState).toEqual({ selected: true });
+    expect(getByLabelText('Comply').props.accessibilityState).toEqual({ selected: false });
+    await settlePress(getByLabelText('Comply'));
+    expect(onTabChange).toHaveBeenCalledWith('compliance');
+  });
+
   it('hides Compliance when the member cannot open it', () => {
     const { queryByLabelText } = renderBar({
       visibility: { finance: true, trips: true, network: true, loadCenter: true, compliance: false },
@@ -77,16 +90,19 @@ describe('PulseBottomTabBar', () => {
     expect(onOpenChat).toHaveBeenCalled();
   });
 
-  it('Marketplace replaces Loads and opens the load center from its own pill', async () => {
-    const { getByLabelText, queryByLabelText, onTabChange } = renderBar({ activeTab: 'loadCenter' });
+  it('Market replaces Loads and opens the load center from the satellite cluster', async () => {
+    const { getByLabelText, queryByLabelText, getByText, onTabChange } = renderBar({
+      activeTab: 'loadCenter',
+    });
     expect(queryByLabelText('Loads')).toBeNull();
+    expect(getByText('Market')).toBeTruthy();
     expect(getByLabelText('Marketplace').props.accessibilityState).toEqual({ selected: true });
     expect(getByLabelText('Trips').props.accessibilityState).toEqual({ selected: false });
     await settlePress(getByLabelText('Marketplace'));
     expect(onTabChange).toHaveBeenCalledWith('loadCenter');
   });
 
-  it('hides Marketplace without load center access', () => {
+  it('hides Market without load center access', () => {
     const { queryByLabelText } = renderBar({
       visibility: { finance: true, trips: true, network: true, loadCenter: false, compliance: true },
     });

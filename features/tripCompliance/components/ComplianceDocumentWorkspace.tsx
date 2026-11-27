@@ -9012,7 +9012,7 @@ function ChecklistTripDetailsPanel({
     let cancelled = false;
     const orgId = (trip.organization_id ?? "").trim();
     const supplierId = (trip.supplier_id ?? "").trim();
-    if (!orgId || !supplierId || hideCommercials) {
+    if (!payeeDetails || !orgId || !supplierId || hideCommercials) {
       setBankDetails(null);
       return;
     }
@@ -9024,16 +9024,6 @@ function ChecklistTripDetailsPanel({
       }
       // Beneficiary = the bank account holder only — never the supplier's company name.
       const fallbackBeneficiary = "—";
-      if (!payeeDetails) {
-        setBankDetails({
-          accountNumber: account.account_number?.trim() || "—",
-          beneficiaryName: fallbackBeneficiary,
-          ifsc: account.ifsc_code?.trim() || "—",
-          bankName: account.bank_name?.trim() || "—",
-          branchName: account.bank_name?.trim() || "—",
-        });
-        return;
-      }
       const branch = await resolveBankBranch(account.branch_name, account.ifsc_code);
       if (cancelled) return;
       setBankDetails({

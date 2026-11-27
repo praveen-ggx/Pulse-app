@@ -32,6 +32,7 @@ import {
   toggleMarkdownFormat,
 } from "@/features/chat/utils/chatMessageMarkdown.util";
 import { Theme } from "@/constants/Theme";
+import { partyPageChrome } from "@/features/party/components/partyProfilePageChrome";
 import { withWebSafeShadows } from "@/lib/platformViewStyle.util";
 import {
   Mic,
@@ -89,6 +90,7 @@ export function ChatMobileComposer({
   maxLength = 4000,
   mentionCandidates,
 }: ChatMobileComposerProps) {
+  void hideQuickChips;
   const auth = useOptionalAuth();
   const orgCtx = useOptionalOrganization();
   const profile = auth?.profile;
@@ -213,9 +215,9 @@ export function ChatMobileComposer({
     setShowQuickPanel((v) => !v);
   }, []);
 
-  // ── Slack variant ──────────────────────────────────────────────────────────
-  if (variant === "slack") {
-    return (
+  void variant;
+
+  return (
       <View style={sl.root}>
         {/* Reply banner */}
         {replyContext ? (
@@ -236,7 +238,16 @@ export function ChatMobileComposer({
                 style={[sl.quickTab, quickPanelMode === "emoji" && sl.quickTabActive]}
                 onPress={() => setQuickPanelMode("emoji")}
                 activeOpacity={0.8}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: quickPanelMode === "emoji" }}
               >
+                <Smile
+                  size={11}
+                  color={
+                    quickPanelMode === "emoji" ? Theme.textOnDark : Theme.textMutedDemo
+                  }
+                  strokeWidth={2}
+                />
                 <Text style={[sl.quickTabText, quickPanelMode === "emoji" && sl.quickTabTextActive]}>
                   Emoji
                 </Text>
@@ -245,26 +256,42 @@ export function ChatMobileComposer({
                 style={[sl.quickTab, quickPanelMode === "scripts" && sl.quickTabActive]}
                 onPress={() => setQuickPanelMode("scripts")}
                 activeOpacity={0.8}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: quickPanelMode === "scripts" }}
               >
+                <Mic
+                  size={11}
+                  color={
+                    quickPanelMode === "scripts" ? Theme.textOnDark : Theme.textMutedDemo
+                  }
+                  strokeWidth={2}
+                />
                 <Text style={[sl.quickTabText, quickPanelMode === "scripts" && sl.quickTabTextActive]}>
-                  Quick Reply
+                  Quick reply
                 </Text>
               </TouchableOpacity>
             </View>
             <View style={sl.quickContent}>
               {quickPanelMode === "emoji" ? (
-                <View style={sl.emojiGrid}>
+                <ScrollView
+                  horizontal
+                  keyboardShouldPersistTaps="handled"
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={sl.emojiGrid}
+                >
                   {CHAT_QUICK_PANEL_EMOJIS.map((emoji) => (
                     <TouchableOpacity
                       key={emoji}
                       style={sl.emojiBtn}
                       onPress={() => applyQuickEmoji(emoji)}
                       activeOpacity={0.75}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Insert ${emoji}`}
                     >
-                      <ChatAnimatedEmoji emoji={emoji} size="lg" />
+                      <ChatAnimatedEmoji emoji={emoji} size="xs" loop={false} />
                     </TouchableOpacity>
                   ))}
-                </View>
+                </ScrollView>
               ) : (
                 <ScrollView
                   horizontal
@@ -280,7 +307,7 @@ export function ChatMobileComposer({
                         onPress={() => applyQuickScript(m)}
                         activeOpacity={0.8}
                       >
-                        <Text style={sl.scriptChipText} numberOfLines={2}>
+                        <Text style={sl.scriptChipText} numberOfLines={1}>
                           {m}
                         </Text>
                       </TouchableOpacity>
@@ -294,21 +321,23 @@ export function ChatMobileComposer({
           </View>
         ) : null}
 
-        {/* Main composer box — Slack-style bordered card */}
         <View style={sl.composerCard}>
-          {/* Input row */}
           <View style={sl.inputRow}>
-            <TouchableOpacity
-              style={sl.sideBtn}
-              onPress={onOpenAttach ? onOpenAttach : toggleScriptPanel}
-              hitSlop={8}
-              activeOpacity={0.72}
-              accessibilityRole="button"
-              accessibilityLabel="Add attachment or quick action"
-            >
-              <Plus size={18} color="#616061" strokeWidth={2} />
-            </TouchableOpacity>
+            <ChatPartyAvatar
+              identity={{
+                displayName: profile?.full_name || profile?.displayName || "You",
+                entityType: "client",
+              }}
+              isOwnUser
+              userName={profile?.full_name || profile?.displayName || "You"}
+              userAvatarUrl={profile?.avatar_url ?? null}
+              userAvatarSeed={profile?.avatar_seed ?? null}
+              userOrgLogoUrl={orgCtx?.currentOrganization?.logo_url ?? null}
+              userOrgOwnerAvatarSeed={profile?.avatar_seed ?? null}
+              size={28}
+            />
 
+            <View style={sl.inputGrow}>
             <ChatComposerMarkdownInput
               ref={inputRef}
               onSelectionChange={mention.enabled ? mention.onSelectionChange : undefined}
@@ -320,8 +349,6 @@ export function ChatMobileComposer({
               placeholderTextColor="#9CA3AF"
               pendingFormat={{ bold: boldActive, italic: italicActive }}
               multiline
-              // Keep web textarea at 1 row until content grows — avoids tall
-              // boxes with top-aligned text sitting above the side buttons.
               {...(Platform.OS === "web"
                 ? ({ rows: Math.min(4, Math.max(1, value.split("\n").length)) } as object)
                 : { numberOfLines: 1 })}
@@ -336,45 +363,9 @@ export function ChatMobileComposer({
               submitOnEnter
               onSubmit={submit}
             />
-
-            <TouchableOpacity
-              style={sl.sideBtn}
-              onPress={toggleEmojiPanel}
-              hitSlop={8}
-              activeOpacity={0.72}
-              accessibilityRole="button"
-              accessibilityLabel="Open emoji picker"
-            >
-              <Smile
-                size={18}
-                color={
-                  showQuickPanel && quickPanelMode === "emoji"
-                    ? Theme.primary
-                    : "#616061"
-                }
-                strokeWidth={1.9}
-              />
-            </TouchableOpacity>
-
-            <Animated.View style={{ transform: [{ scale: sendScale }] }}>
-              <TouchableOpacity
-                style={[sl.sendBtn, canSend && sl.sendBtnActive]}
-                onPress={submit}
-                disabled={!canSend}
-                activeOpacity={0.82}
-                accessibilityRole="button"
-                accessibilityLabel={canSend ? "Send message" : "Voice note"}
-              >
-                {canSend ? (
-                  <Text style={sl.sendArrow}>↑</Text>
-                ) : (
-                  <Mic size={16} color="#9CA3AF" strokeWidth={1.9} />
-                )}
-              </TouchableOpacity>
-            </Animated.View>
+            </View>
           </View>
 
-          {/* Formatting toolbar */}
           <View style={sl.fmtBar}>
             <TouchableOpacity
               style={[sl.fmtBtn, boldActive && sl.fmtBtnActive]}
@@ -406,134 +397,73 @@ export function ChatMobileComposer({
                 accessibilityRole="button"
                 accessibilityLabel="Attach file"
               >
-                <Paperclip size={14} color="#9CA3AF" strokeWidth={1.9} />
+                <Paperclip size={14} color={CHAT_TEXT_MUTED} strokeWidth={1.9} />
               </TouchableOpacity>
-            ) : null}
+            ) : (
+              <TouchableOpacity
+                style={sl.fmtBtn}
+                onPress={toggleScriptPanel}
+                hitSlop={6}
+                activeOpacity={0.75}
+                accessibilityRole="button"
+                accessibilityLabel="Add"
+              >
+                <Plus size={14} color={CHAT_TEXT_MUTED} strokeWidth={2} />
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity
+              style={[sl.fmtBtn, showQuickPanel && quickPanelMode === "emoji" && sl.fmtBtnActive]}
+              onPress={toggleEmojiPanel}
+              hitSlop={6}
+              activeOpacity={0.75}
+              accessibilityRole="button"
+              accessibilityLabel="Open emoji picker"
+            >
+              <Smile
+                size={14}
+                color={
+                  showQuickPanel && quickPanelMode === "emoji"
+                    ? Theme.primary
+                    : CHAT_TEXT_MUTED
+                }
+                strokeWidth={1.9}
+              />
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[sl.fmtBtn, showQuickPanel && quickPanelMode === "scripts" && sl.fmtBtnActive]}
+              onPress={toggleScriptPanel}
+              hitSlop={6}
+              activeOpacity={0.75}
+              accessibilityRole="button"
+              accessibilityLabel="Quick replies"
+            >
+              <Mic size={14} color={CHAT_TEXT_MUTED} strokeWidth={1.9} />
+            </TouchableOpacity>
             {nearLimit ? (
               <Text style={[sl.charCount, overLimit && sl.charCountOver]}>
                 {charCount}/{maxLength}
               </Text>
-            ) : null}
+            ) : (
+              <View style={sl.fmtSpacer} />
+            )}
+            <Animated.View style={{ transform: [{ scale: sendScale }] }}>
+              <TouchableOpacity
+                style={[styles.sendBtn, !canSend && styles.sendBtnOff]}
+                onPress={submit}
+                disabled={!canSend}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel="Send message"
+              >
+                <Text style={[styles.sendBtnText, !canSend && styles.sendBtnTextOff]}>
+                  Send
+                </Text>
+              </TouchableOpacity>
+            </Animated.View>
           </View>
         </View>
       </View>
     );
-  }
-
-  // ── Default variant (legacy) ───────────────────────────────────────────────
-  return (
-    <View style={styles.wrap}>
-      {replyContext ? (
-        <ChatReplyComposerBanner
-          reply={replyContext}
-          onCancel={() => onCancelReply?.()}
-          variant="mobile"
-        />
-      ) : null}
-      {mentionMenu}
-      {!hideQuickChips && quickMessages.length > 0 ? (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={styles.chipRow}
-        >
-          {quickMessages.map((m, i) => (
-            <TouchableOpacity
-              key={`${i}-${m.slice(0, 12)}`}
-              style={styles.chip}
-              onPress={() => onChangeText(m)}
-              activeOpacity={0.75}
-            >
-              <Text style={styles.chipText} numberOfLines={1}>
-                {m}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
-      ) : null}
-      <View style={styles.shell}>
-        <ChatPartyAvatar
-          identity={{
-            displayName: profile?.full_name || profile?.displayName || "You",
-            entityType: "client",
-          }}
-          isOwnUser
-          userName={profile?.full_name || profile?.displayName || "You"}
-          userAvatarUrl={profile?.avatar_url ?? null}
-          userAvatarSeed={profile?.avatar_seed ?? null}
-          userOrgLogoUrl={orgCtx?.currentOrganization?.logo_url ?? null}
-          userOrgOwnerAvatarSeed={profile?.avatar_seed ?? null}
-          size={28}
-        />
-        <View style={styles.fieldRow}>
-          <TextInput
-            ref={inputRef}
-            onSelectionChange={mention.enabled ? mention.onSelectionChange : undefined}
-            style={[styles.input, INPUT_WEB]}
-            value={value}
-            onChangeText={handleChangeText}
-            placeholder={placeholder}
-            placeholderTextColor={CHAT_TEXT_MUTED}
-            multiline
-            scrollEnabled
-            blurOnSubmit={false}
-            returnKeyType="default"
-            textAlignVertical="top"
-            autoCorrect
-            autoCapitalize="sentences"
-            maxLength={maxLength}
-            {...(Platform.OS === "web"
-              ? ({
-                  onKeyDown: (e: {
-                    key: string;
-                    shiftKey: boolean;
-                    isComposing?: boolean;
-                    preventDefault: () => void;
-                  }) => {
-                    if (e.isComposing) return;
-                    if (mention.enabled && mention.handleKey(e.key)) {
-                      e.preventDefault();
-                      return;
-                    }
-                    if (e.key === "Enter" && !e.shiftKey) {
-                      e.preventDefault();
-                      submit();
-                    }
-                  },
-                } as object)
-              : null)}
-          />
-          {onOpenAttach ? (
-            <TouchableOpacity
-              style={styles.attachBtn}
-              onPress={onOpenAttach}
-              hitSlop={8}
-              activeOpacity={0.75}
-              accessibilityRole="button"
-              accessibilityLabel="Attach file"
-            >
-              <Paperclip size={16} color={CHAT_TEXT_MUTED} strokeWidth={1.8} />
-            </TouchableOpacity>
-          ) : null}
-        </View>
-        <Animated.View style={{ transform: [{ scale: sendScale }] }}>
-          <TouchableOpacity
-            style={[styles.sendBtn, !canSend && styles.sendBtnOff]}
-            onPress={submit}
-            disabled={!canSend}
-            activeOpacity={0.85}
-            accessibilityRole="button"
-            accessibilityLabel="Send message"
-          >
-            <Text style={[styles.sendBtnText, !canSend && styles.sendBtnTextOff]}>
-              Send
-            </Text>
-          </TouchableOpacity>
-        </Animated.View>
-      </View>
-    </View>
-  );
 }
 
 // ── Slack variant styles ───────────────────────────────────────────────────────
@@ -546,82 +476,80 @@ const sl = withWebSafeShadows(
   },
   quickPanel: {
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "#EBEBEB",
-    backgroundColor: "#FAFAFA",
-    maxHeight: 160,
+    borderBottomColor: Theme.borderLight,
+    backgroundColor: Theme.screenBackground,
+    paddingHorizontal: 12,
+    paddingTop: 6,
+    paddingBottom: 6,
+    gap: 6,
   },
   quickTabs: {
     flexDirection: "row",
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "#EBEBEB",
+    alignItems: "center",
+    gap: 4,
   },
   quickTab: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 8,
+    ...partyPageChrome.ghostBtn,
+    paddingHorizontal: 8,
+    gap: 4,
   },
   quickTabActive: {
-    borderBottomWidth: 2,
-    borderBottomColor: Theme.primary,
+    backgroundColor: Theme.textPrimaryDark,
+    borderColor: Theme.textPrimaryDark,
   },
   quickTabText: {
-    fontSize: 11,
-    fontWeight: "600",
-    color: "#9CA3AF",
-    letterSpacing: 0.2,
+    ...partyPageChrome.ghostBtnText,
+    color: Theme.textMutedDemo,
   },
   quickTabTextActive: {
-    color: Theme.primary,
+    color: Theme.textOnDark,
   },
   quickContent: {
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    minHeight: 28,
   },
   emojiGrid: {
     flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
+    alignItems: "center",
+    gap: 4,
+    paddingRight: 8,
   },
   emojiBtn: {
-    width: 48,
-    height: 48,
-    borderRadius: 12,
+    width: 28,
+    height: 28,
+    borderRadius: 8,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#F3F4F6",
+    backgroundColor: Theme.surfaceForm,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
   },
   scriptRow: {
-    gap: 8,
+    gap: 4,
     alignItems: "center",
+    paddingRight: 8,
   },
   scriptChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: "rgba(91, 94, 244, 0.3)",
-    backgroundColor: "rgba(91, 94, 244, 0.06)",
-    maxWidth: 240,
+    ...partyPageChrome.ghostBtn,
+    paddingHorizontal: 8,
+    maxWidth: 200,
   },
   scriptChipText: {
-    fontSize: 12,
-    fontWeight: "500",
-    color: CHAT_TEXT_PRIMARY,
+    ...partyPageChrome.hint,
+    color: Theme.textPrimaryDark,
+    fontStyle: "italic",
   },
   scriptEmpty: {
-    fontSize: 12,
-    color: CHAT_TEXT_MUTED,
-    paddingVertical: 4,
+    ...partyPageChrome.hint,
+    paddingVertical: 2,
   },
   composerCard: {
     marginHorizontal: 12,
     marginTop: 6,
     marginBottom: 2,
-    borderRadius: 12,
+    borderRadius: 18,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "#D4D4D8",
-    backgroundColor: "#FFFFFF",
+    borderColor: Theme.borderLight,
+    backgroundColor: Theme.screenBackground,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.04,
@@ -632,10 +560,14 @@ const sl = withWebSafeShadows(
   inputRow: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 6,
-    paddingVertical: 6,
-    gap: 2,
-    minHeight: 44,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    gap: 8,
+    minHeight: 48,
+  },
+  inputGrow: {
+    flex: 1,
+    minWidth: 0,
   },
   sideBtn: {
     width: 32,
@@ -695,8 +627,8 @@ const sl = withWebSafeShadows(
   fmtBar: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 8,
-    paddingVertical: 2,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: "#EFEFEF",
     gap: 2,
@@ -737,6 +669,10 @@ const sl = withWebSafeShadows(
     backgroundColor: "#E5E7EB",
     marginHorizontal: 4,
     alignSelf: "center",
+  },
+  fmtSpacer: {
+    flex: 1,
+    minWidth: 8,
   },
   charCount: {
     marginLeft: "auto",

@@ -225,13 +225,41 @@ export async function openTeamDirectChat(
  * Resolve teammate profile avatars for DM peers missing from the eligible roster
  * (e.g. historical chats). Same fields as Workspace Account.
  */
+export type TeamPeerProfileSlice = Pick<
+  TeamMemberCandidate,
+  "fullName" | "avatarUrl" | "avatarSeed"
+>;
+
+/** Persist/Query restore turns Map into a plain object — always coerce before `.get`. */
+export function asTeamPeerProfileMap(raw: unknown): Map<string, TeamPeerProfileSlice> {
+  if (raw instanceof Map) {
+    return raw as Map<string, TeamPeerProfileSlice>;
+  }
+  const map = new Map<string, TeamPeerProfileSlice>();
+  if (!raw || typeof raw !== "object") return map;
+  const maybeMap = raw as { get?: unknown; entries?: () => Iterable<[string, TeamPeerProfileSlice]> };
+  if (typeof maybeMap.entries === "function") {
+    try {
+      for (const [key, value] of maybeMap.entries()) {
+        if (value) map.set(String(key), value);
+      }
+      if (map.size > 0) return map;
+    } catch {
+      /* fall through to Object.entries */
+    }
+  }
+  for (const [key, value] of Object.entries(
+    raw as Record<string, TeamPeerProfileSlice>,
+  )) {
+    if (value && typeof value === "object") map.set(key, value);
+  }
+  return map;
+}
+
 export async function resolveTeamPeerProfiles(
   userIds: string[],
-): Promise<Map<string, Pick<TeamMemberCandidate, "fullName" | "avatarUrl" | "avatarSeed">>> {
-  const out = new Map<
-    string,
-    Pick<TeamMemberCandidate, "fullName" | "avatarUrl" | "avatarSeed">
-  >();
+): Promise<Record<string, TeamPeerProfileSlice>> {
+  const out: Record<string, TeamPeerProfileSlice> = {};
   const ids = [...new Set(userIds.map((id) => String(id ?? "").trim()).filter(Boolean))];
   if (ids.length === 0) return out;
 
@@ -247,11 +275,11 @@ export async function resolveTeamPeerProfiles(
     avatar_url: string | null;
     avatar_seed: string | null;
   }>) {
-    out.set(String(row.id), {
+    out[String(row.id)] = {
       fullName: (row.full_name ?? "").trim() || "Teammate",
       avatarUrl: (row.avatar_url ?? "").trim() || null,
       avatarSeed: (row.avatar_seed ?? "").trim() || null,
-    });
+    };
   }
   return out;
 }

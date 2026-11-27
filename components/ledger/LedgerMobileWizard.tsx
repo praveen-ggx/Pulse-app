@@ -703,7 +703,7 @@ export const LedgerMobileWizard = memo(function LedgerMobileWizard(props: Ledger
       : null;
   const advanceLabel =
     inAmountPaymentPair && currentStep === "amount"
-      ? "Continue to payment"
+      ? "Continue to capture"
       : props.twoStepTripLockedFlow && currentStep === "paymentType"
       ? "Continue to amount"
       : currentStep === "review"
@@ -904,8 +904,6 @@ export const LedgerMobileWizard = memo(function LedgerMobileWizard(props: Ledger
               compact
             />
           </View>
-        </ScrollView>
-        <OperationalBottomActionBar>
           <OperationalButton
             intent="bottomSticky"
             label={advanceLabel}
@@ -913,6 +911,21 @@ export const LedgerMobileWizard = memo(function LedgerMobileWizard(props: Ledger
             disabled={!canAdvance}
             density="high"
             fullWidth
+            accessibilityLabel={advanceLabel}
+          />
+        </ScrollView>
+        <OperationalBottomActionBar
+          style={styles.amountCaptureBar}
+          reserveSafeArea
+        >
+          <OperationalButton
+            intent="bottomSticky"
+            label={advanceLabel}
+            onPress={handleAdvance}
+            disabled={!canAdvance}
+            density="high"
+            fullWidth
+            accessibilityLabel={advanceLabel}
           />
         </OperationalBottomActionBar>
       </View>
@@ -1829,6 +1842,7 @@ const styles = StyleSheet.create({
     width: "100%",
     alignSelf: "stretch",
     minWidth: 0,
+    minHeight: 0,
   },
   stepHeader: {
     marginBottom: 10,
@@ -2015,12 +2029,26 @@ const styles = StyleSheet.create({
     width: "100%",
     alignSelf: "stretch",
     minWidth: 0,
+    minHeight: 0,
     backgroundColor: Theme.screenBackground,
+    ...Platform.select({
+      web: { height: "100%", maxHeight: "100%" } as object,
+      default: {},
+    }),
   },
   amountFullPage: {
     flex: 1,
     width: "100%",
     minWidth: 0,
+    minHeight: 0,
+    overflow: "hidden",
+    backgroundColor: Theme.screenBackground,
+  },
+  amountCaptureBar: {
+    flexShrink: 0,
+    zIndex: 20,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: Theme.borderLight,
     backgroundColor: Theme.screenBackground,
   },
   amountFullPageBody: {
@@ -2036,10 +2064,10 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   amountFullPageScrollContent: {
-    flexGrow: 1,
+    flexGrow: 0,
     paddingHorizontal: PAGE_PAD,
     paddingTop: 6,
-    paddingBottom: 8,
+    paddingBottom: 16,
     width: "100%",
     alignSelf: "stretch",
     minWidth: 0,

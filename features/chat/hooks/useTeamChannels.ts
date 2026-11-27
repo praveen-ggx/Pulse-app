@@ -10,11 +10,13 @@ import { PULSE_CHAT_TEAM_ENABLED } from "@/features/chat/constants/chatPlatform.
 import {
   archiveTeamChannel,
   createTeamChannel,
+  ensureDefaultOpsChannels,
   inviteTeamChannelMembers,
   joinTeamChannel,
   leaveTeamChannel,
   listTeamChannelMembers,
   listTeamChannels,
+  sortTeamChannelsForInbox,
   updateTeamChannel,
   type CreateTeamChannelInput,
   type TeamChannelListItem,
@@ -46,6 +48,20 @@ export function useTeamChannels(enabledOverride?: boolean) {
     enabled,
     staleTime: 20_000,
     gcTime: 30 * 60_000,
+  });
+
+  useQuery({
+    queryKey: ["q", "chat-team", "ensure-ops-channels", orgId],
+    queryFn: async () => {
+      await ensureDefaultOpsChannels(orgId);
+      await qc.invalidateQueries({
+        queryKey: teamChannelQueryKeys.channels(orgId),
+      });
+      return true;
+    },
+    enabled,
+    staleTime: 5 * 60_000,
+    retry: 2,
   });
 
   const invalidate = useCallback(async () => {
@@ -114,12 +130,18 @@ export function useTeamChannels(enabledOverride?: boolean) {
   });
 
   const joined = useMemo(
-    () => (channelsQuery.data ?? []).filter((c) => c.isMember),
+    () =>
+      sortTeamChannelsForInbox(
+        (channelsQuery.data ?? []).filter((c) => c.isMember),
+      ),
     [channelsQuery.data],
   );
 
   const browseable = useMemo(
-    () => (channelsQuery.data ?? []).filter((c) => !c.isMember),
+    () =>
+      sortTeamChannelsForInbox(
+        (channelsQuery.data ?? []).filter((c) => !c.isMember),
+      ),
     [channelsQuery.data],
   );
 

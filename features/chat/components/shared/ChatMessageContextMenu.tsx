@@ -2,6 +2,8 @@
  * Long-press / right-click context menu for a chat message.
  * Shows quick emoji reactions + action buttons (Reply, Copy).
  */
+import Theme from "@/constants/Theme";
+import { partyPageChrome } from "@/features/party/components/partyProfilePageChrome";
 import { Copy, CornerUpLeft, Pencil, Plus, Trash2 } from "lucide-react-native";
 import {
   Modal,
@@ -77,7 +79,7 @@ export function ChatMessageContextMenu({
                 accessibilityRole="button"
                 accessibilityLabel="More reactions"
               >
-                <Plus size={14} color="#6B7280" strokeWidth={2} />
+                <Plus size={13} color={Theme.textMutedDemo} strokeWidth={2} />
               </TouchableOpacity>
             ) : null}
           </View>
@@ -86,15 +88,20 @@ export function ChatMessageContextMenu({
 
           {/* Action buttons */}
           <TouchableOpacity
-            style={styles.action}
+            style={[styles.action, styles.actionReply]}
             onPress={() => {
               onReply();
               onClose();
             }}
             activeOpacity={0.82}
           >
-            <CornerUpLeft size={16} color="#374151" strokeWidth={1.65} />
-            <Text style={styles.actionText}>Reply</Text>
+            <CornerUpLeft size={14} color={Theme.brandBlueInk} strokeWidth={2} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={styles.actionKicker}>Reply</Text>
+              <Text style={styles.actionHint} numberOfLines={1}>
+                Quote this message in the composer
+              </Text>
+            </View>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -105,7 +112,7 @@ export function ChatMessageContextMenu({
             }}
             activeOpacity={0.82}
           >
-            <Copy size={16} color="#374151" strokeWidth={1.65} />
+            <Copy size={14} color={Theme.textPrimaryDark} strokeWidth={1.8} />
             <Text style={styles.actionText}>Copy text</Text>
           </TouchableOpacity>
 
@@ -118,7 +125,7 @@ export function ChatMessageContextMenu({
               }}
               activeOpacity={0.82}
             >
-              <Pencil size={16} color="#374151" strokeWidth={1.65} />
+              <Pencil size={14} color={Theme.textPrimaryDark} strokeWidth={1.8} />
               <Text style={styles.actionText}>Edit message</Text>
             </TouchableOpacity>
           ) : null}
@@ -132,8 +139,10 @@ export function ChatMessageContextMenu({
               }}
               activeOpacity={0.82}
             >
-              <Trash2 size={16} color="#ef4444" strokeWidth={1.65} />
-              <Text style={[styles.actionText, styles.actionTextDanger]}>Delete message</Text>
+              <Trash2 size={14} color={Theme.negative} strokeWidth={1.8} />
+              <Text style={[styles.actionText, styles.actionTextDanger]}>
+                Delete unseen
+              </Text>
             </TouchableOpacity>
           ) : null}
         </Pressable>
@@ -150,60 +159,69 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   menu: {
-    width: 256,
-    backgroundColor: "#FFFFFF",
+    width: 248,
+    backgroundColor: Theme.screenBackground,
     borderRadius: 18,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.2,
-    shadowRadius: 24,
-    elevation: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
     overflow: "hidden",
   },
   reactionsRow: {
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 8,
-    paddingVertical: 10,
+    paddingVertical: 8,
     gap: 2,
+    backgroundColor: Theme.brandBlueMist,
   },
   reactionBtn: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: 8,
+    paddingVertical: 6,
     paddingHorizontal: 2,
-    borderRadius: 12,
-    minHeight: 52,
+    borderRadius: 10,
+    minHeight: 40,
   },
   moreBtnWrap: {
-    backgroundColor: "#F3F4F6",
+    backgroundColor: Theme.screenBackground,
     borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
   },
   divider: {
     height: StyleSheet.hairlineWidth,
-    backgroundColor: "#E5E7EB",
+    backgroundColor: Theme.borderLight,
   },
   action: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 14,
-    paddingHorizontal: 18,
-    paddingVertical: 13,
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "#F3F4F6",
+    borderBottomColor: Theme.borderLight,
+  },
+  actionReply: {
+    backgroundColor: Theme.brandBlueMist,
   },
   actionLast: {
     borderBottomWidth: 0,
   },
+  actionKicker: {
+    ...partyPageChrome.label,
+    color: Theme.brandBlueInk,
+  },
+  actionHint: {
+    ...partyPageChrome.hint,
+    marginTop: 1,
+  },
   actionText: {
-    fontSize: 14,
-    fontWeight: "500",
-    color: "#1D1C1D",
-    letterSpacing: 0.02,
+    ...partyPageChrome.name,
+    fontStyle: "normal",
   },
   actionTextDanger: {
-    color: "#ef4444",
+    color: Theme.negative,
   },
 });
 
@@ -262,7 +280,7 @@ export function ChatMessageHoverActions({
         accessibilityRole="button"
         accessibilityLabel="Reply"
       >
-        <CornerUpLeft size={13} color="#6B7280" strokeWidth={1.65} />
+        <CornerUpLeft size={12} color={Theme.textMutedDemo} strokeWidth={1.8} />
       </TouchableOpacity>
       <TouchableOpacity
         style={hover.btn}
@@ -271,7 +289,7 @@ export function ChatMessageHoverActions({
         accessibilityRole="button"
         accessibilityLabel="Copy"
       >
-        <Copy size={13} color="#6B7280" strokeWidth={1.65} />
+        <Copy size={12} color={Theme.textMutedDemo} strokeWidth={1.8} />
       </TouchableOpacity>
       {onEdit ? (
         <>
@@ -283,7 +301,7 @@ export function ChatMessageHoverActions({
             accessibilityRole="button"
             accessibilityLabel="Edit"
           >
-            <Pencil size={13} color="#6B7280" strokeWidth={1.65} />
+            <Pencil size={12} color={Theme.textMutedDemo} strokeWidth={1.8} />
           </TouchableOpacity>
         </>
       ) : null}
@@ -295,7 +313,7 @@ export function ChatMessageHoverActions({
           accessibilityRole="button"
           accessibilityLabel="Delete"
         >
-          <Trash2 size={13} color="#ef4444" strokeWidth={1.65} />
+          <Trash2 size={12} color={Theme.negative} strokeWidth={1.8} />
         </TouchableOpacity>
       ) : null}
     </View>
@@ -305,27 +323,22 @@ export function ChatMessageHoverActions({
 const hover = StyleSheet.create({
   wrap: {
     position: "absolute",
-    top: -20,
+    top: -18,
     right: 8,
     flexDirection: "row",
     alignItems: "center",
     gap: 1,
-    backgroundColor: "#FFFFFF",
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: "#E5E7EB",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.12,
-    shadowRadius: 8,
-    elevation: 8,
-    paddingHorizontal: 4,
-    paddingVertical: 4,
+    backgroundColor: Theme.screenBackground,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+    paddingHorizontal: 3,
+    paddingVertical: 3,
     zIndex: 10,
   },
   btn: {
-    width: 34,
-    height: 34,
+    width: 28,
+    height: 28,
     alignItems: "center",
     justifyContent: "center",
     borderRadius: 8,
@@ -334,9 +347,9 @@ const hover = StyleSheet.create({
     opacity: 0.4,
   },
   sep: {
-    width: 1,
-    height: 18,
-    backgroundColor: "#E5E7EB",
+    width: StyleSheet.hairlineWidth,
+    height: 14,
+    backgroundColor: Theme.borderLight,
     marginHorizontal: 2,
   },
 });

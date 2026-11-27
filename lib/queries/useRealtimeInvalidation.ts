@@ -186,6 +186,21 @@ export function applyTripRealtimeEvent(
     qc.invalidateQueries({ queryKey: queryKeys.trips.assignmentAuditRoot });
   }
 
+  const loadingWatchChanged =
+    payload.eventType !== 'UPDATE' ||
+    fieldChanged('status') ||
+    fieldChanged('started_at') ||
+    fieldChanged('pickup_date') ||
+    fieldChanged('notes') ||
+    fieldChanged('driver_display_name') ||
+    fieldChanged('vehicle_display_number') ||
+    fieldChanged('client_name') ||
+    fieldChanged('client_price') ||
+    fieldChanged('supplier_rate');
+  if (loadingWatchChanged) {
+    scheduleInvalidation(qc, ['q', 'chat-team', 'ops-briefing', organizationId]);
+  }
+
   const counterpartyChanged =
     payload.eventType !== 'UPDATE' ||
     fieldChanged('supplier_name') ||

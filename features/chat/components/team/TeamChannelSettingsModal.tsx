@@ -5,11 +5,13 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { Hash, Lock, UserPlus, X } from "lucide-react-native";
@@ -17,6 +19,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import Theme from "@/constants/Theme";
 import { ChatPartyAvatar } from "@/features/chat/components/ChatPartyAvatar";
+import { partyPageChrome } from "@/features/party/components/partyProfilePageChrome";
 import { useTeamChannelMembers } from "@/features/chat/hooks/useTeamChannels";
 import type { TeamMemberCandidate } from "@/features/chat/services/teamChat.service";
 import type {
@@ -46,6 +49,8 @@ type Props = {
   onInvite: (memberIds: string[]) => Promise<void>;
   onLeave: () => Promise<void>;
   onArchive: () => Promise<void>;
+  /** Workspace default channel — everyone stays a member. */
+  lockedDefault?: boolean;
 };
 
 function identityFrom(
@@ -76,8 +81,11 @@ export function TeamChannelSettingsModal({
   onInvite,
   onLeave,
   onArchive,
+  lockedDefault = false,
 }: Props) {
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const isDesktop = Platform.OS === "web" && width >= 900;
   const membersQuery = useTeamChannelMembers(channel?.id ?? null, visible);
   const [topic, setTopic] = useState("");
   const [title, setTitle] = useState("");
@@ -137,22 +145,20 @@ export function TeamChannelSettingsModal({
     }
   };
 
-  return (
-    <Modal
-      visible={visible}
-      animationType="slide"
-      presentationStyle="pageSheet"
-      onRequestClose={onClose}
-    >
+  const sheet = (
       <View
         style={[
-          styles.root,
-          { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 12 },
+          styles.sheet,
+          isDesktop ? styles.sheetDesktop : styles.sheetMobile,
+          {
+            paddingTop: isDesktop ? 0 : insets.top + 6,
+            paddingBottom: Math.max(insets.bottom, 12) + (isDesktop ? 8 : 4),
+          },
         ]}
       >
         <View style={styles.header}>
           <Pressable onPress={onClose} style={styles.iconBtn} hitSlop={10}>
-            <X size={20} color={Theme.textPrimary} strokeWidth={2.2} />
+            <X size={14} color={Theme.textPrimaryDark} strokeWidth={2.2} />
           </Pressable>
           <Text style={styles.headerTitle}>Channel details</Text>
           {channel.isAdmin ? (
@@ -162,20 +168,20 @@ export function TeamChannelSettingsModal({
               style={[styles.saveBtn, saving && styles.disabled]}
             >
               {saving ? (
-                <ActivityIndicator color="#fff" size="small" />
+                <ActivityIndicator color={Theme.textOnDark} size="small" />
               ) : (
                 <Text style={styles.saveText}>Save</Text>
               )}
             </Pressable>
           ) : (
-            <View style={{ width: 64 }} />
+            <View style={{ width: 48 }} />
           )}
         </View>
 
-        <ScrollView contentContainerStyle={styles.body}>
+        <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
           <View style={styles.hero}>
             <View style={styles.heroIcon}>
-              <Icon size={22} color={Theme.primary} strokeWidth={2.4} />
+              <Icon size={14} color={Theme.textPrimaryDark} strokeWidth={2.2} />
             </View>
             <Text style={styles.heroTitle}>
               {formatChannelHandle(channel.channelKey)}
@@ -187,14 +193,14 @@ export function TeamChannelSettingsModal({
           </View>
 
           {channel.isAdmin ? (
-            <>
+            <View style={styles.card}>
               <Text style={styles.label}>Display name</Text>
               <TextInput
                 style={styles.input}
                 value={title}
                 onChangeText={setTitle}
                 placeholder={channelDisplayTitle(null, channel.channelKey)}
-                placeholderTextColor={Theme.textSecondary}
+                placeholderTextColor={Theme.textMutedDemo}
               />
               <Text style={styles.label}>Topic</Text>
               <TextInput
@@ -202,7 +208,7 @@ export function TeamChannelSettingsModal({
                 value={topic}
                 onChangeText={setTopic}
                 placeholder="Add a topic"
-                placeholderTextColor={Theme.textSecondary}
+                placeholderTextColor={Theme.textMutedDemo}
               />
               <Text style={styles.label}>Visibility</Text>
               <View style={styles.visRow}>
@@ -239,14 +245,14 @@ export function TeamChannelSettingsModal({
                   </Text>
                 </Pressable>
               </View>
-            </>
+            </View>
           ) : (
-            <>
+            <View style={styles.card}>
               <Text style={styles.label}>Topic</Text>
               <Text style={styles.readonly}>
                 {channel.topic?.trim() || "No topic set"}
               </Text>
-            </>
+            </View>
           )}
 
           <View style={styles.sectionHead}>
@@ -256,7 +262,7 @@ export function TeamChannelSettingsModal({
                 onPress={() => setInviteOpen((v) => !v)}
                 style={styles.inviteBtn}
               >
-                <UserPlus size={14} color={Theme.primary} />
+                <UserPlus size={11} color={Theme.textPrimaryDark} />
                 <Text style={styles.inviteBtnText}>
                   {inviteOpen ? "Close" : "Invite"}
                 </Text>
@@ -291,7 +297,7 @@ export function TeamChannelSettingsModal({
                           m.avatarSeed,
                           m.userId,
                         )}
-                        size={34}
+                        size={28}
                       />
                       <Text style={styles.memberName} numberOfLines={1}>
                         {m.fullName}
@@ -312,7 +318,7 @@ export function TeamChannelSettingsModal({
                 onPress={() => void invite()}
               >
                 {inviting ? (
-                  <ActivityIndicator color="#fff" />
+                  <ActivityIndicator color={Theme.textOnDark} />
                 ) : (
                   <Text style={styles.primaryBtnText}>
                     Add {picked.size || ""} to channel
@@ -322,8 +328,9 @@ export function TeamChannelSettingsModal({
             </View>
           ) : null}
 
+          <View style={styles.card}>
           {membersQuery.isLoading ? (
-            <ActivityIndicator style={{ marginVertical: 16 }} />
+            <ActivityIndicator style={{ marginVertical: 12 }} color={Theme.textMutedDemo} />
           ) : (
             (membersQuery.data ?? []).map((m) => (
               <View key={m.userId} style={styles.memberRow}>
@@ -334,7 +341,7 @@ export function TeamChannelSettingsModal({
                     m.avatarSeed,
                     m.userId,
                   )}
-                  size={34}
+                  size={28}
                 />
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={styles.memberName} numberOfLines={1}>
@@ -348,189 +355,232 @@ export function TeamChannelSettingsModal({
               </View>
             ))
           )}
+          </View>
 
           {error ? <Text style={styles.error}>{error}</Text> : null}
 
-          <Pressable
-            style={[styles.dangerBtn, leaving && styles.disabled]}
-            disabled={leaving}
-            onPress={() => void onLeave().catch((e) => setError(String(e?.message ?? e)))}
-          >
-            {leaving ? (
-              <ActivityIndicator color="#B91C1C" />
-            ) : (
-              <Text style={styles.dangerText}>Leave channel</Text>
-            )}
-          </Pressable>
+          {lockedDefault ? (
+            <Text style={styles.memberRole}>
+              Everyone in the workspace stays in Daily Sales.
+            </Text>
+          ) : (
+            <>
+              <Pressable
+                style={[styles.dangerBtn, leaving && styles.disabled]}
+                disabled={leaving}
+                onPress={() => void onLeave().catch((e) => setError(String(e?.message ?? e)))}
+              >
+                {leaving ? (
+                  <ActivityIndicator color={Theme.destructive} />
+                ) : (
+                  <Text style={styles.dangerText}>Leave channel</Text>
+                )}
+              </Pressable>
 
-          {channel.isAdmin ? (
-            <Pressable
-              style={[styles.dangerBtn, archiving && styles.disabled]}
-              disabled={archiving}
-              onPress={() =>
-                void onArchive().catch((e) =>
-                  setError(String(e?.message ?? e)),
-                )
-              }
-            >
-              {archiving ? (
-                <ActivityIndicator color="#B91C1C" />
-              ) : (
-                <Text style={styles.dangerText}>Archive channel</Text>
-              )}
-            </Pressable>
-          ) : null}
+              {channel.isAdmin ? (
+                <Pressable
+                  style={[styles.dangerBtn, archiving && styles.disabled]}
+                  disabled={archiving}
+                  onPress={() =>
+                    void onArchive().catch((e) =>
+                      setError(String(e?.message ?? e)),
+                    )
+                  }
+                >
+                  {archiving ? (
+                    <ActivityIndicator color={Theme.destructive} />
+                  ) : (
+                    <Text style={styles.dangerText}>Archive channel</Text>
+                  )}
+                </Pressable>
+              ) : null}
+            </>
+          )}
         </ScrollView>
       </View>
+  );
+
+  return (
+    <Modal
+      visible={visible}
+      animationType={isDesktop ? "fade" : "slide"}
+      transparent={isDesktop}
+      presentationStyle={isDesktop ? "overFullScreen" : "pageSheet"}
+      onRequestClose={onClose}
+    >
+      {isDesktop ? (
+        <View style={styles.desktopBackdrop}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+          {sheet}
+        </View>
+      ) : (
+        sheet
+      )}
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: Theme.screenBackground },
+  desktopBackdrop: {
+    flex: 1,
+    backgroundColor: Theme.overlayBackdrop,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 20,
+  },
+  sheet: {
+    backgroundColor: Theme.screenBackground,
+    overflow: "hidden",
+  },
+  sheetMobile: { flex: 1 },
+  sheetDesktop: {
+    width: "100%",
+    maxWidth: 440,
+    maxHeight: 580,
+    borderRadius: 18,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+  },
   header: {
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 12,
-    paddingBottom: 10,
+    paddingTop: 10,
+    paddingBottom: 8,
     gap: 8,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Theme.surfaceBorder,
+    borderBottomColor: Theme.borderLight,
   },
   iconBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: Theme.surfaceGray,
+    ...partyPageChrome.iconWrap,
+    width: 28,
+    height: 28,
   },
   headerTitle: {
     flex: 1,
-    fontSize: 17,
+    ...partyPageChrome.name,
+    fontSize: 13,
     fontWeight: "700",
-    color: Theme.textPrimary,
   },
   saveBtn: {
-    minWidth: 64,
-    height: 34,
-    borderRadius: 10,
-    backgroundColor: Theme.primary,
+    minWidth: 48,
+    height: 26,
+    borderRadius: 11,
+    backgroundColor: Theme.textPrimaryDark,
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
   },
-  saveText: { color: "#fff", fontWeight: "700", fontSize: 13 },
+  saveText: { ...partyPageChrome.ghostBtnText, color: Theme.textOnDark },
   disabled: { opacity: 0.45 },
-  body: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 40 },
-  hero: { alignItems: "center", marginBottom: 18, gap: 6 },
+  body: { paddingHorizontal: 12, paddingTop: 12, paddingBottom: 28, gap: 8 },
+  hero: { alignItems: "center", marginBottom: 6, gap: 4 },
   heroIcon: {
-    width: 56,
-    height: 56,
-    borderRadius: 16,
-    backgroundColor: Theme.brandBlueSoft ?? Theme.surfaceGray,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  heroTitle: { fontSize: 20, fontWeight: "800", color: Theme.textPrimary },
-  heroSub: { fontSize: 13, color: Theme.textSecondary },
-  label: {
-    fontSize: 12,
-    fontWeight: "700",
-    letterSpacing: 0.3,
-    textTransform: "uppercase",
-    color: Theme.textSecondary,
-    marginBottom: 8,
-    marginTop: 10,
-  },
-  labelInline: {
-    fontSize: 12,
-    fontWeight: "700",
-    letterSpacing: 0.3,
-    textTransform: "uppercase",
-    color: Theme.textSecondary,
-  },
-  input: {
-    borderWidth: 1,
-    borderColor: Theme.surfaceBorder,
+    ...partyPageChrome.iconWrap,
+    width: 36,
+    height: 36,
     borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    fontSize: 15,
-    color: Theme.textPrimary,
-    backgroundColor: Theme.surface,
+  },
+  heroTitle: {
+    ...partyPageChrome.name,
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  heroSub: partyPageChrome.hint,
+  card: {
+    ...partyPageChrome.card,
+    padding: 10,
+    gap: 6,
+  },
+  label: {
+    ...partyPageChrome.sectionTitle,
+    marginBottom: 2,
+    marginTop: 4,
+  },
+  labelInline: partyPageChrome.sectionTitle,
+  input: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    fontSize: 12,
+    fontWeight: "500",
+    color: Theme.textPrimaryDark,
+    backgroundColor: Theme.surfaceForm,
+    minHeight: 32,
   },
   readonly: {
-    fontSize: 14,
-    color: Theme.textSecondary,
-    lineHeight: 20,
-    marginBottom: 8,
+    ...partyPageChrome.hint,
+    marginBottom: 2,
   },
-  visRow: { flexDirection: "row", gap: 8 },
+  visRow: { flexDirection: "row", gap: 6, marginTop: 2 },
   chip: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 999,
-    backgroundColor: Theme.surfaceGray,
+    ...partyPageChrome.ghostBtn,
+    paddingHorizontal: 10,
   },
-  chipOn: { backgroundColor: Theme.primary },
-  chipText: { fontSize: 13, fontWeight: "700", color: Theme.textSecondary },
-  chipTextOn: { color: "#fff" },
+  chipOn: { backgroundColor: Theme.textPrimaryDark, borderColor: Theme.textPrimaryDark },
+  chipText: { ...partyPageChrome.ghostBtnText, color: Theme.textMutedDemo },
+  chipTextOn: { color: Theme.textOnDark },
   sectionHead: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginTop: 18,
-    marginBottom: 8,
+    marginTop: 6,
+    marginBottom: 2,
   },
-  inviteBtn: { flexDirection: "row", alignItems: "center", gap: 6 },
-  inviteBtnText: { color: Theme.primary, fontWeight: "700", fontSize: 13 },
+  inviteBtn: { ...partyPageChrome.ghostBtn, gap: 4 },
+  inviteBtnText: partyPageChrome.ghostBtnText,
   invitePanel: {
-    borderWidth: 1,
-    borderColor: Theme.surfaceBorder,
-    borderRadius: 14,
-    padding: 10,
-    marginBottom: 10,
-    backgroundColor: Theme.surface,
+    ...partyPageChrome.card,
+    padding: 8,
+    marginBottom: 4,
+    gap: 4,
   },
   memberRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    paddingVertical: 8,
+    gap: 8,
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+    backgroundColor: Theme.screenBackground,
+    marginBottom: 4,
   },
-  memberName: { flex: 1, fontSize: 14, fontWeight: "700", color: Theme.textPrimary },
-  memberRole: { fontSize: 11, color: Theme.textSecondary, marginTop: 1 },
+  memberName: { flex: 1, ...partyPageChrome.name },
+  memberRole: { ...partyPageChrome.hint, marginTop: 0 },
   check: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    borderWidth: 1.5,
-    borderColor: Theme.surfaceBorder,
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
     alignItems: "center",
     justifyContent: "center",
   },
-  checkOn: { backgroundColor: Theme.primary, borderColor: Theme.primary },
-  checkMark: { color: "#fff", fontSize: 11, fontWeight: "800" },
+  checkOn: { backgroundColor: Theme.textPrimaryDark, borderColor: Theme.textPrimaryDark },
+  checkMark: { color: Theme.textOnDark, fontSize: 9, fontWeight: "700" },
   primaryBtn: {
-    marginTop: 8,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: Theme.primary,
+    marginTop: 6,
+    height: 28,
+    borderRadius: 11,
+    backgroundColor: Theme.textPrimaryDark,
     alignItems: "center",
     justifyContent: "center",
   },
-  primaryBtnText: { color: "#fff", fontWeight: "700", fontSize: 14 },
+  primaryBtnText: { ...partyPageChrome.ghostBtnText, color: Theme.textOnDark },
   dangerBtn: {
-    marginTop: 14,
-    height: 44,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "#FECACA",
-    backgroundColor: "#FEF2F2",
+    marginTop: 8,
+    height: 28,
+    borderRadius: 11,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+    backgroundColor: Theme.screenBackground,
     alignItems: "center",
     justifyContent: "center",
   },
-  dangerText: { color: "#B91C1C", fontWeight: "700", fontSize: 14 },
-  error: { marginTop: 12, color: "#B91C1C", fontSize: 13, fontWeight: "600" },
+  dangerText: { ...partyPageChrome.ghostBtnText, color: Theme.destructive },
+  error: { marginTop: 8, ...partyPageChrome.hint, color: Theme.destructive },
 });

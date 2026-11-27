@@ -76,13 +76,13 @@ export function DriverProfileHub({
           style={[
             cpStyles.quickActionBtn,
             cpStyles.quickActionBtnPrimary,
-            { alignSelf: "flex-start", marginTop: 12 },
+            { alignSelf: "flex-start", marginTop: 10 },
           ]}
           onPress={() =>
             router.push(`/driver/${driver.id}` as Parameters<typeof router.push>[0])
           }
         >
-          <Wallet size={14} color={Theme.textOnPrimary} />
+          <Wallet size={12} color={Theme.buttonDarkText} />
           <Text style={[cpStyles.quickActionText, cpStyles.quickActionTextPrimary]}>
             Open ledger
           </Text>
@@ -101,7 +101,7 @@ export function DriverProfileHub({
               hitSlop={12}
               accessibilityLabel="Back"
             >
-              <FontAwesome name="chevron-left" size={22} color={Theme.textPrimaryDark} />
+              <FontAwesome name="chevron-left" size={14} color={Theme.textPrimaryDark} />
             </Pressable>
           ) : null}
           <Text style={party.viewStickyTitle} numberOfLines={1}>

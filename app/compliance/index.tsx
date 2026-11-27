@@ -661,9 +661,10 @@ export default function ComplianceScreen() {
     }
     return map;
   }, [suppliersQuery.data]);
-  // Resolve labels for the full queue so supplier search works across stage chips.
+  // Card labels and supplier search cover the stage on screen. Other stages
+  // keep their chip counts without a facts RPC for every trip in the pipeline.
   const tripFacts = useComplianceListTripFacts(
-    summaries,
+    filtered,
     currentOrganization?.id ?? "",
   );
   const { supplierNameByTripId } = tripFacts;

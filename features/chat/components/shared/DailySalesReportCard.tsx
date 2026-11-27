@@ -1,0 +1,446 @@
+import Theme from "@/constants/Theme";
+import {
+  formatSalesInr,
+  formatSalesPct,
+  marginTone,
+  type DailySalesClientRow,
+  type DailySalesReportPayload,
+  type DailySalesTotals,
+} from "@/features/chat/utils/dailySalesReport.util";
+import { Platform, StyleSheet, Text, View } from "react-native";
+
+function TotalsRow({
+  label,
+  totals,
+  emphasis,
+}: {
+  label: string;
+  totals: DailySalesTotals;
+  emphasis?: "region" | "grand";
+}) {
+  const tone = marginTone(totals.margin_pct);
+  return (
+    <View
+      style={[
+        styles.dataRow,
+        emphasis === "region" && styles.regionTotalRow,
+        emphasis === "grand" && styles.grandRow,
+      ]}
+    >
+      <Text
+        style={[styles.cellName, emphasis && styles.cellStrong]}
+        numberOfLines={1}
+      >
+        {label}
+      </Text>
+      <Text style={[styles.cellNum, emphasis && styles.cellStrong]}>
+        {totals.trips}
+      </Text>
+      <Text style={[styles.cellNum, emphasis && styles.cellStrong]}>
+        ₹{formatSalesInr(totals.revenue)}
+      </Text>
+      <Text style={[styles.cellNum, emphasis && styles.cellStrong]}>
+        ₹{formatSalesInr(totals.cost)}
+      </Text>
+      <Text style={[styles.cellNum, emphasis && styles.cellStrong]}>
+        ₹{formatSalesInr(totals.doc)}
+      </Text>
+      <Text style={[styles.cellNum, emphasis && styles.cellStrong]}>
+        ₹{formatSalesInr(totals.margin)}
+      </Text>
+      <Text
+        style={[
+          styles.cellPct,
+          tone === "up" && styles.pctUp,
+          tone === "mid" && styles.pctMid,
+          tone === "down" && styles.pctDown,
+        ]}
+      >
+        {formatSalesPct(totals.margin_pct)}
+      </Text>
+    </View>
+  );
+}
+
+function ClientRow({ row }: { row: DailySalesClientRow }) {
+  const tone = marginTone(row.margin_pct);
+  return (
+    <View style={styles.dataRow}>
+      <Text style={styles.cellName} numberOfLines={1}>
+        {row.client_name}
+      </Text>
+      <Text style={styles.cellNum}>{row.trips}</Text>
+      <Text style={styles.cellNum}>₹{formatSalesInr(row.revenue)}</Text>
+      <Text style={styles.cellNum}>₹{formatSalesInr(row.cost)}</Text>
+      <Text style={styles.cellNum}>₹{formatSalesInr(row.doc)}</Text>
+      <Text style={styles.cellNum}>₹{formatSalesInr(row.margin)}</Text>
+      <Text
+        style={[
+          styles.cellPct,
+          tone === "up" && styles.pctUp,
+          tone === "mid" && styles.pctMid,
+          tone === "down" && styles.pctDown,
+        ]}
+      >
+        {formatSalesPct(row.margin_pct)}
+      </Text>
+    </View>
+  );
+}
+
+function HeaderRow() {
+  return (
+    <View style={styles.headRow}>
+      <Text style={[styles.headCell, styles.cellName]}>Client</Text>
+      <Text style={[styles.headCell, styles.cellNum]}>Trips</Text>
+      <Text style={[styles.headCell, styles.cellNum]}>Revenue</Text>
+      <Text style={[styles.headCell, styles.cellNum]}>Cost</Text>
+      <Text style={[styles.headCell, styles.cellNum]}>Doc</Text>
+      <Text style={[styles.headCell, styles.cellNum]}>Margin</Text>
+      <Text style={[styles.headCell, styles.cellPct]}>Margin%</Text>
+    </View>
+  );
+}
+
+function formatReportDate(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim());
+  if (!m) return iso;
+  const d = new Date(`${iso}T06:00:00+05:30`);
+  return new Intl.DateTimeFormat("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "Asia/Kolkata",
+  }).format(d);
+}
+
+export function DailySalesReportCard({
+  report,
+  embed,
+}: {
+  report: DailySalesReportPayload;
+  /** Hide the duplicate navy hero when nested inside an ops briefing sheet. */
+  embed?: boolean;
+}) {
+  const grand = report.grand ?? {
+    trips: 0,
+    revenue: 0,
+    cost: 0,
+    doc: 0,
+    margin: 0,
+    margin_pct: 0,
+  };
+  const today = report.today ?? grand;
+  const empty = grand.trips === 0;
+
+  return (
+    <View style={[styles.card, embed && styles.cardEmbed]}>
+      {embed ? null : (
+        <View style={styles.hero}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={styles.heroKicker}>Live sales</Text>
+            <Text style={styles.heroTitle} numberOfLines={1}>
+              {report.leader
+                ? `${report.leader.name} leads`
+                : `${report.month_label} MTD`}
+            </Text>
+          </View>
+          <Text style={styles.heroDate} numberOfLines={1}>
+            {formatReportDate(report.report_date)}
+          </Text>
+        </View>
+      )}
+      {embed ? null : (
+        <View style={styles.kpiRow}>
+          <View style={styles.kpi}>
+            <Text style={styles.kpiLabel}>Today</Text>
+            <Text style={styles.kpiValue}>{today.trips}</Text>
+          </View>
+          <View style={styles.kpi}>
+            <Text style={styles.kpiLabel}>MTD</Text>
+            <Text style={styles.kpiValue}>{grand.trips}</Text>
+          </View>
+          <View style={styles.kpi}>
+            <Text style={styles.kpiLabel}>Revenue</Text>
+            <Text style={styles.kpiValue}>₹{formatSalesInr(grand.revenue)}</Text>
+          </View>
+          <View style={styles.kpi}>
+            <Text style={styles.kpiLabel}>Margin%</Text>
+            <Text
+              style={[
+                styles.kpiValue,
+                marginTone(grand.margin_pct) === "up" && styles.pctUp,
+                marginTone(grand.margin_pct) === "down" && styles.pctDown,
+                marginTone(grand.margin_pct) === "mid" && styles.pctMid,
+              ]}
+            >
+              {formatSalesPct(grand.margin_pct)}
+            </Text>
+          </View>
+        </View>
+      )}
+      {(report.regions ?? []).length > 0 ? (
+        <View style={styles.regionChips}>
+          {(report.regions ?? []).map((region) => (
+            <View key={region.name} style={styles.regionChip}>
+              <Text style={styles.regionChipName}>{region.name}</Text>
+              <Text style={styles.regionChipVal}>
+                {region.total.trips} · ₹{formatSalesInr(region.total.revenue)}
+              </Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
+      <View
+        style={[
+          styles.tablePad,
+          Platform.OS === "web" ? ({ overflowX: "auto" } as object) : null,
+        ]}
+      >
+        <View style={styles.table}>
+          {empty ? (
+            <Text style={styles.emptyCopy}>
+              No billed trips this month yet. As soon as a trip is booked or
+              picked up, it lands here with client, hub region, and money.
+            </Text>
+          ) : (
+            <>
+              <Text style={styles.section}>Region-wise</Text>
+              <HeaderRow />
+              {(report.regions ?? []).map((region) => (
+                <View key={region.name}>
+                  <View style={styles.regionBar}>
+                    <Text style={styles.regionName}>{region.name}</Text>
+                  </View>
+                  {(region.rows ?? []).map((row) => (
+                    <ClientRow
+                      key={`${region.name}-${row.client_name}`}
+                      row={row}
+                    />
+                  ))}
+                  <TotalsRow
+                    label={`${region.name} total`}
+                    totals={region.total}
+                    emphasis="region"
+                  />
+                </View>
+              ))}
+              <TotalsRow label="Grand total" totals={grand} emphasis="grand" />
+              <Text style={[styles.section, { marginTop: 12 }]}>Client-wise</Text>
+              <HeaderRow />
+              {(report.clients ?? []).map((row) => (
+                <ClientRow key={row.client_name} row={row} />
+              ))}
+              <TotalsRow label="Grand total" totals={grand} emphasis="grand" />
+            </>
+          )}
+        </View>
+      </View>
+      {report.note ? <Text style={styles.note}>{report.note}</Text> : null}
+    </View>
+  );
+}
+
+const COL_NAME = 176;
+const COL_NUM = 104;
+const COL_PCT = 76;
+
+const styles = StyleSheet.create({
+  card: {
+    marginTop: 4,
+    marginBottom: 6,
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+    overflow: "hidden",
+    backgroundColor: Theme.screenBackground,
+    maxWidth: 720,
+  },
+  cardEmbed: {
+    marginTop: 0,
+    marginBottom: 0,
+    borderWidth: 0,
+    borderRadius: 0,
+  },
+  hero: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    backgroundColor: Theme.analyticsHeroBg,
+  },
+  heroKicker: {
+    fontSize: 11,
+    fontWeight: "700",
+    letterSpacing: 0.6,
+    textTransform: "uppercase",
+    color: Theme.textOnPrimary,
+  },
+  heroTitle: {
+    fontSize: 18,
+    fontWeight: "700",
+    color: Theme.textOnPrimary,
+    letterSpacing: -0.2,
+    marginTop: 2,
+  },
+  heroDate: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: Theme.textOnPrimary,
+    marginBottom: 2,
+  },
+  kpiRow: {
+    flexDirection: "row",
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Theme.borderLight,
+    backgroundColor: Theme.screenBackground,
+  },
+  kpi: {
+    flex: 1,
+    paddingHorizontal: 8,
+    paddingVertical: 10,
+    gap: 3,
+  },
+  kpiLabel: {
+    fontSize: 11,
+    fontWeight: "700",
+    letterSpacing: 0.4,
+    textTransform: "uppercase",
+    color: Theme.textPrimaryDark,
+  },
+  kpiValue: {
+    fontSize: 16,
+    fontWeight: "700",
+    color: Theme.textPrimaryDark,
+    fontVariant: ["tabular-nums"],
+  },
+  regionChips: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingTop: 10,
+  },
+  regionChip: {
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: Theme.brandBlueSoft,
+    minWidth: 88,
+  },
+  regionChipName: {
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 0.4,
+    color: Theme.textPrimaryDark,
+  },
+  regionChipVal: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: Theme.textPrimaryDark,
+    fontVariant: ["tabular-nums"],
+  },
+  emptyCopy: {
+    fontSize: 13,
+    fontWeight: "500",
+    color: Theme.textPrimaryDark,
+    paddingVertical: 12,
+    maxWidth: 420,
+  },
+  tablePad: {
+    paddingVertical: 10,
+    paddingHorizontal: 10,
+  },
+  table: {
+    minWidth: COL_NAME + COL_NUM * 5 + COL_PCT,
+  },
+  section: {
+    fontSize: 12,
+    fontWeight: "700",
+    letterSpacing: 0.5,
+    textTransform: "uppercase",
+    color: Theme.textPrimaryDark,
+    marginBottom: 8,
+    marginTop: 4,
+  },
+  headRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: Theme.analyticsHeroBg,
+    paddingVertical: 8,
+    paddingHorizontal: 8,
+    borderRadius: 4,
+  },
+  headCell: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: Theme.textOnPrimary,
+    letterSpacing: 0.3,
+    textTransform: "uppercase",
+  },
+  regionBar: {
+    backgroundColor: Theme.brandBlueSoft,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    marginTop: 2,
+  },
+  regionName: {
+    fontSize: 12,
+    fontWeight: "700",
+    letterSpacing: 0.4,
+    textTransform: "uppercase",
+    color: Theme.textPrimaryDark,
+  },
+  dataRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 7,
+    paddingHorizontal: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Theme.borderLight,
+    backgroundColor: Theme.screenBackground,
+  },
+  regionTotalRow: {
+    backgroundColor: Theme.brandBlueSoft,
+  },
+  grandRow: {
+    backgroundColor: Theme.warningMuted,
+  },
+  cellName: {
+    width: COL_NAME,
+    paddingRight: 8,
+    fontSize: 13,
+    fontWeight: "600",
+    color: Theme.textPrimaryDark,
+  },
+  cellNum: {
+    width: COL_NUM,
+    textAlign: "right",
+    fontSize: 13,
+    fontWeight: "600",
+    fontVariant: ["tabular-nums"],
+    color: Theme.textPrimaryDark,
+  },
+  cellPct: {
+    width: COL_PCT,
+    textAlign: "right",
+    fontSize: 13,
+    fontWeight: "700",
+    fontVariant: ["tabular-nums"],
+  },
+  cellStrong: {
+    fontWeight: "700",
+  },
+  pctUp: { color: Theme.positive },
+  pctMid: { color: Theme.warning },
+  pctDown: { color: Theme.negative },
+  note: {
+    fontSize: 12,
+    fontWeight: "500",
+    color: Theme.textPrimaryDark,
+    paddingHorizontal: 12,
+    paddingBottom: 12,
+    paddingTop: 4,
+  },
+});

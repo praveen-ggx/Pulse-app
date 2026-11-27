@@ -1,14 +1,10 @@
 import { ChatAnimatedEmoji } from "@/features/chat/components/shared/ChatAnimatedEmoji";
-import {
-  CHAT_ACCENT,
-  CHAT_ACCENT_BORDER,
-  CHAT_ACCENT_SOFT,
-  CHAT_TEXT_SECONDARY,
-} from "@/features/chat/chatTheme";
 import { CHAT_QUICK_REACTION_EMOJIS } from "@/features/chat/utils/chatEmojiAnim.util";
-import { SmilePlus } from "lucide-react-native";
+import Theme from "@/constants/Theme";
+import { partyPageChrome } from "@/features/party/components/partyProfilePageChrome";
+import { CornerUpLeft, SmilePlus } from "lucide-react-native";
 import { useState } from "react";
-import { Platform, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
 export type ChatReactions = Record<string, string[]>;
 
@@ -17,6 +13,9 @@ type ReactionEntry = {
   count: number;
   hasOwn: boolean;
 };
+
+const RAIL_H = 24;
+const EMOJI_PX = 13;
 
 function parseReactions(
   reactions: ChatReactions | null | undefined,
@@ -41,6 +40,8 @@ export function ChatReactionsRow({
   align = "left",
   inline = false,
   showAdd = true,
+  labeled = true,
+  onReply,
 }: {
   reactions: ChatReactions | null | undefined;
   selfUserId: string | null | undefined;
@@ -52,10 +53,14 @@ export function ChatReactionsRow({
   inline?: boolean;
   /** Trailing "add reaction" chip with a quick picker. */
   showAdd?: boolean;
+  /** Show captions on idle chips (lead messages). */
+  labeled?: boolean;
+  /** Optional reply action on the same rail as reactions. */
+  onReply?: () => void;
 }) {
   const [picking, setPicking] = useState(false);
   const entries = parseReactions(reactions, selfUserId);
-  if (entries.length === 0) return null;
+  if (entries.length === 0 && !showAdd && !onReply) return null;
 
   const compact = variant === "desktop";
 
@@ -83,8 +88,13 @@ export function ChatReactionsRow({
           accessibilityRole="button"
           accessibilityLabel={`${entry.emoji} ${entry.count} reaction${entry.count > 1 ? "s" : ""}`}
         >
-          <View style={[styles.emojiSlot, compact && styles.emojiSlotCompact]}>
-            <ChatAnimatedEmoji emoji={entry.emoji} size="xs" loop={false} />
+          <View style={styles.emojiSlot}>
+            <ChatAnimatedEmoji
+              emoji={entry.emoji}
+              size="xs"
+              loop={false}
+              style={styles.emojiGlyph}
+            />
           </View>
           <Text
             style={[
@@ -97,19 +107,8 @@ export function ChatReactionsRow({
           </Text>
         </TouchableOpacity>
       ))}
-      {showAdd && !picking ? (
-        <TouchableOpacity
-          style={[styles.chip, compact && styles.chipCompact, styles.chipAdd]}
-          onPress={() => setPicking(true)}
-          activeOpacity={0.78}
-          accessibilityRole="button"
-          accessibilityLabel="Add reaction"
-        >
-          <SmilePlus size={compact ? 13 : 14} color={CHAT_TEXT_SECONDARY} strokeWidth={2} />
-        </TouchableOpacity>
-      ) : null}
       {showAdd && picking ? (
-        <View style={[styles.picker, compact && styles.chipCompact]}>
+        <View style={styles.picker}>
           {CHAT_QUICK_REACTION_EMOJIS.map((emoji) => (
             <TouchableOpacity
               key={emoji}
@@ -122,36 +121,61 @@ export function ChatReactionsRow({
               accessibilityRole="button"
               accessibilityLabel={`React ${emoji}`}
             >
-              <ChatAnimatedEmoji emoji={emoji} size="xs" loop={false} />
+              <ChatAnimatedEmoji
+                emoji={emoji}
+                size="xs"
+                loop={false}
+                style={styles.emojiGlyph}
+              />
             </TouchableOpacity>
           ))}
         </View>
+      ) : showAdd ? (
+        <TouchableOpacity
+          style={[styles.add, compact && styles.addCompact]}
+          onPress={() => setPicking(true)}
+          activeOpacity={0.78}
+          accessibilityRole="button"
+          accessibilityLabel="Add reaction"
+        >
+          <SmilePlus
+            size={12}
+            color={Theme.textMutedDemo}
+            strokeWidth={2.2}
+          />
+          {labeled && entries.length === 0 ? (
+            <Text style={styles.chipLabel}>React</Text>
+          ) : null}
+        </TouchableOpacity>
+      ) : null}
+      {onReply ? (
+        <TouchableOpacity
+          style={[styles.add, compact && styles.addCompact]}
+          onPress={onReply}
+          activeOpacity={0.78}
+          accessibilityRole="button"
+          accessibilityLabel="Reply"
+        >
+          <CornerUpLeft
+            size={11}
+            color={Theme.textMutedDemo}
+            strokeWidth={2.2}
+          />
+          {labeled ? <Text style={styles.chipLabel}>Reply</Text> : null}
+        </TouchableOpacity>
       ) : null}
     </View>
   );
 }
 
-const CHIP_SHADOW =
-  Platform.OS === "web"
-    ? ({ boxShadow: "0 1px 2px rgba(15, 23, 42, 0.06)" } as object)
-    : Platform.select({
-        ios: {
-          shadowColor: "#0f172a",
-          shadowOffset: { width: 0, height: 1 },
-          shadowOpacity: 0.06,
-          shadowRadius: 2,
-        },
-        android: { elevation: 1 },
-        default: {},
-      });
-
 const styles = StyleSheet.create({
   row: {
     flexDirection: "row",
     flexWrap: "wrap",
+    alignItems: "center",
     gap: 6,
-    marginTop: 5,
-    marginBottom: 2,
+    marginTop: 6,
+    marginBottom: 0,
   },
   rowRight: {
     alignSelf: "flex-end",
@@ -162,83 +186,98 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 4,
+    height: RAIL_H,
     paddingLeft: 7,
-    paddingRight: 9,
-    paddingVertical: 4,
-    minHeight: 28,
-    borderRadius: 999,
+    paddingRight: 8,
+    gap: 5,
+    borderRadius: RAIL_H / 2,
     borderWidth: StyleSheet.hairlineWidth,
-    ...CHIP_SHADOW,
+    borderColor: Theme.borderLight,
+    backgroundColor: Theme.screenBackground,
+    overflow: "hidden",
   },
   chipCompact: {
-    minHeight: 24,
+    height: 22,
     paddingLeft: 6,
-    paddingRight: 8,
-    paddingVertical: 2,
-    gap: 3,
+    paddingRight: 7,
+    gap: 4,
+    borderRadius: 11,
   },
-  chipAdd: {
-    borderColor: "#E2E8F0",
-    borderStyle: "dashed",
-    backgroundColor: "transparent",
-    paddingLeft: 8,
-    paddingRight: 8,
+  add: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    height: RAIL_H,
+    minWidth: RAIL_H,
+    paddingHorizontal: 8,
+    gap: 5,
+    borderRadius: RAIL_H / 2,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+    backgroundColor: Theme.screenBackground,
+  },
+  addCompact: {
+    height: 22,
+    minWidth: 22,
+    paddingHorizontal: 7,
+    borderRadius: 11,
+  },
+  chipLabel: {
+    ...partyPageChrome.ghostBtnText,
   },
   picker: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 2,
+    height: RAIL_H,
     paddingHorizontal: 4,
-    minHeight: 28,
-    borderRadius: 999,
+    gap: 0,
+    borderRadius: RAIL_H / 2,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "#E2E8F0",
-    backgroundColor: "#FFFFFF",
-    ...CHIP_SHADOW,
+    borderColor: Theme.borderLight,
+    backgroundColor: Theme.screenBackground,
+    overflow: "hidden",
   },
   pickerBtn: {
-    width: 26,
-    height: 26,
+    width: 22,
+    height: RAIL_H,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: 13,
   },
   chipDefault: {
-    borderColor: "#E2E8F0",
-    backgroundColor: "#FFFFFF",
+    borderColor: Theme.borderLight,
+    backgroundColor: Theme.screenBackground,
   },
   chipOwn: {
-    borderColor: CHAT_ACCENT_BORDER,
-    backgroundColor: CHAT_ACCENT_SOFT,
+    borderColor: Theme.brandBlueRing,
+    backgroundColor: Theme.brandBlueSoft,
   },
   emojiSlot: {
-    width: 18,
-    height: 18,
-    alignItems: "center",
-    justifyContent: "center",
-    flexShrink: 0,
-  },
-  emojiSlotCompact: {
     width: 16,
     height: 16,
+    alignItems: "center",
+    justifyContent: "center",
+    overflow: "hidden",
+  },
+  emojiGlyph: {
+    fontSize: EMOJI_PX,
+    lineHeight: 16,
   },
   count: {
-    fontSize: 12,
+    fontSize: 10,
     fontWeight: "700",
-    color: CHAT_TEXT_SECONDARY,
-    lineHeight: 14,
+    color: Theme.textMutedDemo,
+    lineHeight: 16,
     includeFontPadding: false,
     fontVariant: ["tabular-nums"],
-    minWidth: 10,
+    minWidth: 8,
     textAlign: "center",
   },
   countCompact: {
-    fontSize: 11,
-    lineHeight: 13,
-    minWidth: 8,
+    fontSize: 9,
+    lineHeight: 14,
+    minWidth: 7,
   },
   countOwn: {
-    color: CHAT_ACCENT,
+    color: Theme.brandBlueInk,
   },
 });

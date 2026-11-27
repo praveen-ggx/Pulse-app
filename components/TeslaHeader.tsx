@@ -5,14 +5,13 @@
 import Theme from "@/constants/Theme";
 import Typography from "@/constants/Typography";
 import Layout from "@/constants/Layout";
+import { UserAvatar } from "@/components/Avatar";
 import { PulseBrandMark } from "@/components/brand/PulseBrandMark";
 import FontAwesome from "@expo/vector-icons/FontAwesome";
-import { StyleSheet, Text, TouchableOpacity, View, Image, type TextStyle } from "react-native";
+import { StyleSheet, Text, TouchableOpacity, View, type TextStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/contexts/AuthContext";
-import { getSignedAvatarUrl } from "@/lib/avatarUpload";
-import { DEFAULT_USER_2D_AVATAR_SEED, getUser2DAvatarUriForSeed } from "@/constants/UserAvatars";
-import { useState, useEffect } from "react";
+import { DEFAULT_USER_2D_AVATAR_SEED } from "@/constants/UserAvatars";
 import { useRouter } from "expo-router";
 
 export interface TeslaHeaderProps {
@@ -73,46 +72,22 @@ export function TeslaHeader({
 }: TeslaHeaderProps) {
   const router = useRouter();
   const { profile } = useAuth();
-  const [profileAvatarUri, setProfileAvatarUri] = useState<string | null>(null);
-
-  useEffect(() => {
-    let mounted = true;
-    const resolveAvatar = async () => {
-      if (!profile) {
-        if (mounted) setProfileAvatarUri(null);
-        return;
-      }
-      if (profile.avatar_url?.startsWith("http")) {
-        if (mounted) setProfileAvatarUri(profile.avatar_url);
-        return;
-      }
-      if (profile.avatar_url?.trim()) {
-        const signed = await getSignedAvatarUrl(profile.avatar_url.trim());
-        if (mounted) setProfileAvatarUri(signed);
-        return;
-      }
-      if (profile.avatar_seed?.trim()) {
-        if (mounted) setProfileAvatarUri(getUser2DAvatarUriForSeed(profile.avatar_seed.trim()));
-        return;
-      }
-      if (mounted) setProfileAvatarUri(getUser2DAvatarUriForSeed(DEFAULT_USER_2D_AVATAR_SEED));
-    };
-    void resolveAvatar();
-    return () => {
-      mounted = false;
-    };
-  }, [profile]);
 
   const insets = useSafeAreaInsets();
   const isDark = variant === 'dark';
   const topPadding = skipSafeAreaTop ? 16 : insets.top + 16;
   const displayName = (profile?.full_name ?? profile?.displayName ?? "User").trim();
-  const initials = displayName
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase())
-    .join("") || "U";
+  const profileFace = (
+    <UserAvatar
+      name={displayName}
+      avatarUrl={profile?.avatar_url ?? null}
+      avatarSeed={profile?.avatar_seed ?? DEFAULT_USER_2D_AVATAR_SEED}
+      context="personal"
+      size={28}
+      shape="square"
+      showBorder={false}
+    />
+  );
   const handleNotificationPress = () => {
     if (onNotificationClick) {
       onNotificationClick();
@@ -205,22 +180,14 @@ export function TeslaHeader({
         {onProfileClick ? (
           <TouchableOpacity
             onPress={onProfileClick}
-            style={[styles.avatar, isDark && styles.avatarDark, profileAvatarUri ? styles.avatarWithImage : null]}
+            style={[styles.avatar, isDark && styles.avatarDark]}
             hitSlop={8}
           >
-            {profileAvatarUri ? (
-              <Image source={{ uri: profileAvatarUri }} style={styles.avatarImage} />
-            ) : (
-              <Text style={[styles.avatarInitials, isDark && styles.avatarInitialsDark]}>{initials}</Text>
-            )}
+            {profileFace}
           </TouchableOpacity>
         ) : (
-          <View style={[styles.avatar, isDark && styles.avatarDark, profileAvatarUri ? styles.avatarWithImage : null]}>
-            {profileAvatarUri ? (
-              <Image source={{ uri: profileAvatarUri }} style={styles.avatarImage} />
-            ) : (
-              <Text style={[styles.avatarInitials, isDark && styles.avatarInitialsDark]}>{initials}</Text>
-            )}
+          <View style={[styles.avatar, isDark && styles.avatarDark]}>
+            {profileFace}
           </View>
         )}
         {onAddClick != null && (
@@ -361,6 +328,7 @@ const styles = StyleSheet.create({
     backgroundColor: Theme.surfaceLight,
     alignItems: "center",
     justifyContent: "center",
+    overflow: "hidden",
   },
   avatarWithImage: {
     backgroundColor: "transparent",

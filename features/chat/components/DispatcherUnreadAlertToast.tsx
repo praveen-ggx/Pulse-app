@@ -13,12 +13,19 @@ type Props = {
   alert: DispatcherUnreadAlert | null;
   onOpen: (alert: DispatcherUnreadAlert) => void;
   onDismiss: () => void;
+  onLater?: () => void;
 };
 
 export const DispatcherUnreadAlertToast = memo(
-  function DispatcherUnreadAlertToast({ alert, onOpen, onDismiss }: Props) {
+  function DispatcherUnreadAlertToast({
+    alert,
+    onOpen,
+    onDismiss,
+    onLater,
+  }: Props) {
     if (!alert) return null;
     const countLabel = alert.unread > 9 ? "9+" : String(alert.unread);
+    const park = onLater ?? onDismiss;
 
     return (
       <Animated.View
@@ -34,12 +41,15 @@ export const DispatcherUnreadAlertToast = memo(
           accessibilityLabel={`Open unread chat from ${alert.title}`}
         >
           <View style={styles.iconWrap}>
-            <Bell size={16} color="#fff" strokeWidth={2.4} />
+            <Bell size={16} color={Theme.textOnPrimary} strokeWidth={2.4} />
             <View style={styles.badge}>
               <Text style={styles.badgeText}>{countLabel}</Text>
             </View>
           </View>
           <View style={styles.body}>
+            <Text style={styles.kicker} numberOfLines={1}>
+              New message
+            </Text>
             <Text style={styles.title} numberOfLines={1}>
               {alert.title}
             </Text>
@@ -48,10 +58,18 @@ export const DispatcherUnreadAlertToast = memo(
             </Text>
           </View>
           <Pressable
-            onPress={onDismiss}
+            onPress={park}
+            hitSlop={8}
+            style={styles.later}
+            accessibilityLabel="Later — keep as unread bubble"
+          >
+            <Text style={styles.laterText}>Later</Text>
+          </Pressable>
+          <Pressable
+            onPress={park}
             hitSlop={10}
             style={styles.close}
-            accessibilityLabel="Dismiss notification"
+            accessibilityLabel="Park as unread"
           >
             <X size={16} color={Theme.textSecondary} strokeWidth={2.2} />
           </Pressable>
@@ -113,6 +131,27 @@ const styles = StyleSheet.create({
     fontWeight: "800",
   },
   body: { flex: 1, minWidth: 0 },
+  kicker: {
+    fontSize: 9,
+    fontWeight: "800",
+    letterSpacing: 0.45,
+    textTransform: "uppercase",
+    color: Theme.primary,
+    marginBottom: 1,
+  },
+  later: {
+    paddingHorizontal: 10,
+    minHeight: 32,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: Theme.brandBlueSoft,
+  },
+  laterText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: Theme.primary,
+  },
   title: {
     fontSize: 14,
     fontWeight: "700",

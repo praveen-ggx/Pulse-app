@@ -84,3 +84,22 @@ export async function sendNetworkMessage(params: {
   if (error) throw error;
   return data as NetworkMessageRow;
 }
+
+/** Unsend an unread DM. No-op if the other org has already seen it. */
+export async function unsendNetworkMessage(params: {
+  messageId: string;
+  senderUserId: string;
+}): Promise<void> {
+  const { error } = await supabase()
+    .from("network_messages")
+    .delete()
+    .eq("id", params.messageId)
+    .eq("sender_user_id", params.senderUserId)
+    .eq("is_read_by_other", false);
+  if (error) throw new Error(`Could not delete message: ${error.message}`);
+  await supabase()
+    .from("chat_messages")
+    .update({ deleted_at: new Date().toISOString() })
+    .eq("id", params.messageId)
+    .is("deleted_at", null);
+}

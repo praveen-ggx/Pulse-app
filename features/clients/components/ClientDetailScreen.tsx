@@ -1804,7 +1804,7 @@ export default function ClientDetailScreen({
           {!isWebDesktop ? (
             <TouchableOpacity
               style={styles.profileBtn}
-              onPress={() => router.push(`/public-profile/client/${clientId}`)}
+              onPress={() => router.push(ROUTES.clientProfile(clientId) as never)}
               activeOpacity={0.8}
               accessibilityLabel="Open client profile"
               accessibilityRole="button"

@@ -7817,6 +7817,9 @@ const styles = StyleSheet.create({
     width: "100%",
     alignSelf: "stretch",
     minWidth: 0,
+    minHeight: 0,
+    flex: 1,
+    overflow: "hidden",
   },
   ledgerV2TripFirstBand: {
     width: "100%",

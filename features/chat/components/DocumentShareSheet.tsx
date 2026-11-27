@@ -8,15 +8,14 @@
  * Files can be multi-selected and shared in one go; a trip can also be tagged
  * into the composer so the team can discuss it with the reference attached.
  */
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LoadingIndicator } from "@/components/LoadingIndicator";
+import { PartyAvatar } from "@/components/PartyAvatar";
 import Theme from "@/constants/Theme";
 import {
   CHAT_ACCENT,
-  CHAT_SURFACE,
   CHAT_TEXT_MUTED,
   CHAT_TEXT_PRIMARY,
-  CHAT_TEXT_SECONDARY,
 } from "@/features/chat/chatTheme";
 import {
   AttachPartyList,
@@ -25,9 +24,11 @@ import {
   partyTone,
   tripStageTone,
 } from "@/features/chat/components/ChatAttachBrowsePanel";
+import { partyPageChrome } from "@/features/party/components/partyProfilePageChrome";
 import { ChatImage } from "@/features/chat/components/ChatImage";
-import { SLACK_TYPE } from "@/features/chat/components/mobile/chatSlackMobile.styles";
+import { useDocumentPreview } from "@/features/chat/components/DocumentPreviewModal";
 import {
+  findChatHubPartyByLinkedOrg,
   listChatHubDocuments,
   uploadChatConversationDocument,
   uploadChatHubTripDocument,
@@ -42,7 +43,10 @@ import {
   isHubDocumentImage,
 } from "@/features/chat/utils/documentShareDisplay.util";
 import { formatChatDocumentUploadedAt } from "@/features/chat/utils/formatChatInboxTime.util";
-import { normalizeTripDocumentsStoragePath } from "@/features/chat/utils/resolveChatDocumentUrl.util";
+import {
+  normalizeTripDocumentsStoragePath,
+  resolveChatDocumentStorageUrl,
+} from "@/features/chat/utils/resolveChatDocumentUrl.util";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
@@ -51,6 +55,7 @@ import {
   Check,
   CheckCircle,
   ChevronRight,
+  Eye,
   FileText,
   MapPin,
   Paperclip,
@@ -104,6 +109,15 @@ interface DocumentShareSheetProps {
   /** When set, a "Tag in message" action drops the trip reference into the composer. */
   onTagTrip?: (ref: ChatTripReference) => void;
   alreadySentPaths?: string[];
+  /**
+   * Network DM: lock Attach to this counterparty. Other clients/suppliers and
+   * KYC / fleet vault files are never listed.
+   */
+  counterparty?: {
+    kind: "client" | "supplier";
+    linkedOrganizationId: string;
+    name: string;
+  } | null;
 }
 
 type Source = "thread" | "client" | "supplier" | "trips";
@@ -116,7 +130,7 @@ const SOURCE_META: Record<Source, { label: string; Icon: typeof Truck }> = {
   trips: { label: "Trips", Icon: Truck },
 };
 
-const THUMB = 42;
+const THUMB = 32;
 
 function samePath(a: string, b: string): boolean {
   const na = normalizeTripDocumentsStoragePath(a);
@@ -179,9 +193,16 @@ export function DocumentShareSheet({
   onShare,
   onTagTrip,
   alreadySentPaths = [],
+  counterparty = null,
 }: DocumentShareSheetProps) {
   const queryClient = useQueryClient();
-  const defaultSource: Source = tripId ? "thread" : "client";
+  const { open: openPreview, node: previewNode } = useDocumentPreview();
+  const [previewingKey, setPreviewingKey] = useState<string | null>(null);
+  const defaultSource: Source = tripId
+    ? "thread"
+    : counterparty
+      ? counterparty.kind
+      : "client";
   const [source, setSource] = useState<Source>(defaultSource);
   const [party, setParty] = useState<ChatHubParty | null>(null);
   const [trip, setTrip] = useState<ChatHubTripSummary | null>(null);
@@ -191,24 +212,61 @@ export function DocumentShareSheet({
   const [uploading, setUploading] = useState(false);
   const [sessionSent, setSessionSent] = useState<string[]>([]);
 
-  // Reset everything whenever the sheet closes (or the thread's trip changes).
+  // Reset whenever the sheet closes, or lock trip chat / DM to the right lane.
   useEffect(() => {
-    if (visible) return;
-    setSource(tripId ? "thread" : "client");
+    if (visible) {
+      if (tripId) {
+        setSource("thread");
+        setParty(null);
+        setTrip(null);
+      } else if (counterparty) {
+        setSource(counterparty.kind);
+        setTrip(null);
+      }
+      return;
+    }
+    setSource(
+      tripId ? "thread" : counterparty ? counterparty.kind : "client",
+    );
     setParty(null);
     setTrip(null);
     setSelected([]);
     setCategory("all");
     setProgress(null);
     setSessionSent([]);
-  }, [visible, tripId]);
+  }, [visible, tripId, counterparty]);
+
+  const dmPartyQ = useQuery({
+    queryKey: [
+      "chat-attach",
+      "dm-party",
+      orgId,
+      counterparty?.kind ?? null,
+      counterparty?.linkedOrganizationId ?? null,
+    ],
+    queryFn: () =>
+      findChatHubPartyByLinkedOrg(
+        orgId!,
+        counterparty!.kind,
+        counterparty!.linkedOrganizationId,
+      ),
+    enabled: visible && Boolean(orgId && counterparty?.linkedOrganizationId),
+    staleTime: 60_000,
+  });
+
+  useEffect(() => {
+    if (!counterparty) return;
+    if (dmPartyQ.data) setParty(dmPartyQ.data);
+  }, [counterparty, dmPartyQ.data]);
 
   const step: Step =
     source === "thread" || trip
       ? "files"
-      : (source === "client" || source === "supplier") && !party
-        ? "parties"
-        : "trips";
+      : counterparty
+        ? "trips"
+        : (source === "client" || source === "supplier") && !party
+          ? "parties"
+          : "trips";
 
   // Which trip/vehicle/driver the Files step is showing.
   const filesTarget = useMemo(() => {
@@ -236,6 +294,16 @@ export function DocumentShareSheet({
       }
     : null;
 
+  const tripChatAttach = Boolean(tripId);
+  const dmAttach = Boolean(counterparty);
+  const tripThreadAttach = tripChatAttach && source === "thread";
+  const sharePolicy = tripThreadAttach
+    ? "trip-thread"
+    : counterparty?.kind === "supplier"
+      ? "dm-supplier"
+      : counterparty?.kind === "client"
+        ? "dm-client"
+        : "all";
   const docsQueryKey = [
     "chat-attach",
     "docs",
@@ -243,6 +311,7 @@ export function DocumentShareSheet({
     filesTarget?.vehicleId ?? null,
     filesTarget?.driverId ?? null,
     filesTarget?.orgId ?? null,
+    sharePolicy,
   ] as const;
   const hasFilesTarget = Boolean(
     filesTarget && (filesTarget.tripId || filesTarget.vehicleId || filesTarget.driverId),
@@ -255,6 +324,7 @@ export function DocumentShareSheet({
         vehicleId: filesTarget!.vehicleId,
         driverId: filesTarget!.driverId,
         orgId: filesTarget!.orgId,
+        sharePolicy,
       }),
     enabled: visible && step === "files" && hasFilesTarget,
     staleTime: 30_000,
@@ -268,6 +338,24 @@ export function DocumentShareSheet({
   const isSent = useCallback(
     (doc: ChatHubDocument) => sentPaths.some((p) => samePath(p, doc.storage_path)),
     [sentPaths],
+  );
+
+  const previewDoc = useCallback(
+    async (doc: ChatHubDocument) => {
+      if (!doc.storage_path) return;
+      setPreviewingKey(doc.key);
+      try {
+        const url = await resolveChatDocumentStorageUrl(doc.storage_path);
+        if (!url) {
+          Alert.alert("Preview unavailable", "Could not open this file.");
+          return;
+        }
+        await openPreview(url, doc.mime_type, doc.label);
+      } finally {
+        setPreviewingKey(null);
+      }
+    },
+    [openPreview],
   );
 
   const categories = useMemo(() => {
@@ -299,11 +387,13 @@ export function DocumentShareSheet({
     if (trip) {
       setTrip(null);
       resetSelection();
-    } else if (party) {
+      return;
+    }
+    if (party && !counterparty) {
       setParty(null);
     }
   };
-  const canGoBack = Boolean(trip || party);
+  const canGoBack = Boolean(trip || (party && !counterparty));
 
   // ── selection & sharing ───────────────────────────────────────────────────
   const toggle = (key: string) => {
@@ -405,19 +495,30 @@ export function DocumentShareSheet({
 
   if (!visible) return null;
 
-  const sources: Source[] = [
-    ...(tripId ? (["thread"] as const) : []),
-    ...(orgId ? (["client", "supplier", "trips"] as const) : []),
-  ];
+  const sources: Source[] = tripChatAttach
+    ? (["thread"] as const)
+    : dmAttach
+      ? []
+      : orgId
+        ? (["client", "supplier", "trips"] as const)
+        : [];
 
   const subtitle =
     step === "parties"
       ? `Pick a ${source === "client" ? "client" : "supplier"} to see their trips`
       : step === "trips"
-        ? party
-          ? `Trips for ${party.name}`
-          : "Pick a trip to see its files"
-        : "Select files to share, or tag the trip to discuss it";
+        ? dmAttach
+          ? `Only trips with ${counterparty?.name ?? "this party"}`
+          : party
+            ? `Trips for ${party.name}`
+            : "Pick a trip to see its files"
+        : tripThreadAttach
+          ? "Vehicle, driver, LR, e-way and invoice for this trip"
+          : dmAttach
+            ? counterparty?.kind === "supplier"
+              ? "POD, e-way, loading slip, manifest — nothing confidential"
+              : "POD, e-way, invoice, loading slip — this client only"
+            : "Select files to share, or tag the trip to discuss it";
 
   const crumbs: { label: string; onPress?: () => void }[] = [];
   if (source !== "thread") {
@@ -460,7 +561,7 @@ export function DocumentShareSheet({
               accessibilityRole="button"
               accessibilityLabel="Back"
             >
-              <ArrowLeft size={16} color={CHAT_TEXT_PRIMARY} strokeWidth={2.2} />
+              <ArrowLeft size={14} color={Theme.textPrimaryDark} strokeWidth={2.2} />
             </Pressable>
           ) : null}
           <View style={s.headerText}>
@@ -476,7 +577,7 @@ export function DocumentShareSheet({
             accessibilityRole="button"
             accessibilityLabel="Close"
           >
-            <X size={16} color={CHAT_TEXT_MUTED} strokeWidth={2} />
+            <X size={14} color={Theme.textMutedDemo} strokeWidth={2} />
           </Pressable>
         </View>
 
@@ -495,8 +596,8 @@ export function DocumentShareSheet({
                   accessibilityState={{ selected: on }}
                 >
                   <Icon
-                    size={13}
-                    color={on ? Theme.textPrimaryDark : CHAT_TEXT_SECONDARY}
+                    size={11}
+                    color={on ? Theme.textOnPrimary : Theme.textMutedDemo}
                     strokeWidth={2.3}
                   />
                   <Text style={[s.sourceTabText, on && s.sourceTabTextOn]} numberOfLines={1}>
@@ -549,27 +650,54 @@ export function DocumentShareSheet({
               {uploading ? (
                 <LoadingIndicator size="small" color={CHAT_ACCENT} />
               ) : (
-                <Paperclip size={14} color={Theme.textPrimaryDark} strokeWidth={2.2} />
+                <Paperclip size={12} color={Theme.textPrimaryDark} strokeWidth={2.2} />
               )}
             </View>
             <View style={s.flexCol}>
               <Text style={s.quickTitle}>Send from device</Text>
-              <Text style={s.quickHint}>PDF or image, without tagging a trip</Text>
+              <Text style={s.quickHint}>
+                {counterparty
+                  ? "Only a file this party is allowed to see"
+                  : "PDF or image, without tagging a trip"}
+              </Text>
             </View>
-            <ChevronRight size={16} color={Theme.textPrimaryDark} strokeWidth={2.2} />
+            <ChevronRight size={12} color={Theme.textMutedDemo} strokeWidth={2.2} />
           </Pressable>
         ) : null}
 
         {/* Body */}
         <View style={s.body}>
-          {step === "parties" && orgId ? (
+          {step === "parties" && orgId && !counterparty ? (
             <AttachPartyList
               key={`parties-${source}`}
               orgId={orgId}
               kind={source === "supplier" ? "supplier" : "client"}
               onPick={(p) => setParty(p)}
             />
-          ) : step === "trips" && orgId ? (
+          ) : step === "trips" && orgId && counterparty && (dmPartyQ.isLoading || dmPartyQ.isFetching) && !party ? (
+            <View style={s.stateBox}>
+              <LoadingIndicator color={CHAT_ACCENT} />
+              <Text style={s.emptyText}>Finding trips with this party…</Text>
+            </View>
+          ) : step === "trips" && orgId && counterparty && !party ? (
+            <View style={s.stateBox}>
+              <Text style={s.emptyTitle}>No linked {counterparty.kind} record</Text>
+              <Text style={s.emptyText}>
+                You can still send a file from this device if it is meant for{" "}
+                {counterparty.name}.
+              </Text>
+            </View>
+          ) : step === "trips" && orgId && party ? (
+            <AttachTripList
+              key={`trips-${source}-${party.id}`}
+              orgId={orgId}
+              party={party}
+              onPick={(t) => {
+                setTrip(t);
+                resetSelection();
+              }}
+            />
+          ) : step === "trips" && orgId && !counterparty ? (
             <AttachTripList
               key={`trips-${source}-${party?.id ?? "all"}`}
               orgId={orgId}
@@ -598,10 +726,14 @@ export function DocumentShareSheet({
               canSelectAll={selectableUnsent.length > 0}
               onToggleAll={toggleAll}
               isSent={isSent}
-              canUpload={Boolean(filesTarget?.tripId && userId)}
+              canUpload={!dmAttach && Boolean(filesTarget?.tripId && userId)}
+              tripThreadAttach={tripThreadAttach}
+              counterpartyKind={counterparty?.kind ?? null}
               uploading={uploading}
               onUpload={() => void uploadToTrip()}
               busy={busy}
+              onPreview={(doc) => void previewDoc(doc)}
+              previewingKey={previewingKey}
             />
           ) : (
             <View style={s.stateBox}>
@@ -621,7 +753,7 @@ export function DocumentShareSheet({
                 accessibilityRole="button"
                 accessibilityLabel={`Tag ${tripRef.label} in a message`}
               >
-                <AtSign size={14} color={CHAT_TEXT_PRIMARY} strokeWidth={2.3} />
+                <AtSign size={12} color={CHAT_TEXT_PRIMARY} strokeWidth={2.3} />
                 <Text style={s.tagBtnText}>Tag trip</Text>
               </Pressable>
             ) : null}
@@ -662,7 +794,106 @@ export function DocumentShareSheet({
           </View>
         ) : null}
       </View>
+      {previewNode}
     </View>
+  );
+}
+
+const DOUBLE_TAP_MS = 320;
+
+function AttachFileRows({
+  docs,
+  selected,
+  onToggle,
+  isSent,
+  busy,
+  onPreview,
+  previewingKey,
+}: {
+  docs: ChatHubDocument[];
+  selected: string[];
+  onToggle: (key: string) => void;
+  isSent: (doc: ChatHubDocument) => boolean;
+  busy: boolean;
+  onPreview: (doc: ChatHubDocument) => void;
+  previewingKey: string | null;
+}) {
+  const lastTap = useRef<{ key: string; at: number }>({ key: "", at: 0 });
+
+  return (
+    <>
+      {docs.map((doc) => {
+        const on = selected.includes(doc.key);
+        const sent = isSent(doc);
+        const uploaded = formatChatDocumentUploadedAt(doc.uploaded_at);
+        const previewing = previewingKey === doc.key;
+        return (
+          <Pressable
+            key={doc.key}
+            onPress={() => {
+              const now = Date.now();
+              if (
+                lastTap.current.key === doc.key &&
+                now - lastTap.current.at < DOUBLE_TAP_MS
+              ) {
+                lastTap.current = { key: "", at: 0 };
+                onPreview(doc);
+                return;
+              }
+              lastTap.current = { key: doc.key, at: now };
+              onToggle(doc.key);
+            }}
+            disabled={busy}
+            style={({ pressed }) => [s.docRow, on && s.docRowOn, pressed && s.pressed]}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: on }}
+            accessibilityLabel={`${doc.label}${sent ? ", already sent" : ""}. Double tap to preview.`}
+          >
+            <DocThumb item={doc} />
+            <View style={s.flexCol}>
+              <Text style={s.docLabel} numberOfLines={1}>
+                {doc.label}
+              </Text>
+              <View style={s.docMetaRow}>
+                <View style={s.catPill}>
+                  <Text style={s.catPillText} numberOfLines={1}>
+                    {docCategory(doc)}
+                  </Text>
+                </View>
+                {uploaded ? (
+                  <Text style={s.docMeta} numberOfLines={1}>
+                    {uploaded}
+                  </Text>
+                ) : null}
+                {sent ? (
+                  <View style={s.sentPill}>
+                    <CheckCircle size={10} color={Theme.positive} strokeWidth={2.4} />
+                    <Text style={s.sentPillText}>Sent</Text>
+                  </View>
+                ) : null}
+              </View>
+            </View>
+            <Pressable
+              onPress={() => onPreview(doc)}
+              hitSlop={8}
+              disabled={busy}
+              style={s.previewBtn}
+              accessibilityRole="button"
+              accessibilityLabel={`Preview ${doc.label}`}
+            >
+              {previewing ? (
+                <LoadingIndicator size="small" color={Theme.textMutedDemo} />
+              ) : (
+                <Eye size={13} color={Theme.textMutedDemo} strokeWidth={2.1} />
+              )}
+            </Pressable>
+            <View style={[s.check, on && s.checkOn]}>
+              {on ? <Check size={13} color={Theme.textOnDark} strokeWidth={3} /> : null}
+            </View>
+          </Pressable>
+        );
+      })}
+    </>
   );
 }
 
@@ -688,6 +919,10 @@ function FilesStep({
   uploading,
   onUpload,
   busy,
+  tripThreadAttach = false,
+  counterpartyKind = null,
+  onPreview,
+  previewingKey,
 }: {
   trip: ChatHubTripSummary | null;
   party: ChatHubParty | null;
@@ -710,13 +945,21 @@ function FilesStep({
   uploading: boolean;
   onUpload: () => void;
   busy: boolean;
+  tripThreadAttach?: boolean;
+  counterpartyKind?: "client" | "supplier" | null;
+  onPreview: (doc: ChatHubDocument) => void;
+  previewingKey: string | null;
 }) {
   if (!hasTarget) {
     return (
       <View style={s.stateBox}>
         <FileText size={26} color={Theme.borderMedium} />
         <Text style={s.emptyTitle}>No trip linked to this chat</Text>
-        <Text style={s.emptyText}>Use Clients, Suppliers or Trips to find files to share.</Text>
+        <Text style={s.emptyText}>
+          {tripThreadAttach
+            ? "Open a trip thread to share its vehicle, driver, LR, e-way and invoice files."
+            : "Use Clients, Suppliers or Trips to find files to share."}
+        </Text>
       </View>
     );
   }
@@ -734,7 +977,18 @@ function FilesStep({
       {/* Trip context */}
       {trip ? (
         <View style={s.tripCard}>
-          {partyName ? (
+          {party ? (
+            <PartyAvatar
+              name={party.name}
+              initialsColorSeed={party.id}
+              avatarUrl={party.avatarUrl}
+              avatarSeed={party.avatarSeed}
+              entityType={party.kind}
+              isIntegrated={party.isIntegrated}
+              size={32}
+              shape="rounded"
+            />
+          ) : partyName ? (
             <View style={[s.tripAvatar, { backgroundColor: partyTone(partyName).bg }]}>
               <Text style={[s.tripAvatarText, { color: partyTone(partyName).fg }]}>
                 {partyInitials(partyName)}
@@ -742,7 +996,7 @@ function FilesStep({
             </View>
           ) : (
             <View style={[s.tripAvatar, { backgroundColor: Theme.brandBlueSoft }]}>
-              <Truck size={16} color={CHAT_ACCENT} strokeWidth={2.2} />
+              <Truck size={12} color={Theme.textMutedDemo} strokeWidth={2.2} />
             </View>
           )}
           <View style={s.flexCol}>
@@ -803,7 +1057,9 @@ function FilesStep({
 
       <View style={s.listHead}>
         <Text style={s.listHeadLabel}>
-          {loading ? "Loading files…" : `${visibleDocs.length} file${visibleDocs.length === 1 ? "" : "s"}`}
+          {loading
+            ? "Loading files…"
+            : `${visibleDocs.length} file${visibleDocs.length === 1 ? "" : "s"} · double-tap to preview`}
         </Text>
         <View style={s.listHeadActions}>
           {canSelectAll ? (
@@ -847,58 +1103,35 @@ function FilesStep({
       ) : visibleDocs.length === 0 ? (
         <View style={s.stateBox}>
           <FileText size={26} color={Theme.borderMedium} />
-          <Text style={s.emptyTitle}>No files on this trip yet</Text>
+          <Text style={s.emptyTitle}>
+            {tripThreadAttach
+              ? "No files on this trip yet"
+              : counterpartyKind
+                ? "Nothing shareable on this trip"
+                : "No files on this trip yet"}
+          </Text>
           <Text style={s.emptyText}>
-            {canUpload
-              ? "Upload a POD, e-way bill or receipt and share it here."
-              : "Files uploaded to the trip will appear here."}
+            {tripThreadAttach
+              ? "Vehicle and driver papers, LR, e-way bill, invoice, and POD for this trip appear here."
+              : counterpartyKind === "supplier"
+                ? "Only POD, e-way bill, loading slip, and manifest for this supplier are listed."
+                : counterpartyKind === "client"
+                  ? "Only POD, e-way bill, invoice, loading slip, and manifest for this client are listed."
+                  : canUpload
+                    ? "Upload a POD, e-way bill or receipt and share it here."
+                    : "Files uploaded to the trip will appear here."}
           </Text>
         </View>
       ) : (
-        visibleDocs.map((doc) => {
-          const on = selected.includes(doc.key);
-          const sent = isSent(doc);
-          const uploaded = formatChatDocumentUploadedAt(doc.uploaded_at);
-          return (
-            <Pressable
-              key={doc.key}
-              onPress={() => onToggle(doc.key)}
-              disabled={busy}
-              style={({ pressed }) => [s.docRow, on && s.docRowOn, pressed && s.pressed]}
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked: on }}
-              accessibilityLabel={`${doc.label}${sent ? ", already sent" : ""}`}
-            >
-              <DocThumb item={doc} />
-              <View style={s.flexCol}>
-                <Text style={s.docLabel} numberOfLines={1}>
-                  {doc.label}
-                </Text>
-                <View style={s.docMetaRow}>
-                  <View style={s.catPill}>
-                    <Text style={s.catPillText} numberOfLines={1}>
-                      {docCategory(doc)}
-                    </Text>
-                  </View>
-                  {uploaded ? (
-                    <Text style={s.docMeta} numberOfLines={1}>
-                      {uploaded}
-                    </Text>
-                  ) : null}
-                  {sent ? (
-                    <View style={s.sentPill}>
-                      <CheckCircle size={10} color={Theme.positive} strokeWidth={2.4} />
-                      <Text style={s.sentPillText}>Sent</Text>
-                    </View>
-                  ) : null}
-                </View>
-              </View>
-              <View style={[s.check, on && s.checkOn]}>
-                {on ? <Check size={13} color={Theme.textOnDark} strokeWidth={3} /> : null}
-              </View>
-            </Pressable>
-          );
-        })
+        <AttachFileRows
+          docs={visibleDocs}
+          selected={selected}
+          onToggle={onToggle}
+          isSent={isSent}
+          busy={busy}
+          onPreview={onPreview}
+          previewingKey={previewingKey}
+        />
       )}
     </ScrollView>
   );
@@ -916,19 +1149,19 @@ const s = StyleSheet.create({
     backgroundColor: Theme.overlayBackdrop,
   },
   sheet: {
-    backgroundColor: CHAT_SURFACE,
+    backgroundColor: Theme.screenBackground,
     borderTopLeftRadius: 18,
     borderTopRightRadius: 18,
-    paddingTop: 8,
-    height: "84%",
+    paddingTop: 6,
+    height: "78%",
     width: "100%",
     overflow: "hidden",
     ...(Platform.OS === "web"
       ? ({
-          maxWidth: 560,
-          maxHeight: 720,
+          maxWidth: 440,
+          maxHeight: 580,
           borderRadius: 18,
-          boxShadow: "0 18px 48px rgba(15, 23, 42, 0.22)",
+          boxShadow: "0 12px 32px rgba(15, 23, 42, 0.16)",
         } as object)
       : {
           shadowColor: Theme.shadowSlate,
@@ -939,236 +1172,232 @@ const s = StyleSheet.create({
         }),
   },
   handle: {
-    width: 36,
-    height: 4,
+    width: 28,
+    height: 3,
     borderRadius: 2,
     backgroundColor: Theme.borderLight,
     alignSelf: "center",
-    marginBottom: 10,
+    marginBottom: 6,
   },
   header: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    paddingHorizontal: 16,
-    marginBottom: 12,
+    gap: 8,
+    paddingHorizontal: 12,
+    marginBottom: 8,
   },
   headerText: { flex: 1, minWidth: 0 },
   title: {
-    fontSize: SLACK_TYPE.threadTitle + 3,
-    fontWeight: "800",
-    color: CHAT_TEXT_PRIMARY,
-    letterSpacing: -0.3,
+    ...partyPageChrome.name,
+    fontSize: 13,
+    fontWeight: "700",
+    letterSpacing: -0.2,
   },
   subtitle: {
-    fontSize: SLACK_TYPE.listPreview,
-    color: CHAT_TEXT_SECONDARY,
-    marginTop: 2,
+    ...partyPageChrome.hint,
+    marginTop: 1,
   },
   iconBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: Theme.surfaceGray,
+    ...partyPageChrome.iconWrap,
+    width: 28,
+    height: 28,
+    borderRadius: 10,
   },
   sourceRow: {
     flexDirection: "row",
-    marginHorizontal: 16,
-    marginBottom: 10,
-    padding: 3,
-    gap: 3,
+    marginHorizontal: 12,
+    marginBottom: 8,
+    padding: 2,
+    gap: 2,
     borderRadius: 12,
-    backgroundColor: Theme.surfaceGray,
+    backgroundColor: Theme.surfaceForm,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
   },
   sourceTab: {
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 6,
-    minHeight: 36,
+    gap: 4,
+    minHeight: 26,
     borderRadius: 10,
-    paddingHorizontal: 6,
+    paddingHorizontal: 4,
   },
   sourceTabOn: {
-    backgroundColor: Theme.accentGold,
+    backgroundColor: Theme.textPrimaryDark,
   },
   sourceTabText: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: CHAT_TEXT_SECONDARY,
+    ...partyPageChrome.ghostBtnText,
+    color: Theme.textMutedDemo,
+    textTransform: "none",
+    letterSpacing: 0,
   },
-  sourceTabTextOn: { color: Theme.textPrimaryDark },
-  crumbScroll: { flexGrow: 0, marginBottom: 8 },
-  crumbRow: { paddingHorizontal: 16, alignItems: "center" },
-  crumbItem: { flexDirection: "row", alignItems: "center", gap: 4, marginRight: 4 },
-  crumbText: { fontSize: 12, maxWidth: 180 },
-  crumbLink: { color: CHAT_ACCENT, fontWeight: "700" },
-  crumbCurrent: { color: CHAT_TEXT_PRIMARY, fontWeight: "800" },
+  sourceTabTextOn: { color: Theme.textOnPrimary },
+  crumbScroll: { flexGrow: 0, marginBottom: 6 },
+  crumbRow: { paddingHorizontal: 12, alignItems: "center" },
+  crumbItem: { flexDirection: "row", alignItems: "center", gap: 3, marginRight: 4 },
+  crumbText: { ...partyPageChrome.hint, maxWidth: 160, fontStyle: "italic" },
+  crumbLink: { ...partyPageChrome.label, color: Theme.textPrimaryDark },
+  crumbCurrent: { ...partyPageChrome.name },
   quickRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    marginHorizontal: 16,
-    marginBottom: 10,
-    paddingVertical: 9,
-    paddingHorizontal: 12,
-    borderRadius: 12,
+    gap: 8,
+    marginHorizontal: 12,
+    marginBottom: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    borderRadius: 14,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: Theme.accentGoldBorder,
-    backgroundColor: Theme.accentGoldMuted,
+    borderColor: Theme.borderLight,
+    backgroundColor: Theme.surfaceForm,
   },
   quickIcon: {
-    width: 30,
-    height: 30,
-    borderRadius: 9,
-    backgroundColor: Theme.cardWhite,
-    alignItems: "center",
-    justifyContent: "center",
+    ...partyPageChrome.iconWrap,
+    width: 28,
+    height: 28,
+    borderRadius: 8,
   },
-  quickTitle: { fontSize: SLACK_TYPE.msgName, fontWeight: "700", color: CHAT_TEXT_PRIMARY },
-  quickHint: { fontSize: SLACK_TYPE.listPreview, color: CHAT_TEXT_SECONDARY },
+  quickTitle: partyPageChrome.name,
+  quickHint: partyPageChrome.hint,
   body: { flex: 1, minHeight: 0 },
   flexFill: { flex: 1, minHeight: 0 },
   flexCol: { flex: 1, minWidth: 0, gap: 3 },
   pressed: { opacity: 0.85 },
   disabled: { opacity: 0.5 },
-  filesContent: { paddingHorizontal: 16, paddingBottom: 16, gap: 6 },
+  filesContent: { paddingHorizontal: 12, paddingBottom: 12, gap: 6 },
   tripCard: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
-    padding: 12,
+    gap: 8,
+    padding: 8,
     borderRadius: 14,
-    backgroundColor: Theme.brandBlueMist,
+    backgroundColor: Theme.surfaceForm,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: Theme.surfaceBorder,
+    borderColor: Theme.borderLight,
     marginBottom: 6,
   },
   tripAvatar: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
+    width: 32,
+    height: 32,
+    borderRadius: 10,
     alignItems: "center",
     justifyContent: "center",
   },
-  tripAvatarText: { fontSize: 14, fontWeight: "800" },
-  tripTitleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  tripAvatarText: { fontSize: 10, fontWeight: "700" },
+  tripTitleRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   tripTitle: {
     flexShrink: 1,
-    fontSize: SLACK_TYPE.threadTitle,
-    fontWeight: "800",
-    color: CHAT_TEXT_PRIMARY,
+    ...partyPageChrome.name,
   },
-  statusChip: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999, maxWidth: 120 },
-  statusChipText: { fontSize: 10, fontWeight: "800", textTransform: "capitalize" },
+  statusChip: { ...partyPageChrome.pill, maxWidth: 110 },
+  statusChipText: { ...partyPageChrome.pillText, textTransform: "capitalize" },
   routeRow: { flexDirection: "row", alignItems: "center", gap: 4 },
-  tripMeta: { flexShrink: 1, fontSize: 12, fontWeight: "600", color: CHAT_TEXT_SECONDARY },
-  tripMetaMuted: { fontSize: 11, fontWeight: "600", color: CHAT_TEXT_MUTED },
+  tripMeta: { flexShrink: 1, ...partyPageChrome.hint },
+  tripMetaMuted: partyPageChrome.empty,
   toolbar: { flexDirection: "row", alignItems: "center" },
-  catRow: { gap: 6, paddingVertical: 2 },
+  catRow: { gap: 4, paddingVertical: 2 },
   catChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    height: 30,
-    paddingHorizontal: 10,
-    borderRadius: 999,
-    backgroundColor: CHAT_SURFACE,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: Theme.surfaceBorder,
+    ...partyPageChrome.ghostBtn,
+    height: 22,
+    paddingHorizontal: 8,
   },
   catChipOn: { backgroundColor: Theme.textPrimaryDark, borderColor: Theme.textPrimaryDark },
-  catChipText: { fontSize: 12, fontWeight: "700", color: CHAT_TEXT_SECONDARY, maxWidth: 140 },
-  catChipCount: { fontSize: 11, fontWeight: "800", color: CHAT_TEXT_MUTED },
+  catChipText: { ...partyPageChrome.ghostBtnText, color: Theme.textMutedDemo, maxWidth: 140 },
+  catChipCount: { ...partyPageChrome.ghostBtnText, color: Theme.textMutedDemo },
   catChipTextOn: { color: Theme.textOnDark },
   listHead: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginTop: 6,
+    marginTop: 4,
     marginBottom: 2,
   },
-  listHeadLabel: {
-    fontSize: SLACK_TYPE.peopleSection,
-    fontWeight: "800",
-    color: CHAT_TEXT_MUTED,
-    letterSpacing: 0.6,
-    textTransform: "uppercase",
-  },
-  listHeadActions: { flexDirection: "row", alignItems: "center", gap: 14 },
-  linkText: { fontSize: 12, fontWeight: "700", color: CHAT_ACCENT },
+  listHeadLabel: partyPageChrome.sectionTitle,
+  listHeadActions: { flexDirection: "row", alignItems: "center", gap: 10 },
+  linkText: { ...partyPageChrome.ghostBtnText, color: Theme.textPrimaryDark },
   uploadBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    paddingHorizontal: 10,
-    height: 28,
-    borderRadius: 999,
-    backgroundColor: Theme.brandBlueSoft,
+    ...partyPageChrome.ghostBtn,
+    height: 22,
+    paddingHorizontal: 8,
   },
-  uploadText: { fontSize: 12, fontWeight: "800", color: CHAT_ACCENT },
+  uploadText: partyPageChrome.ghostBtnText,
   docRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
-    minHeight: 60,
-    paddingVertical: 9,
-    paddingHorizontal: 10,
-    borderRadius: 12,
-    backgroundColor: CHAT_SURFACE,
-    borderWidth: 1,
-    borderColor: Theme.surfaceBorder,
+    gap: 8,
+    minHeight: 44,
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+    borderRadius: 14,
+    backgroundColor: Theme.screenBackground,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
   },
   docRowOn: {
-    borderColor: Theme.accentGold,
-    backgroundColor: Theme.accentGoldMuted,
+    borderColor: Theme.textPrimaryDark,
+    backgroundColor: Theme.surfaceForm,
   },
   thumb: {
     width: THUMB,
     height: THUMB,
-    borderRadius: 10,
+    borderRadius: 8,
     overflow: "hidden",
     backgroundColor: Theme.surfaceGray,
   },
-  thumbImage: { width: THUMB, height: THUMB, borderRadius: 10 },
+  thumbImage: { width: THUMB, height: THUMB, borderRadius: 8 },
   thumbIcon: { alignItems: "center", justifyContent: "center" },
   thumbExt: {
     position: "absolute",
-    bottom: 3,
+    bottom: 2,
     fontSize: 7,
-    fontWeight: "800",
+    fontWeight: "700",
     letterSpacing: 0.2,
   },
-  docLabel: { fontSize: SLACK_TYPE.msgName, fontWeight: "700", color: CHAT_TEXT_PRIMARY },
+  docLabel: partyPageChrome.name,
   docMetaRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   catPill: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 5,
-    backgroundColor: Theme.brandBlueSoft,
+    ...partyPageChrome.pill,
     maxWidth: 140,
   },
-  catPillText: { fontSize: 10, fontWeight: "800", color: CHAT_ACCENT },
-  docMeta: { flexShrink: 1, fontSize: 11, color: CHAT_TEXT_MUTED },
+  catPillText: partyPageChrome.pillText,
+  docMeta: { flexShrink: 1, ...partyPageChrome.hint },
   sentPill: {
+    ...partyPageChrome.pill,
     flexDirection: "row",
     alignItems: "center",
     gap: 3,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 999,
     backgroundColor: Theme.positiveMuted,
+    borderColor: Theme.positiveMuted,
   },
-  sentPillText: { fontSize: 10, fontWeight: "800", color: Theme.positive },
+  sentPillText: { ...partyPageChrome.pillText, color: Theme.positive },
+  previewBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+    backgroundColor: Theme.screenBackground,
+  },
+  previewBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+    backgroundColor: Theme.screenBackground,
+  },
   check: {
-    width: 22,
-    height: 22,
-    borderRadius: 7,
-    borderWidth: 1.5,
-    borderColor: Theme.borderMedium,
+    width: 16,
+    height: 16,
+    borderRadius: 5,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1176,51 +1405,43 @@ const s = StyleSheet.create({
   footer: {
     flexDirection: "row",
     gap: 8,
-    paddingHorizontal: 16,
-    paddingTop: 10,
-    paddingBottom: 16,
+    paddingHorizontal: 12,
+    paddingTop: 8,
+    paddingBottom: 12,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: Theme.surfaceBorder,
-    backgroundColor: CHAT_SURFACE,
+    borderTopColor: Theme.borderLight,
+    backgroundColor: Theme.screenBackground,
   },
   tagBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    height: 46,
-    paddingHorizontal: 14,
-    borderRadius: 12,
-    backgroundColor: Theme.surfaceGray,
+    ...partyPageChrome.ghostBtn,
+    height: 32,
+    paddingHorizontal: 10,
+    minHeight: 32,
   },
-  tagBtnText: { fontSize: 13, fontWeight: "800", color: CHAT_TEXT_PRIMARY },
+  tagBtnText: partyPageChrome.ghostBtnText,
   shareBtn: {
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 8,
-    height: 46,
-    borderRadius: 12,
+    gap: 6,
+    height: 32,
+    borderRadius: 11,
     backgroundColor: Theme.textPrimaryDark,
   },
   shareBtnIdle: { backgroundColor: Theme.surfaceGray },
-  shareBtnText: { fontSize: 14, fontWeight: "800", color: Theme.textOnDark },
-  shareBtnTextIdle: { color: CHAT_TEXT_MUTED },
-  stateBox: { alignItems: "center", paddingVertical: 28, paddingHorizontal: 16, gap: 8 },
-  emptyTitle: { fontSize: SLACK_TYPE.listTitle, fontWeight: "700", color: CHAT_TEXT_SECONDARY },
+  shareBtnText: { ...partyPageChrome.ghostBtnText, color: Theme.textOnDark },
+  shareBtnTextIdle: { color: Theme.textMutedDemo },
+  stateBox: { alignItems: "center", paddingVertical: 20, paddingHorizontal: 16, gap: 6 },
+  emptyTitle: partyPageChrome.name,
   emptyText: {
-    fontSize: SLACK_TYPE.listPreview,
-    color: CHAT_TEXT_MUTED,
+    ...partyPageChrome.hint,
     textAlign: "center",
-    lineHeight: 16,
   },
-  errorText: { fontSize: SLACK_TYPE.listPreview, color: Theme.destructive, textAlign: "center" },
+  errorText: { ...partyPageChrome.hint, color: Theme.destructive, textAlign: "center" },
   retryBtn: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 999,
-    backgroundColor: Theme.surfaceGray,
+    ...partyPageChrome.ghostBtn,
+    paddingHorizontal: 10,
   },
-  retryText: { fontSize: 12, fontWeight: "700", color: CHAT_TEXT_PRIMARY },
+  retryText: partyPageChrome.ghostBtnText,
 });

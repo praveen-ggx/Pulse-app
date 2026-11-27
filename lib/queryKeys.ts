@@ -533,6 +533,8 @@ export const queryKeys = {
     tripRoom: (tripId: string) => ["q", "chat-platform", "trip-room", tripId] as const,
     messages: (conversationId: string) =>
       ["q", "chat-platform", "messages", conversationId] as const,
+    participants: (conversationId: string) =>
+      ["q", "chat-platform", "participants", conversationId] as const,
     search: (orgId: string, query: string) =>
       ["q", "chat-platform", "search", orgId, query] as const,
   },

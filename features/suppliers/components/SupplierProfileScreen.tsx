@@ -21,6 +21,9 @@ import {
 } from "@/features/party/utils/resolvePartyIdentityImage.util";
 import { useMemberAccess } from "@/lib/useMemberAccess";
 import { formatINR } from "@/lib/format";
+import { publicEntityToChromeModel } from "@/features/party/components/PartyProfileCompactChrome";
+import { supplierToPublicEntity } from "@/features/public-profile/mappers";
+import { resolveOrgVerificationState } from "@/features/network/utils/orgVerification.util";
 import { useSuppliersQuery } from "@/lib/queries";
 import { useMemo } from "react";
 import { View } from "react-native";
@@ -97,6 +100,14 @@ export function SupplierProfileScreen({ supplierId, onBack }: Props) {
     const spend = trips.reduce((s, t) => s + (Number(t.supplier_rate) || 0), 0);
     return spend > 0 ? formatINR(spend) : "—";
   }, [bundle]);
+  const identityChrome = useMemo(() => {
+    if (!supplier) return null;
+    const model = publicEntityToChromeModel(supplierToPublicEntity(supplier));
+    model.verificationState = resolveOrgVerificationState(supplier);
+    model.ratingEmpty = true;
+    model.ratingDisplay = "—";
+    return model;
+  }, [supplier]);
 
   if (!orgId || bundleQ.isLoading) return <CenteredLoadingView />;
   if (bundleQ.isError || !bundle || !supplier) {
@@ -141,6 +152,7 @@ export function SupplierProfileScreen({ supplierId, onBack }: Props) {
         visible
         presentation="page"
         profileTitle="Partner Profile"
+        identityChrome={identityChrome}
         type="supplier"
         organizationName={displayName}
         adminName={supplier.contact_person}

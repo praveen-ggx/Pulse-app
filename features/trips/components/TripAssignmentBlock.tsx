@@ -430,11 +430,12 @@ export function TripAssignmentBlock({
         const { result } = driverAssignOrgId
           ? await getDriverAvailabilityByPhoneGlobal(normalized, {
               excludeTripId: trip.id,
-              anyOpenTripBlocks: true,
+              anyOpenTripBlocks: false,
               requireAuthoritativeRpc: true,
             })
           : await getDriverAvailabilityByPhone(orgForDriver, normalized, {
               excludeTripId: trip.id,
+              anyOpenTripBlocks: false,
             });
         const editingCurrent = isSameDriverPhone(normalized, assignedDriverPhone);
         setPhoneDriverBusy(Boolean(result.isBusy) && !editingCurrent);
@@ -642,11 +643,12 @@ export function TripAssignmentBlock({
     const { error: availabilityError, result: availability } = driverAssignOrgId
       ? await getDriverAvailabilityByPhoneGlobal(trimmed, {
           excludeTripId: trip.id,
-          anyOpenTripBlocks: true,
+          anyOpenTripBlocks: false,
           requireAuthoritativeRpc: true,
         })
       : await getDriverAvailabilityByPhone(orgForDriver, trimmed, {
           excludeTripId: trip.id,
+          anyOpenTripBlocks: false,
         });
     if (availabilityError) {
       setPhoneError(
@@ -1244,6 +1246,8 @@ export function TripAssignmentBlock({
         onUpdated();
         if (fullPageFlow && advanceToVehicleAfterDriverSave) {
           onFleetDriverSaved?.();
+        } else if (fullPageFlow) {
+          onFlowComplete?.();
         }
       } finally {
         setSaving(false);
@@ -1261,6 +1265,7 @@ export function TripAssignmentBlock({
       fullPageFlow,
       advanceToVehicleAfterDriverSave,
       onFleetDriverSaved,
+      onFlowComplete,
     ],
   );
 
@@ -2184,14 +2189,19 @@ export function TripAssignmentBlock({
                   {assignMode === "driver"
                     ? showAssignByPhone
                       ? "Driver details"
-                      : isMobileAssignFlow
-                        ? "Assign driver"
-                        : "Choose driver"
+                      : hasDriver
+                        ? "Change driver"
+                        : isMobileAssignFlow
+                          ? "Assign driver"
+                          : "Choose driver"
                     : showAssignByPhone
                       ? "Vehicle registration"
-                      : isMobileAssignFlow
-                        ? "Assign vehicle"
-                        : "Choose vehicle"}
+                      : (trip.vehicle_id ||
+                          String(trip.vehicle_display_number ?? "").trim())
+                        ? "Change vehicle"
+                        : isMobileAssignFlow
+                          ? "Assign vehicle"
+                          : "Choose vehicle"}
                 </Text>
                 <Text
                   style={[
@@ -2203,9 +2213,13 @@ export function TripAssignmentBlock({
                     ? assignMode === "driver"
                       ? "Use name and mobile — not your fleet roster."
                       : "Enter the truck registration for this trip."
-                    : isDesktop
-                      ? "Select in the list, then confirm in the side panel."
-                      : "Fleet registry · same flow as trip allocation"}
+                    : assignMode === "driver"
+                      ? hasDriver
+                        ? "Pick a replacement. The vehicle on this trip stays."
+                        : "Fleet registry · same flow as trip allocation"
+                      : hasVehicle
+                        ? "Pick a replacement. The driver on this trip stays."
+                        : "Fleet registry · same flow as trip allocation"}
                 </Text>
               </View>
               <TouchableOpacity

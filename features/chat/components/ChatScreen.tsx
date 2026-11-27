@@ -9157,6 +9157,13 @@ function TripConversationDetailLoaded({
     // Ledger events only appear in Client/Supplier tabs; tracking in Driver tab.
     if (!isMessageVisibleInTab(m.message_type, liveConv.party_type)) return null;
 
+    // Stage revoke — same card as driver chat, before type-specific routing.
+    if (isStageRevokeChatMessage(m)) {
+      return (
+        <ChatStageRevokeCard message={m} composeTrip={tripCompose} />
+      );
+    }
+
     const routeContext = buildChatRouteContextLabel(
       liveConv.pickup_area,
       liveConv.drop_location,

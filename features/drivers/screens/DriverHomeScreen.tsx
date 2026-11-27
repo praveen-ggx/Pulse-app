@@ -28,7 +28,6 @@ import { DriverExpenseCaptureFab } from "@/features/driver/components/DriverExpe
 import { driverCaptureLaneForTrip } from "@/features/drivers/utils/driverCapturePayment.util";
 import { tripReceivableBilled } from "@/features/drivers/utils/driverPartyReceivables.util";
 import { DriverJobCard } from "@/features/driver/job-card/DriverJobCard";
-import { isCommerceDriverTrip } from "@/features/trips/domain/driverTripExperience";
 import type { DriverRoutePlanMap } from "@/features/driver/job-card/driverRoutePlanMap";
 import {
   buildDriverRoutePlanMap,
@@ -2276,18 +2275,22 @@ export default function DriverRadarScreen() {
   const canPeekAssignmentSheet = Boolean(showNewAssignmentCard && !otpClaimTripId);
   const canPeekSheetForMap = canMinimizeMissionSheet || canPeekAssignmentSheet;
   const missionSheetCollapsed = canPeekSheetForMap && missionSheetIndex <= 0;
-  /** Active commerce multi-order job — full-page flow, never the map sheet. */
-  const commerceJobTrip =
-    activeMission && isCommerceDriverTrip(activeMission)
+  /**
+   * Active / accepted mission — full-page job flow (FTL + commerce), never the
+   * map bottom sheet. Map opens on demand via View map → full-screen modal.
+   */
+  const fullPageJobTrip =
+    activeMission
       ? activeMission
       : effectiveFirstIncoming &&
           acceptedTripId &&
           String(effectiveFirstIncoming.id).toLowerCase() ===
-            String(acceptedTripId).toLowerCase() &&
-          isCommerceDriverTrip(effectiveFirstIncoming)
+            String(acceptedTripId).toLowerCase()
         ? effectiveFirstIncoming
         : null;
-  const commerceOnMap = Boolean(commerceJobTrip);
+  const fullPageJobOnHome = Boolean(fullPageJobTrip);
+  /** @deprecated alias — sheet snap still keys off full-page missions */
+  const commerceOnMap = fullPageJobOnHome;
   useEffect(() => {
     if (!canMinimizeMissionSheet) return;
     const start = 1;
@@ -2324,8 +2327,9 @@ export default function DriverRadarScreen() {
   }, [showNewAssignmentCard, newAssignmentBlinkAnim]);
 
   useEffect(() => {
-    if (activeMission) return;
-    const trip = showNewAssignmentCard ? effectiveFirstIncoming : null;
+    // Full-page jobs + new offers need a corridor for Map-on-demand / assignment preview.
+    const trip =
+      fullPageJobTrip ?? (showNewAssignmentCard ? effectiveFirstIncoming : null);
     if (!trip?.id) {
       setRoutePlanMap(null);
       return;
@@ -2372,23 +2376,22 @@ export default function DriverRadarScreen() {
     return () => {
       cancelled = true;
     };
-  }, [activeMission, showNewAssignmentCard, effectiveFirstIncoming?.id]);
+  }, [fullPageJobTrip?.id, showNewAssignmentCard, effectiveFirstIncoming?.id]);
 
-  // Show map shell for FTL / assignment flows only. Commerce multi-order is a
-  // full-page job flow (no map peek / sheet) — same contract as DriverDashboard.
+  // Map shell only for pre-accept assignment / OTP / feedback.
+  // Active + accepted missions run as a full-page job card (FTL + commerce).
   const shouldShowMap = Boolean(
-    !commerceJobTrip &&
-      (activeMission ||
-        isAcceptedIncomingFlow ||
-        otpClaimTripId ||
+    !fullPageJobTrip &&
+      (otpClaimTripId ||
         (effectiveFirstIncoming &&
           !assignableTripsNotifyOnlyAfterMission &&
           (hasSingleAssignableIncomingTrip || hasAssignableIncomingTrip)) ||
         assignmentFeedback != null),
   );
 
-  /** Idle dashboard map card — preview current area when not in trip map mode. */
-  const showDashboardMapPreview = !shouldShowMap && Boolean(driver);
+  /** Idle dashboard map card — hide while a full-page job owns the home surface. */
+  const showDashboardMapPreview =
+    !shouldShowMap && !fullPageJobOnHome && Boolean(driver);
 
   useDriverHomePerfMarks({
     loading,
@@ -4983,7 +4986,10 @@ export default function DriverRadarScreen() {
               </View>
             </View>
 
-            {routePlanMap && routePlanMap.stops.length > 0 ? (
+            {/* Half-map only: compact stop chip. Fullscreen uses the bottom smart panel. */}
+            {!isFullScreen &&
+            routePlanMap &&
+            routePlanMap.stops.length > 0 ? (
               <View
                 pointerEvents="none"
                 style={[
@@ -4992,9 +4998,7 @@ export default function DriverRadarScreen() {
                     top:
                       controlsVariant === "embedded"
                         ? insets.top + 168
-                        : isFullScreen
-                          ? insets.top + 136
-                          : insets.top + 88,
+                        : insets.top + 88,
                     left: 16,
                     maxWidth: "72%",
                     backgroundColor: colors.surface,
@@ -5131,8 +5135,10 @@ export default function DriverRadarScreen() {
               </TouchableOpacity>
             ) : null}
 
-            {/* Route summary panel — readable pickup/drop addresses */}
-            {showRouteSummary && (activeMission || effectiveFirstIncoming) ? (() => {
+            {/* Half-map route strip only — fullscreen smart panel owns this info. */}
+            {showRouteSummary &&
+            !isFullScreen &&
+            (activeMission || effectiveFirstIncoming) ? (() => {
               const trip = (activeMission || effectiveFirstIncoming) as tripsService.TripRow;
               const resolvedKm = resolveDriverDisplayDistanceKm(trip);
               const routeDist =
@@ -5580,13 +5586,11 @@ export default function DriverRadarScreen() {
                     collapsed: missionSheetCollapsed,
                     onToggleCollapse: expandMissionSheetFromPeek,
                   }
-                : isCommerceDriverTrip(activeMission)
-                  ? {
-                      edgeToEdge: true,
-                      variant: "page" as const,
-                      collapsed: false,
-                    }
-                  : {})}
+                : {
+                    edgeToEdge: true,
+                    variant: "page" as const,
+                    collapsed: false,
+                  })}
               onExpense={() => {
                 router.push(ROUTES.tripOtherExpenseEntry(activeMission.id) as Href);
               }}
@@ -5640,13 +5644,11 @@ export default function DriverRadarScreen() {
                     collapsed: missionSheetCollapsed,
                     onToggleCollapse: expandMissionSheetFromPeek,
                   }
-                : isCommerceDriverTrip(effectiveFirstIncoming)
-                  ? {
-                      edgeToEdge: true,
-                      variant: "page" as const,
-                      collapsed: false,
-                    }
-                  : {})}
+                : {
+                    edgeToEdge: true,
+                    variant: "page" as const,
+                    collapsed: false,
+                  })}
               onExpense={() => {
                 router.push(
                   ROUTES.tripOtherExpenseEntry(effectiveFirstIncoming.id) as Href,
@@ -6646,7 +6648,7 @@ export default function DriverRadarScreen() {
                 isOnline={isOnline}
                 onPressOtpClaim={handleOpenOtpClaimFromHeader}
               />
-              {driver?.organization_id ? (
+              {driver?.organization_id && !fullPageJobOnHome ? (
                 <TouchableOpacity
                   style={[
                     styles.dashboardLocationBadge,
@@ -6744,14 +6746,22 @@ export default function DriverRadarScreen() {
           <View
             style={[
               styles.content,
+              fullPageJobOnHome ? styles.contentJobPage : null,
               {
-                paddingHorizontal: 20,
+                paddingHorizontal: fullPageJobOnHome ? 0 : 20,
                 // Header is absolutely positioned; reserve vertical space so
-                // dashboard cards start below the location badge.
-                paddingTop: driver?.organization_id ? 108 : 84,
+                // dashboard cards start below the location badge. Full-page
+                // jobs sit flush under the floating header like DCO commerce.
+                paddingTop: fullPageJobOnHome
+                  ? insets.top + Layout.driverHeaderAvatarSize + 28
+                  : driver?.organization_id
+                    ? 108
+                    : 84,
                 backgroundColor: shouldShowMap
                   ? "transparent"
-                  : colors.background,
+                  : fullPageJobOnHome
+                    ? colors.surface
+                    : colors.background,
               },
             ]}
           >
@@ -6761,6 +6771,15 @@ export default function DriverRadarScreen() {
                 accentColor={colors.primary}
                 style={{ flex: 1, minHeight: 280, width: "100%", alignSelf: "stretch" }}
               />
+            ) : fullPageJobOnHome ? (
+              <View
+                style={[
+                  styles.jobPageFill,
+                  { paddingBottom: driverTabBarClearance },
+                ]}
+              >
+                {renderDriverDashboardTripInner(false)}
+              </View>
             ) : (
               <ScrollView
                 style={styles.tripsScroll}
@@ -7058,6 +7077,24 @@ const styles = withWebSafeShadows(
   tripsScrollContent: {
     flexGrow: 1,
     paddingTop: 16,
+  },
+  tripsScrollContentPage: {
+    flexGrow: 1,
+    paddingTop: 0,
+    width: "100%",
+    alignItems: "stretch",
+  },
+  contentJobPage: {
+    flex: 1,
+    justifyContent: "flex-start",
+    alignItems: "stretch",
+    alignSelf: "stretch",
+    width: "100%",
+  },
+  jobPageFill: {
+    flex: 1,
+    alignSelf: "stretch",
+    width: "100%",
   },
   tripsScrollContentBottom: {
     justifyContent: "flex-end",

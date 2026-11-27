@@ -68,7 +68,7 @@ export interface TripForCompose {
   pickup_date?: string | null;
 }
 
-function mapTripRowForCompose(row: Record<string, unknown>) {
+export function mapTripRowForCompose(row: Record<string, unknown>) {
   return {
     id: String(row.id ?? ""),
     trip_number: getTripOperationalDisplay({

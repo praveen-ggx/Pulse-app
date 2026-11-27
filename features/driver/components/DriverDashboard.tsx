@@ -27,7 +27,6 @@ import * as driversService from '@/features/drivers/services/drivers.service';
 import { resolveDriverOfferDistanceKm } from '@/features/drivers/utils/driverDisplayDistance.util';
 import { isAggregateTrip, isRosterTrip } from '@/features/drivers/utils/driverUtils.util';
 import { computeDriverCommissionForTrip } from '@/features/finance/aggregation/aggregateDrivers';
-import { isCommerceDriverTrip } from '@/features/trips/domain/driverTripExperience';
 import { fetchRouteExtraStopsForTrips } from '@/features/trips/services/routeExtraStops.service';
 import { claimTripByOtp, getPendingOtpTrips } from '@/features/trips/services/tripOtp.service';
 import * as tripsService from '@/features/trips/services/trips.service';
@@ -1128,25 +1127,24 @@ export default function DriverDashboard() {
     return () => loop.stop();
   }, [showNewAssignmentCard, newAssignmentBlinkAnim]);
 
-  // Commerce multi-order jobs are a full page. FTL stays on the map sheet.
-  const commerceJobTrip =
-    activeMission && isCommerceDriverTrip(activeMission)
+  // Active / accepted mission — full-page job flow (FTL + commerce). Map on demand.
+  const fullPageJobTrip =
+    activeMission
       ? activeMission
-      : effectiveFirstIncoming &&
-          effectiveFirstIncoming.id === acceptedTripId &&
-          isCommerceDriverTrip(effectiveFirstIncoming)
+      : effectiveFirstIncoming && effectiveFirstIncoming.id === acceptedTripId
         ? effectiveFirstIncoming
         : null;
+  const commerceJobTrip = fullPageJobTrip;
 
-  // Option A: Ola shell only during assignment → completion.
-  // When driver is online but has no incoming assignment yet, keep the existing (offline) layout unchanged.
+  // Map shell only for pre-accept assignment / searching online with an offer.
+  // Active + accepted missions use the full-page job card.
   const shouldShowMap = Boolean(
-    !commerceJobTrip && (activeMission || (isOnline && effectiveFirstIncoming)),
+    !fullPageJobTrip && isOnline && effectiveFirstIncoming,
   );
 
   useEffect(() => {
-    if (activeMission) return;
-    const trip = showNewAssignmentCard ? effectiveFirstIncoming : null;
+    const trip =
+      fullPageJobTrip ?? (showNewAssignmentCard ? effectiveFirstIncoming : null);
     if (!trip?.id) {
       setRoutePlanMap(null);
       return;
@@ -1192,7 +1190,7 @@ export default function DriverDashboard() {
     return () => {
       cancelled = true;
     };
-  }, [activeMission, showNewAssignmentCard, effectiveFirstIncoming?.id]);
+  }, [fullPageJobTrip?.id, showNewAssignmentCard, effectiveFirstIncoming?.id]);
   const activeGuidanceStep = activeGuidanceTrip ? deriveDriverGuidanceStep(activeGuidanceTrip) : null;
   const activeGuidance =
     activeGuidanceTrip && activeGuidanceStep
@@ -1243,11 +1241,16 @@ export default function DriverDashboard() {
   const lastCameraCenterRef = useRef<{ latitude: number; longitude: number } | null>(null);
 
   const handleShowRouteOnMap = useCallback((stopId?: string | null) => {
-    setIsAssignmentSheetExpanded(false);
-    try {
-      driverSheetRef.current?.snapToIndex?.(0);
-    } catch {
-      /* ignore */
+    // Full-page job: open immersive map modal (no Ola sheet behind the card).
+    if (!shouldShowMap) {
+      setIsFullMapVisible(true);
+    } else {
+      setIsAssignmentSheetExpanded(false);
+      try {
+        driverSheetRef.current?.snapToIndex?.(0);
+      } catch {
+        /* ignore */
+      }
     }
     planCameraHoldUntilRef.current = Date.now() + 16000;
     const coords = [
@@ -1261,20 +1264,21 @@ export default function DriverDashboard() {
       ? routePlanMap?.stops.find((s) => s.stopId === stopId)
       : null;
     const fitCorridor = () => {
+      const target = !shouldShowMap ? fullMapRef.current : mapRef.current;
       try {
         if (
           coords.length >= 1 &&
-          mapRef.current &&
+          target &&
           (!preview || routePlanMap?.overview !== false)
         ) {
-          mapRef.current.fitToCoordinates(coords, {
+          target.fitToCoordinates(coords, {
             edgePadding: { top: 96, right: 40, bottom: 168, left: 40 },
             animated: true,
           });
           return;
         }
-        if (preview && mapRef.current) {
-          const mapAny = mapRef.current as {
+        if (preview && target) {
+          const mapAny = target as {
             animateCamera?: (cam: object, duration?: number) => void;
           } | null;
           mapAny?.animateCamera?.(
@@ -1295,9 +1299,9 @@ export default function DriverDashboard() {
       }
     };
     fitCorridor();
-    // Second fit after the sheet peek settles so the corridor fills the stage.
+    // Second fit after the sheet peek / full-map modal settles.
     setTimeout(fitCorridor, 480);
-  }, [driverMapPosition, routePlanMap]);
+  }, [driverMapPosition, routePlanMap, shouldShowMap]);
 
   // Fit map when an active mission plan loads — do not auto-peek new offers
   // (those stay full-page until the driver taps Map view).
@@ -2160,13 +2164,12 @@ export default function DriverDashboard() {
           ) : null}
         </MapView>
 
-        {routePlanMap && routePlanMap.stops.length > 0 ? (
+        {/* Fullscreen keeps the map clear; half-map shows a compact plan chip. */}
+        {!isFullScreen && routePlanMap && routePlanMap.stops.length > 0 ? (
           <View
             style={[
               styles.mapGuidanceChip,
-              isFullScreen
-                ? { top: insets.top + 16, left: 16, right: 76 }
-                : { left: 14, right: 72, bottom: 18 },
+              { left: 14, right: 72, bottom: 18 },
               { backgroundColor: colors.surface, borderColor: colors.border, pointerEvents: 'none' },
             ]}
           >
@@ -2177,13 +2180,11 @@ export default function DriverDashboard() {
               Full route · pickup and delivery in order
             </Text>
           </View>
-        ) : activeGuidance ? (
+        ) : !isFullScreen && activeGuidance ? (
           <View
             style={[
               styles.mapGuidanceChip,
-              isFullScreen
-                ? { top: insets.top + 16, left: 16, right: 76 }
-                : { left: 14, right: 72, bottom: 18 },
+              { left: 14, right: 72, bottom: 18 },
               { backgroundColor: colors.surface, borderColor: colors.border, pointerEvents: 'none' },
             ]}
           >
@@ -3031,8 +3032,8 @@ export default function DriverDashboard() {
             {showDriverTripDashboard ? (
               activeMission ? (
           <DriverJobCard
-            variant={isCommerceDriverTrip(activeMission) ? 'page' : 'card'}
-            edgeToEdge={isCommerceDriverTrip(activeMission)}
+            variant="page"
+            edgeToEdge
             collapsed={false}
             trip={activeMission}
             commissionAmount={activeMissionCommission}
@@ -3091,8 +3092,8 @@ export default function DriverDashboard() {
           </View>
         ) : effectiveFirstIncoming && effectiveFirstIncoming.id === acceptedTripId ? (
           <DriverJobCard
-            variant={isCommerceDriverTrip(effectiveFirstIncoming) ? 'page' : 'card'}
-            edgeToEdge={isCommerceDriverTrip(effectiveFirstIncoming)}
+            variant="page"
+            edgeToEdge
             collapsed={false}
             trip={effectiveFirstIncoming}
             commissionAmount={newAssignmentCommission}

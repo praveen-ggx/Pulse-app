@@ -249,7 +249,7 @@ export const TripFinanceAdjustmentsPanel = memo(function TripFinanceAdjustmentsP
             style={[styles.addBtnSale, isDesktop && styles.addBtnDesktop]}
             onPress={() => props.onOpenProvision("client")}
           >
-            <Feather name="plus" size={isDesktop ? 13 : 12} color={Theme.primary} />
+            <Feather name="plus" size={isDesktop ? 12 : 10} color={Theme.primary} />
             <Text style={[styles.addBtnSaleText, isDesktop && styles.addBtnTextDesktop]}>
               Sale
             </Text>
@@ -258,7 +258,7 @@ export const TripFinanceAdjustmentsPanel = memo(function TripFinanceAdjustmentsP
             style={[styles.addBtnCost, isDesktop && styles.addBtnDesktop]}
             onPress={() => props.onOpenProvision("supplier")}
           >
-            <Feather name="plus" size={isDesktop ? 13 : 12} color={Theme.negative} />
+            <Feather name="plus" size={isDesktop ? 12 : 10} color={Theme.negative} />
             <Text style={[styles.addBtnCostText, isDesktop && styles.addBtnTextDesktop]}>
               {props.isAssetExecution ? "Driver" : "Cost"}
             </Text>
@@ -918,35 +918,39 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   addBtnSale: {
-    height: 32,
+    height: 26,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 4,
+    gap: 3,
     paddingHorizontal: 10,
-    borderRadius: 8,
-    backgroundColor: "rgba(40,116,240,0.08)",
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: "rgba(40,116,240,0.22)",
+    backgroundColor: Theme.cardWhite,
   },
   addBtnSaleText: {
-    fontSize: 11,
-    fontWeight: "600",
+    fontSize: 10,
+    fontWeight: "500",
     color: LINK,
     textTransform: "none",
     letterSpacing: 0,
   },
   addBtnCost: {
-    height: 32,
+    height: 26,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 4,
+    gap: 3,
     paddingHorizontal: 10,
-    borderRadius: 8,
-    backgroundColor: "rgba(225,29,72,0.08)",
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: "rgba(225,29,72,0.22)",
+    backgroundColor: Theme.cardWhite,
   },
   addBtnCostText: {
-    fontSize: 11,
-    fontWeight: "600",
+    fontSize: 10,
+    fontWeight: "500",
     color: Theme.negative,
     textTransform: "none",
     letterSpacing: 0,

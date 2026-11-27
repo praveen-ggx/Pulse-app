@@ -109,7 +109,7 @@ const styles = StyleSheet.create({
     minWidth: 0,
     fontSize: 14,
     fontWeight: "800",
-    color: METRONIC.link,
+    color: Theme.accentGold,
     letterSpacing: -0.2,
   },
   lane: {
@@ -162,7 +162,7 @@ const styles = StyleSheet.create({
     backgroundColor: Theme.positiveMuted,
   },
   statusActive: {
-    backgroundColor: "#EEF6FF",
+    backgroundColor: Theme.accentGoldMuted,
   },
   statusPending: {
     backgroundColor: "#F3F4F6",
@@ -177,7 +177,7 @@ const styles = StyleSheet.create({
     color: Theme.positive,
   },
   statusActiveText: {
-    color: METRONIC.link,
+    color: Theme.accentGold,
   },
   statusPendingText: {
     color: METRONIC.muted,

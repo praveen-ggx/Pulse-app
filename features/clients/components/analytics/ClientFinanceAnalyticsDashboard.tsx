@@ -83,7 +83,7 @@ const DATE_RANGES: { id: ClientAnalyticsDateRange; label: string }[] = [
   { id: "all", label: "All time" },
 ];
 
-const DONUT_COLORS = ["#3E97FF", "#50CD89", "#7239EA", "#FFC700", "#F1416C"];
+const DONUT_COLORS = [Theme.accentGold, "#50CD89", "#7239EA", "#FFC700", "#F1416C"];
 
 function tripDate(t: TripRow): Date | null {
   const raw = t.pickup_date ?? t.created_at;
@@ -857,7 +857,7 @@ export function ClientFinanceAnalyticsDashboard({
                     width: `${Math.max(0, Math.min(100, bar.percent))}%`,
                     backgroundColor:
                       bar.color ??
-                      (bar.percent < 40 ? Theme.warning : METRONIC.link),
+                      (bar.percent < 40 ? Theme.warning : Theme.accentGold),
                   },
                 ]}
               />
@@ -940,7 +940,7 @@ export function ClientFinanceAnalyticsDashboard({
           height={compact ? 148 : 132}
           activeMonthKey={monthKey}
           onSelectMonth={handleSelectMonth}
-          color={METRONIC.link}
+          color={Theme.accentGold}
         />
       </View>
     </ChartShell>

@@ -85,8 +85,13 @@ export const ROUTES = {
   driverAssignedVehicle: () => '/(driver)/assigned-vehicle' as const,
   /** Driver wallet, Self tab (DCO self ledger + linked fleets to disconnect). */
   driverWalletSelf: () => '/(driver)/wallet?tab=self' as const,
-  driverPartyReceivable: (partyId: string) =>
-    `/(driver)/receivable/${encodeURIComponent(partyId)}` as const,
+  driverPartyReceivable: (partyId: string, opts?: { name?: string }) => {
+    const params = new URLSearchParams();
+    if (opts?.name?.trim()) params.set("name", opts.name.trim());
+    const q = params.toString();
+    const path = `/(driver)/receivable/${encodeURIComponent(partyId)}`;
+    return (q ? `${path}?${q}` : path);
+  },
   driverAddClient: (opts?: { tripId?: string; partyName?: string }) => {
     const params = new URLSearchParams();
     if (opts?.tripId?.trim()) params.set("tripId", opts.tripId.trim());

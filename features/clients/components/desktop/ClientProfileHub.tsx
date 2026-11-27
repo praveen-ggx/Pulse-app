@@ -30,12 +30,26 @@ import { clientToPublicEntity } from "@/features/public-profile/mappers";
 import { useProfileHubCompact } from "@/features/party/hooks/useProfileHubCompact";
 import { useLayoutInsets } from "@/lib/layoutInsets";
 import { EditClientModal } from "@/features/clients/components/EditClientModal";
-import { getLinkedOrgProfile, updateClient } from "@/features/clients/services/clients.service";
+import {
+  getLinkedOrgProfile,
+  updateClient,
+  updateClientLogo,
+} from "@/features/clients/services/clients.service";
+import { showAppAlert } from "@/lib/appAlert";
+import { pickAndUploadClientAvatar } from "@/lib/avatarUpload";
 import { queryKeys } from "@/lib/queryKeys";
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft } from "lucide-react-native";
-import { useEffect, useMemo, useState } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Camera, ChevronLeft } from "lucide-react-native";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 
 const TABS: { id: ClientProfileTab; label: string }[] = [
   { id: "overview", label: "Overview" },
@@ -84,6 +98,7 @@ export function ClientProfileHub({
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<ClientProfileTab>(initialTab);
   const [editOpen, setEditOpen] = useState(false);
+  const [logoUploading, setLogoUploading] = useState(false);
   const orgId = String((bundle.client as Record<string, unknown>)?.organization_id ?? client.organization_id ?? "");
   const clientId = client.id;
   const kyc = computeKycScore(bundle.kyc_documents);
@@ -95,6 +110,44 @@ export function ClientProfileHub({
   }, [initialTab]);
 
   const sharedProps = { bundle, orgId, clientId, onRefresh: onRefresh ?? (() => {}) };
+
+  const invalidateClientCaches = useCallback(async () => {
+    await queryClient.invalidateQueries({
+      queryKey: queryKeys.clients.all(orgId),
+    });
+    await queryClient.invalidateQueries({
+      queryKey: queryKeys.invoicing.draftClientsRoot,
+    });
+    onRefresh?.();
+  }, [orgId, onRefresh, queryClient]);
+
+  const handleOfflineLogoPress = useCallback(async () => {
+    if (isIntegrated) {
+      showAppAlert(
+        "Integrated client",
+        "This logo comes from their Pulse workspace profile and updates automatically.",
+      );
+      return;
+    }
+    if (!orgId || !clientId || logoUploading) return;
+    setLogoUploading(true);
+    try {
+      const picked = await pickAndUploadClientAvatar(clientId);
+      if (picked.error) {
+        showAppAlert("Upload failed", picked.error.message);
+        return;
+      }
+      if (!picked.path) return;
+      const { error } = await updateClientLogo(orgId, clientId, picked.path);
+      if (error) {
+        showAppAlert("Save failed", error.message);
+        return;
+      }
+      await invalidateClientCaches();
+    } finally {
+      setLogoUploading(false);
+    }
+  }, [clientId, invalidateClientCaches, isIntegrated, logoUploading, orgId]);
 
   const overviewImport =
     isIntegrated && client.linked_organization_id
@@ -172,7 +225,7 @@ export function ClientProfileHub({
 
   const displayName = client.name?.trim() || "Client";
 
-  // Desktop: Access Control pattern — header strip + underline tabs + full-bleed body.
+  // Desktop: driver-style identity header + vertical Explore rail + preview pane.
   const desktopLayout = (
     <View style={ac.root}>
       <View style={ac.header}>
@@ -185,62 +238,118 @@ export function ClientProfileHub({
         )}
 
         <View style={ac.headerIdentity}>
-          <PartyAvatar
-            entityType="client"
-            name={displayName}
-            avatarUrl={client.avatar_url}
-            avatarSeed={client.avatar_seed}
-            size={36}
-          />
+          <Pressable
+            onPress={() => void handleOfflineLogoPress()}
+            disabled={logoUploading}
+            accessibilityRole="button"
+            accessibilityLabel={
+              isIntegrated
+                ? `${displayName} logo from their Pulse profile`
+                : `Update ${displayName} logo`
+            }
+            style={ac.headerAvatarHit}
+          >
+            <PartyAvatar
+              entityType="client"
+              name={displayName}
+              avatarUrl={client.avatar_url}
+              avatarSeed={client.avatar_seed}
+              size={44}
+            />
+            {!isIntegrated ? (
+              <View style={ac.headerCameraBadge} pointerEvents="none">
+                {logoUploading ? (
+                  <ActivityIndicator size="small" color={Theme.textOnPrimary} />
+                ) : (
+                  <Camera size={9} color={Theme.textOnPrimary} strokeWidth={2.4} />
+                )}
+              </View>
+            ) : null}
+          </Pressable>
           <View style={ac.headerTextCol}>
+            <Text style={ac.headerEyebrow}>CLIENT PROFILE</Text>
             <Text style={ac.headerTitle} numberOfLines={1}>
               {displayName}
             </Text>
             <View style={ac.pillRow}>
-              <HeaderPill label="CLIENT" tone="link" />
-              <HeaderPill label={isIntegrated ? "INTEGRATED" : "NOT IN APP"} tone={isIntegrated ? "green" : "muted"} />
+              <HeaderPill label="ACTIVE" tone="green" />
+              <HeaderPill
+                label={isIntegrated ? "INTEGRATED" : "CORE"}
+                tone={isIntegrated ? "green" : "muted"}
+              />
               <HeaderPill label={status.toUpperCase()} tone="warn" />
-              <HeaderPill label={`KYC ${kyc.score}%`} tone={kyc.score >= 80 ? "green" : "warn"} />
+              <HeaderPill
+                label={`KYC ${kyc.score}%`}
+                tone={kyc.score >= 80 ? "green" : "warn"}
+              />
             </View>
           </View>
         </View>
 
-        <View style={ac.headerStats}>
-          <Text style={ac.headerStat}>{bundle.warehouses.length} WH</Text>
-          <Text style={ac.headerStatDot}>·</Text>
-          <Text style={ac.headerStat}>{bundle.agreements.length} CTR</Text>
-          <Text style={ac.headerStatDot}>·</Text>
-          <Text style={ac.headerStat}>{bundle.lane_rates.length} LANES</Text>
+        <View style={ac.headerRight}>
+          <View style={ac.headerStats}>
+            <View style={ac.headerStatTile}>
+              <Text style={ac.headerStatLabel}>WH</Text>
+              <Text style={ac.headerStatValue}>{bundle.warehouses.length}</Text>
+            </View>
+            <View style={ac.headerStatTile}>
+              <Text style={ac.headerStatLabel}>CTR</Text>
+              <Text style={ac.headerStatValue}>{bundle.agreements.length}</Text>
+            </View>
+            <View style={ac.headerStatTile}>
+              <Text style={ac.headerStatLabel}>LANES</Text>
+              <Text style={ac.headerStatValue}>{bundle.lane_rates.length}</Text>
+            </View>
+          </View>
+          <Pressable
+            style={ac.editBtn}
+            onPress={() => setEditOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Edit profile"
+          >
+            <Text style={ac.editBtnText}>EDIT PROFILE</Text>
+          </Pressable>
         </View>
       </View>
 
-      <View style={ac.tabRow}>
-        {TABS.map((t) => {
-          const active = isTabActive(t.id);
-          return (
-            <Pressable
-              key={t.id}
-              style={[ac.tab, active && ac.tabOn]}
-              onPress={() => setTab(t.id)}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: active }}
-            >
-              <Text style={[ac.tabText, active && ac.tabTextOn]}>{t.label}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
+      <View style={ac.bodyRow}>
+        <View style={ac.sideNav}>
+          <Text style={ac.sideNavEyebrow}>Explore</Text>
+          {TABS.map((t) => {
+            const active = isTabActive(t.id);
+            return (
+              <Pressable
+                key={t.id}
+                style={[ac.sideNavItem, active && ac.sideNavItemActive]}
+                onPress={() => setTab(t.id)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+              >
+                <View
+                  style={[ac.sideNavAccent, active && ac.sideNavAccentActive]}
+                />
+                <Text
+                  style={[ac.sideNavText, active && ac.sideNavTextActive]}
+                  numberOfLines={1}
+                >
+                  {t.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
 
-      <ScrollView
-        style={ac.bodyScroll}
-        contentContainerStyle={[
-          ac.bodyContent,
-          { paddingBottom: layoutInsets.scrollBottomPadding(24) },
-        ]}
-        showsVerticalScrollIndicator={false}
-      >
-        {panel}
-      </ScrollView>
+        <ScrollView
+          style={ac.bodyScroll}
+          contentContainerStyle={[
+            ac.bodyContent,
+            { paddingBottom: layoutInsets.scrollBottomPadding(24) },
+          ]}
+          showsVerticalScrollIndicator={false}
+        >
+          {panel}
+        </ScrollView>
+      </View>
     </View>
   );
 
@@ -258,6 +367,10 @@ export function ClientProfileHub({
       <PartyProfileCompactChrome
         model={chromeModel}
         onBack={onBack}
+        onAvatarPress={
+          isIntegrated ? undefined : () => void handleOfflineLogoPress()
+        }
+        avatarUploading={logoUploading}
       />
 
       <View style={[styles.tabBar, mobile.tabBarCompact]}>
@@ -338,32 +451,48 @@ export function ClientProfileHub({
 const ac = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: Theme.screenBackground,
+    backgroundColor: Theme.surface,
   },
   header: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 16,
-    paddingVertical: 10,
+    paddingHorizontal: 18,
+    paddingVertical: 14,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Theme.borderLight,
-    gap: 12,
+    borderBottomColor: Theme.surfaceBorder,
+    gap: 14,
     backgroundColor: Theme.cardWhite,
   },
   backBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 40,
+    height: 40,
+    borderRadius: 16,
     backgroundColor: Theme.surfaceGray,
     alignItems: "center",
     justifyContent: "center",
   },
-  backBtnPlaceholder: { width: 38 },
+  backBtnPlaceholder: { width: 40 },
+  headerAvatarHit: {
+    position: "relative",
+  },
+  headerCameraBadge: {
+    position: "absolute",
+    right: -2,
+    bottom: -2,
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: Theme.primary,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1.5,
+    borderColor: Theme.cardWhite,
+  },
   headerIdentity: {
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
+    gap: 12,
     minWidth: 0,
   },
   headerTextCol: {
@@ -371,74 +500,140 @@ const ac = StyleSheet.create({
     minWidth: 0,
     gap: 4,
   },
+  headerEyebrow: {
+    fontSize: 10,
+    fontWeight: "900",
+    letterSpacing: 1.2,
+    color: Theme.textMuted,
+  },
   headerTitle: {
-    fontSize: 16,
-    fontWeight: "600",
+    fontSize: 20,
+    fontWeight: "900",
+    fontStyle: "italic",
     color: Theme.textPrimaryDark,
-    letterSpacing: -0.2,
+    letterSpacing: -0.6,
+    textTransform: "uppercase",
   },
   pillRow: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 4,
+    gap: 6,
   },
   pill: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
   },
   pillText: {
     fontSize: 9,
     fontWeight: "800",
-    letterSpacing: 0.3,
+    letterSpacing: 0.4,
+  },
+  headerRight: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    flexShrink: 0,
   },
   headerStats: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    flexShrink: 0,
+    gap: 8,
   },
-  headerStat: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: METRONIC.subtle,
-    letterSpacing: 0.2,
+  headerStatTile: {
+    minWidth: 52,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 14,
+    backgroundColor: Theme.surface,
+    borderWidth: 1,
+    borderColor: Theme.surfaceBorder,
+    alignItems: "center",
   },
-  headerStatDot: {
-    fontSize: 11,
-    color: METRONIC.muted,
+  headerStatLabel: {
+    fontSize: 9,
+    fontWeight: "800",
+    letterSpacing: 0.8,
+    color: Theme.textMuted,
+    marginBottom: 2,
   },
-  tabRow: {
-    flexDirection: "row",
-    alignItems: "flex-end",
-    gap: 4,
-    paddingHorizontal: 16,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Theme.borderLight,
-    backgroundColor: Theme.cardWhite,
-  },
-  tab: {
-    paddingVertical: 12,
-    paddingHorizontal: 12,
-    borderBottomWidth: 2,
-    borderBottomColor: "transparent",
-    marginBottom: -StyleSheet.hairlineWidth,
-  },
-  tabOn: {
-    borderBottomColor: Theme.accentGold,
-  },
-  tabText: {
-    fontSize: 13,
-    fontWeight: "500",
-    color: Theme.textSection,
-  },
-  tabTextOn: {
+  headerStatValue: {
+    fontSize: 15,
+    fontWeight: "900",
+    fontStyle: "italic",
     color: Theme.textPrimaryDark,
-    fontWeight: "600",
+  },
+  editBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 22,
+    backgroundColor: Theme.textPrimaryDark,
+  },
+  editBtnText: {
+    fontSize: 11,
+    fontWeight: "900",
+    letterSpacing: 0.8,
+    color: Theme.buttonDarkText,
+  },
+  bodyRow: {
+    flex: 1,
+    flexDirection: "row",
+    minHeight: 0,
+  },
+  sideNav: {
+    width: 196,
+    flexShrink: 0,
+    paddingTop: 16,
+    paddingBottom: 24,
+    paddingHorizontal: 10,
+    borderRightWidth: StyleSheet.hairlineWidth,
+    borderRightColor: Theme.surfaceBorder,
+    backgroundColor: Theme.cardWhite,
+    gap: 3,
+  },
+  sideNavEyebrow: {
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 0.7,
+    textTransform: "uppercase",
+    color: Theme.textMuted,
+    paddingHorizontal: 10,
+    marginBottom: 8,
+  },
+  sideNavItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    minHeight: 40,
+    paddingVertical: 8,
+    paddingRight: 10,
+    borderRadius: 12,
+  },
+  sideNavItemActive: {
+    backgroundColor: Theme.fiscalTabActiveBg,
+  },
+  sideNavAccent: {
+    width: 3,
+    alignSelf: "stretch",
+    borderRadius: 2,
+    backgroundColor: "transparent",
+  },
+  sideNavAccentActive: {
+    backgroundColor: Theme.analyticsHeroBg,
+  },
+  sideNavText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: "700",
+    color: Theme.textRouteCard,
+  },
+  sideNavTextActive: {
+    color: Theme.analyticsHeroBg,
+    fontWeight: "800",
   },
   bodyScroll: {
     flex: 1,
-    backgroundColor: Theme.screenBackground,
+    backgroundColor: Theme.surface,
   },
   bodyContent: {
     paddingHorizontal: 0,

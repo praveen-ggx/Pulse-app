@@ -2,7 +2,8 @@
  * DocumentPreviewModal — in-app document/image preview (Slack/WhatsApp style).
  *
  * Images  → full-screen expo-image with close button (no external browser).
- * PDF/other → expo-web-browser in-app session (dismisses back into the app).
+ * PDF     → in-app pdf.js viewer, all pages scroll (no new tab / browser).
+ * Other   → expo-web-browser in-app session (web: new tab — no in-app renderer).
  *
  * Never pre-fetches: the signed URL is resolved only when the user taps Open.
  */
@@ -27,9 +28,23 @@ import { WEB_APP_VIEWPORT_STYLE } from "@/lib/webViewportHeight";
 import { Image } from "expo-image";
 import * as WebBrowser from "expo-web-browser";
 import { X } from "lucide-react-native";
+import { ChatPdfViewerModal } from "@/features/chat/components/shared/ChatPdfViewerModal";
 
 const IMAGE_MIME_RE = /^image\//i;
 const IMAGE_EXT_RE = /\.(jpe?g|png|gif|webp|heic|heif|bmp)(\?|$)/i;
+
+const PDF_EXT_RE = /\.pdf(\?|#|$)/i;
+
+export function isPdfDocument(
+  mime?: string | null,
+  name?: string | null,
+  url?: string | null,
+): boolean {
+  if (mime && /pdf/i.test(mime)) return true;
+  if (name && PDF_EXT_RE.test(name)) return true;
+  if (url && PDF_EXT_RE.test(url.split("?")[0] ?? "")) return true;
+  return false;
+}
 
 export function isImageMime(mime?: string | null, name?: string | null): boolean {
   if (mime && IMAGE_MIME_RE.test(mime)) return true;
@@ -204,12 +219,17 @@ export function useDocumentPreview() {
     mime?: string | null;
     name?: string | null;
   } | null>(null);
+  const [pdf, setPdf] = useState<{ url: string; name?: string | null } | null>(null);
 
   const open = useCallback(
     async (url: string, mime?: string | null, name?: string | null) => {
       if (!url) return;
       if (isImageMime(mime, name)) {
         setLightbox({ url, mime, name });
+        return;
+      }
+      if (isPdfDocument(mime, name, url)) {
+        setPdf({ url, name });
         return;
       }
       if (Platform.OS === "web") {
@@ -226,6 +246,7 @@ export function useDocumentPreview() {
   );
 
   const close = useCallback(() => setLightbox(null), []);
+  const closePdf = useCallback(() => setPdf(null), []);
 
   const node = lightbox ? (
     <ImageLightbox
@@ -234,6 +255,8 @@ export function useDocumentPreview() {
       fileName={lightbox.name}
       onClose={close}
     />
+  ) : pdf ? (
+    <ChatPdfViewerModal url={pdf.url} fileName={pdf.name} onClose={closePdf} />
   ) : null;
 
   return { open, node };

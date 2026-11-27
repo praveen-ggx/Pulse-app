@@ -261,9 +261,10 @@ describe('Commerce Job Card — read contract', () => {
     expect(pu.getByTestId('commerce-timeline-marker-done')).toBeTruthy();
     expect(d1.getByTestId('commerce-timeline-marker-current')).toBeTruthy();
     expect(d2.getByTestId('commerce-timeline-marker-upcoming')).toBeTruthy();
-    expect(pu.getByText('1 · Pickup')).toBeTruthy();
+    // Role line is `${sequence} · ${typeLabel} · ${place}` when a caption is present.
+    expect(pu.getByText(/1 · Pickup/)).toBeTruthy();
     expect(pu.getByText('Done')).toBeTruthy();
-    expect(d1.getByText('2 · Delivery')).toBeTruthy();
+    expect(d1.getByText(/2 · Delivery/)).toBeTruthy();
     expect(d1.getByText('Next up')).toBeTruthy();
   });
 

@@ -209,7 +209,8 @@ export const tripHistoryDetailStyles = withWebSafeShadows(
   tdHeroMetaRow: {
     flexDirection: "row",
     alignItems: "stretch",
-    gap: 28,
+    flexWrap: "wrap",
+    gap: 16,
   },
   tdHeroMetaItem: {
     flexDirection: "row",

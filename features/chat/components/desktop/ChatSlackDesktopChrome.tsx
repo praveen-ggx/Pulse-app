@@ -388,12 +388,15 @@ export function ChatSlackDesktopThreadHeader({
   title,
   subtitle,
   avatarIdentity,
+  leading,
   partyTabsRow,
   compactRoleTag,
 }: {
   title: string;
   subtitle?: string;
   avatarIdentity?: ResolvedPartyAvatarIdentity;
+  /** Channel hash/lock (or other) instead of inventing a person Memoji seed. */
+  leading?: React.ReactNode;
   partyTabsRow?: React.ReactNode;
   compactRoleTag?: string;
 }) {
@@ -406,7 +409,9 @@ export function ChatSlackDesktopThreadHeader({
           <View style={st.threadTopPartyTabs}>{partyTabsRow}</View>
         ) : (
           <>
-            {avatarIdentity ? (
+            {leading ? (
+              leading
+            ) : avatarIdentity ? (
               <ChatPartyAvatar identity={avatarIdentity} size={SLACK_DESKTOP_AVATAR.thread} />
             ) : null}
             <View style={{ flex: 1, minWidth: 0 }}>

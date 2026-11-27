@@ -15,7 +15,7 @@ import {
   buildDriverTripNumberMap,
   getDriverTripDisplayNumber,
 } from "@/features/driver/utils/driverTripSequence.util";
-import { formatLedgerDateTime } from "@/lib/format";
+import { formatINR, formatLedgerDateTime } from "@/lib/format";
 import { formatEstimatedDuration } from "@/lib/formatEstimatedDuration";
 import { withWebSafeShadows } from "@/lib/platformViewStyle.util";
 import { getOptimalRoute } from "@/lib/routingService";
@@ -28,7 +28,13 @@ import {
   isTripTaggedToParty,
   tripNeedsPartyTag,
   tripReceivablePartyName,
+  tripReceivableBilled,
 } from "@/features/drivers/utils/driverPartyReceivables.util";
+import { parseDcoPartyTagFromNotes } from "@/features/drivers/utils/dcoTripPartyTag.util";
+import {
+  readTripOpsLatLon,
+  resolveTripOpsPlaceCoords,
+} from "@/features/trips/utils/tripOpsReport.model";
 import {
   buildGpsOdometerCompareModel,
   resolveDriverDisplayDistanceKm,
@@ -48,6 +54,7 @@ import {
   ChevronUp,
   Clock,
   FileImage,
+  IndianRupee,
   MessageSquare,
   Navigation,
   Route,
@@ -85,7 +92,6 @@ import {
   getTripProgressTitle,
   isCompleted,
   isInTransitStatus,
-  parseTripCoordinate,
   splitLocationPrimarySecondary,
   toEtaInterval,
   type DriverAppLocationPoint,
@@ -462,19 +468,32 @@ export function DriverTripHistoryDetailScreen({
   useEffect(() => {
     if (!trip) return;
     const tid = String(trip.id ?? "").trim();
-    const hasDistance = trip.distance != null && String(trip.distance).trim() !== "";
-    const hasEta = trip.estimated_duration != null && trip.estimated_duration.trim() !== "";
+    const plannedKm = resolveDriverDisplayDistanceKm(trip);
+    const hasDistance = plannedKm != null && plannedKm > 0;
+    const hasEta = Boolean(trip.estimated_duration?.trim());
     if (!tid || (hasDistance && hasEta)) return;
-    const pickupLat = parseTripCoordinate(trip.pickup_lat);
-    const pickupLon = parseTripCoordinate(trip.pickup_lon);
-    const dropLat = parseTripCoordinate(trip.drop_lat);
-    const dropLon = parseTripCoordinate(trip.drop_lon);
-    if (pickupLat == null || pickupLon == null || dropLat == null || dropLon == null) return;
+
+    const placeCoords = (lat: unknown, lon: unknown, place: string | null | undefined) => {
+      const pin = readTripOpsLatLon(lat as number | string | null, lon as number | string | null);
+      if (pin) return pin;
+      const fromPlace = resolveTripOpsPlaceCoords(place);
+      if (fromPlace) return fromPlace;
+      const tokens = String(place ?? "")
+        .split(/[·,]/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      for (let i = tokens.length - 1; i >= 0; i -= 1) {
+        const hit = resolveTripOpsPlaceCoords(tokens[i]);
+        if (hit) return hit;
+      }
+      return null;
+    };
+
+    const from = placeCoords(trip.pickup_lat, trip.pickup_lon, trip.pickup_area);
+    const to = placeCoords(trip.drop_lat, trip.drop_lon, trip.drop_location);
+    if (!from || !to) return;
     let cancelled = false;
-    void getOptimalRoute(
-      { latitude: pickupLat, longitude: pickupLon },
-      { latitude: dropLat, longitude: dropLon },
-    ).then((route) => {
+    void getOptimalRoute(from, to).then((route) => {
       if (cancelled || !route) return;
       const distanceKm = Math.max(1, Math.round(route.distance / 1000));
       const etaInterval = toEtaInterval(route.duration);
@@ -528,7 +547,9 @@ export function DriverTripHistoryDetailScreen({
   const distanceDisplay = useMemo(() => {
     if (!trip) return "—";
     const resolved = resolveDriverDisplayDistanceKm(trip);
-    return formatDistance(resolved ?? routeFallback?.distance);
+    if (resolved != null && resolved > 0) return formatDistance(resolved);
+    if (routeFallback?.distance) return formatDistance(routeFallback.distance);
+    return "—";
   }, [trip, routeFallback]);
   const distanceComparisonHint = useMemo(() => {
     if (!trip) return null;
@@ -555,12 +576,26 @@ export function DriverTripHistoryDetailScreen({
   }, [trip]);
   const durationDisplay = useMemo(() => {
     if (!trip) return "—";
-    if (trip.estimated_duration?.trim()) return formatDurationForTrip(trip);
+    if (trip.started_at && trip.completed_at) {
+      const live = formatDurationForTrip(trip);
+      if (live !== "—") return live;
+    }
     if (routeFallback?.estimated_duration) {
-      return formatEstimatedDuration(routeFallback.estimated_duration);
+      const fromRoute = formatEstimatedDuration(routeFallback.estimated_duration);
+      if (fromRoute !== "—") return fromRoute;
     }
     return formatDurationForTrip(trip);
   }, [trip, routeFallback]);
+
+  const yieldDisplay = useMemo(() => {
+    if (!trip) return "—";
+    const noted = parseDcoPartyTagFromNotes(trip.notes)?.billed;
+    if (noted != null && noted > 0) return formatINR(noted);
+    const billed = tripReceivableBilled(trip);
+    const shipper = Math.max(0, Math.round(Number(trip.client_price ?? 0) || 0));
+    if (billed > 0 && billed !== shipper) return formatINR(billed);
+    return "—";
+  }, [trip]);
 
   const historyEmployerOrgIdSet = useMemo(() => {
     const set = new Set<string>();
@@ -928,6 +963,17 @@ export function DriverTripHistoryDetailScreen({
                           <Text style={styles.tdHeroMetaKicker}>Duration</Text>
                           <Text style={styles.tdHeroMetaValue}>
                             {durationDisplay}
+                          </Text>
+                        </View>
+                      </View>
+                      <View style={styles.tdHeroMetaItem}>
+                        <View style={styles.tdHeroMetaIconWrap}>
+                          <IndianRupee size={16} color={Theme.driverPrimary} />
+                        </View>
+                        <View>
+                          <Text style={styles.tdHeroMetaKicker}>Yield</Text>
+                          <Text style={styles.tdHeroMetaValue} numberOfLines={1}>
+                            {yieldDisplay}
                           </Text>
                         </View>
                       </View>

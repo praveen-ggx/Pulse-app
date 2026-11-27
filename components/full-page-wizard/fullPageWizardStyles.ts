@@ -180,6 +180,12 @@ export const fullPageWizardStyles = StyleSheet.create({
   headerBackBtnTextMobile: {
     fontSize: 13,
   },
+  headerRightCluster: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    flexShrink: 0,
+  },
   headerStepBadge: {
     flexShrink: 0,
     minWidth: 88,
@@ -187,6 +193,22 @@ export const fullPageWizardStyles = StyleSheet.create({
   },
   headerStepBadgeSpacer: {
     minWidth: 88,
+  },
+  headerCloseBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: Theme.cardWhite,
+    borderWidth: 1,
+    borderColor: Theme.borderLight,
+    flexShrink: 0,
+  },
+  headerCloseBtnMobile: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
   },
   headerStepText: {
     color: Theme.textRouteCard,

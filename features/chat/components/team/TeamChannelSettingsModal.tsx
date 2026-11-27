@@ -52,13 +52,14 @@ function identityFrom(
   name: string,
   avatarUrl: string | null,
   avatarSeed: string | null,
-  userId: string,
+  _userId: string,
 ): ResolvedPartyAvatarIdentity {
+  // Never fall back to userId — that hashes to a random Memoji.
   return {
     displayName: name,
     entityType: "client",
     avatarUrl,
-    avatarSeed: avatarSeed || userId || name,
+    avatarSeed,
   };
 }
 

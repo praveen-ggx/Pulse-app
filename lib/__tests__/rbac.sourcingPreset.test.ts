@@ -33,7 +33,15 @@ const AGGREGATE = capsFor("NON_ASSET");
 const ASSET = capsFor("ASSET_BASED");
 const HYBRID = capsFor("HYBRID");
 
-/** Everything Sourcing may hold: the tabs plus list / detail views. */
+/**
+ * Everything Sourcing may hold: indent/trip follow-up views, plus the
+ * org-wide Internal Team chat baseline.
+ *
+ * `defaultSurfacesForRole` / `hydrateMemberSurfaces` turn `team.chat` on for
+ * every functional role (not restricted). That is not a Sourcing-specific
+ * grant and does not open trip chat (`tripops.chat`) or partner chat
+ * (`sales.chat`). See `lib/__tests__/rbac.salesLocked.test.ts`.
+ */
 const SOURCING_ALLOWED: readonly MemberSurfaceId[] = [
   "sales.tab",
   "tripops.indents.view",
@@ -43,6 +51,7 @@ const SOURCING_ALLOWED: readonly MemberSurfaceId[] = [
   // Compliance Document Upload, view only (uploads are cut on the page).
   "trip_compliance.tab",
   "trip_compliance.documents.view",
+  "team.chat",
 ];
 
 const effectiveOn = (caps: Capability[]) => {
@@ -131,6 +140,8 @@ describe("Sourcing preset — read-only, no money, no documents", () => {
       "finance.tab",
       "fleet.drivers.view",
       "fleet.vehicles.view",
+      "tripops.chat",
+      "sales.chat",
     ] as MemberSurfaceId[]) {
       expect(memberHasSurface(HYBRID, surfaces, id)).toBe(false);
     }

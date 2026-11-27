@@ -280,7 +280,7 @@ const DriverSlackDocumentRow = memo(function DriverSlackDocumentRow({
             </Text>
           </View>
         ) : null}
-        <DocumentShareCard message={message} isOwn={own} />
+        <DocumentShareCard message={message} isOwn={own} inline />
       </View>
     </View>
   );

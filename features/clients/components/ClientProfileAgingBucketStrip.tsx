@@ -84,7 +84,7 @@ export function ClientProfileAgingBucketStrip({
       <View style={styles.head}>
         <View style={styles.headLeft}>
           <View style={styles.headIcon}>
-            <FontAwesome name="clock-o" size={11} color={Theme.textRouteCard} />
+            <FontAwesome name="clock-o" size={11} color={Theme.brandBlueInk} />
           </View>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={[styles.title, compact && styles.titleSm]} numberOfLines={1}>
@@ -130,14 +130,14 @@ export function ClientProfileAgingBucketStrip({
                 styles.cell,
                 compact && styles.cellCompactScroll,
                 !isLast && styles.cellDivider,
-                active && { backgroundColor: card.tint },
+                active && styles.cellActive,
+                active && { borderColor: card.color, backgroundColor: card.tint },
                 muted && styles.cellMuted,
               ]}
               accessibilityRole="button"
               accessibilityState={{ selected: active }}
               accessibilityLabel={`${card.label}, ${formatInr(amount)}. ${active ? "Selected, tap to clear" : "Tap to filter"}`}
             >
-              <View style={[styles.rail, { backgroundColor: card.color }]} />
               <View style={styles.cellBody}>
                 <View style={styles.cellTop}>
                   <Text
@@ -210,9 +210,9 @@ export function ClientProfileAgingBucketStrip({
 
 const styles = StyleSheet.create({
   wrap: {
-    borderRadius: 10,
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: Theme.borderInput,
+    borderColor: Theme.brandBlue,
     backgroundColor: Theme.cardWhite,
     overflow: "hidden",
   },
@@ -221,11 +221,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     gap: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Theme.borderInput,
-    backgroundColor: Theme.surfaceGray,
+    borderBottomColor: Theme.brandBlue,
+    backgroundColor: Theme.brandBlueMist,
   },
   headLeft: {
     flexDirection: "row",
@@ -235,19 +235,19 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   headIcon: {
-    width: 24,
-    height: 24,
-    borderRadius: 7,
+    width: 26,
+    height: 26,
+    borderRadius: 8,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: Theme.cardWhite,
+    backgroundColor: Theme.brandBlueSoft,
     borderWidth: 1,
-    borderColor: Theme.borderInput,
+    borderColor: Theme.brandBlue,
   },
   title: {
     fontSize: 11,
-    fontWeight: "700",
-    color: Theme.textPrimaryDark,
+    fontWeight: "800",
+    color: Theme.brandBlueInk,
   },
   titleSm: { fontSize: 10 },
   subtitle: {
@@ -281,7 +281,7 @@ const styles = StyleSheet.create({
   strip: {
     flexDirection: "row",
     alignItems: "stretch",
-    minHeight: 86,
+    minHeight: 90,
   },
   stripScroll: {
     width: "100%",
@@ -297,7 +297,7 @@ const styles = StyleSheet.create({
   stripCompactScroll: {
     width: 600,
     minWidth: 600,
-    minHeight: 86,
+    minHeight: 90,
     flexGrow: 0,
     flexShrink: 0,
     alignSelf: "flex-start",
@@ -306,29 +306,28 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: "row",
     minWidth: 0,
-    paddingVertical: 8,
-    paddingRight: 8,
+    paddingVertical: 12,
+    paddingHorizontal: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "transparent",
   },
   cellCompactScroll: {
     width: 150,
     minWidth: 150,
     flexGrow: 0,
     flexShrink: 0,
-    minHeight: 86,
+    minHeight: 90,
   },
   cellDivider: {
     borderRightWidth: StyleSheet.hairlineWidth,
-    borderRightColor: Theme.borderInput,
+    borderRightColor: Theme.brandBlue,
+  },
+  cellActive: {
+    borderWidth: 1,
   },
   cellMuted: {
     opacity: 0.45,
-  },
-  rail: {
-    width: 3,
-    borderRadius: 2,
-    marginRight: 8,
-    marginLeft: 0,
-    alignSelf: "stretch",
   },
   cellBody: {
     flex: 1,
@@ -353,7 +352,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "800",
     fontVariant: ["tabular-nums"],
-    color: Theme.textPrimaryDark,
+    color: Theme.brandBlueInk,
   },
   cellValueSm: { fontSize: 12 },
   cellMeta: {
@@ -366,7 +365,7 @@ const styles = StyleSheet.create({
     marginTop: 3,
     height: 3,
     borderRadius: 2,
-    backgroundColor: Theme.borderInput,
+    backgroundColor: Theme.brandBlueMist,
     overflow: "hidden",
   },
   shareFill: {

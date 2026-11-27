@@ -12,8 +12,17 @@ export type StoryReplyToStoryMeta = {
   owner_name?: string | null;
 };
 
+/** Quoted DM message (WhatsApp-style reply). */
+export type NetworkReplyToMessageMeta = {
+  message_id: string;
+  sender_name?: string | null;
+  content?: string | null;
+  message_type?: string | null;
+};
+
 export type NetworkMessageMetadata = {
   reply_to_story?: StoryReplyToStoryMeta | null;
+  reply_to?: NetworkReplyToMessageMeta | null;
   [key: string]: unknown;
 };
 
@@ -54,11 +63,37 @@ function storyReplySummary(story: StoryReplyToStoryMeta): string {
   return "Story";
 }
 
+/** Metadata for replying to a specific DM message. */
+export function buildMessageReplyMetadata(reply: {
+  messageId: string;
+  senderName: string;
+  content: string;
+  messageType?: string | null;
+}): NetworkMessageMetadata {
+  return {
+    reply_to: {
+      message_id: reply.messageId,
+      sender_name: reply.senderName,
+      content: reply.content.slice(0, 280),
+      message_type: reply.messageType ?? "text",
+    },
+  };
+}
+
 /** Map persisted metadata → ChatReplyThreadStrip props. */
 export function networkMetadataToReplyPreview(
   metadata: unknown,
 ): ReplyPreviewData | null {
   if (!metadata || typeof metadata !== "object") return null;
+  const replyTo = (metadata as NetworkMessageMetadata).reply_to;
+  if (replyTo && typeof replyTo === "object" && replyTo.message_id) {
+    return {
+      messageId: replyTo.message_id,
+      senderName: (replyTo.sender_name ?? "").trim() || "Message",
+      content: (replyTo.content ?? "").trim(),
+      messageType: replyTo.message_type ?? "text",
+    };
+  }
   const story = (metadata as NetworkMessageMetadata).reply_to_story;
   if (!story || typeof story !== "object" || !story.post_id) return null;
   return {

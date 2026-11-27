@@ -772,6 +772,7 @@ export function DemoTabBar({
                 {showMarketplace ? (
                   <WebMarketplaceShortcut
                     active={isLoadCenter}
+                    count={pendingDeployCount}
                     onPressIn={() => onWarmTab("loadCenter")}
                     onPress={() => onTabChange("loadCenter")}
                   />

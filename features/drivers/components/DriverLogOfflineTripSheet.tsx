@@ -28,6 +28,13 @@ import {
   isSelfAccountingTrip,
   parseDcoPartyTagFromNotes,
 } from "@/features/drivers/utils/dcoTripPartyTag.util";
+import {
+  formatMemoDate,
+  hasMemoBill,
+  normalizeTripDateYmd,
+  todayTripDateYmd,
+  tripDateYmdToIso,
+} from "@/features/drivers/utils/driverMemoBill.util";
 import { listTagPartyChoices } from "@/features/drivers/utils/driverSelectableParties.util";
 import { LocationSearchField } from "@/features/trips/components/add-trip/LocationSearchField";
 import type { TripRow } from "@/features/trips/services/trips.service";
@@ -35,11 +42,15 @@ import { showAppAlert } from "@/lib/appAlert";
 import { coordsOrUnset } from "@/lib/maps/placeSearch.util";
 import { useDriverOperatingModeQuery } from "@/lib/queries/useDriverOperatingModeQuery";
 import { ROUTES } from "@/lib/routes";
+import DateTimePicker, {
+  DateTimePickerAndroid,
+} from "@react-native-community/datetimepicker";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
 import {
   ArrowRight,
   ArrowUpDown,
+  CalendarDays,
   CheckCircle2,
   MapPin,
   Navigation,
@@ -49,6 +60,7 @@ import {
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Modal,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -156,6 +168,8 @@ export function DriverLogOfflineTripSheet({
   const [pickupLon, setPickupLon] = useState<number | null>(null);
   const [dropLat, setDropLat] = useState<number | null>(null);
   const [dropLon, setDropLon] = useState<number | null>(null);
+  const [tripDateYmd, setTripDateYmd] = useState(todayTripDateYmd());
+  const [iosDateOpen, setIosDateOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   /** Self trips logged this session before wallet refresh lands. */
   const [sessionSelfByParty, setSessionSelfByParty] = useState<Record<string, number>>(
@@ -226,6 +240,8 @@ export function DriverLogOfflineTripSheet({
     setPickupLon(null);
     setDropLat(null);
     setDropLon(null);
+    setTripDateYmd(todayTripDateYmd());
+    setIosDateOpen(false);
     setSubmitting(false);
   }, []);
 
@@ -260,8 +276,31 @@ export function DriverLogOfflineTripSheet({
         ? Number(trip.drop_lon)
         : null,
     );
+    setTripDateYmd(
+      normalizeTripDateYmd(trip.pickup_date) ||
+        normalizeTripDateYmd(trip.completed_at) ||
+        todayTripDateYmd(),
+    );
     setStep("review");
   }, []);
+
+  const openTripDatePicker = useCallback(() => {
+    const current = new Date(tripDateYmdToIso(tripDateYmd));
+    if (Platform.OS === "android") {
+      DateTimePickerAndroid.open({
+        value: current,
+        mode: "date",
+        maximumDate: new Date(),
+        onChange: (_event, date) => {
+          if (!date) return;
+          const ymd = normalizeTripDateYmd(date.toISOString());
+          if (ymd) setTripDateYmd(ymd);
+        },
+      });
+      return;
+    }
+    setIosDateOpen(true);
+  }, [tripDateYmd]);
 
   // Drop optimistic session bumps once wallet trips reflect the Self rows.
   useEffect(() => {
@@ -409,6 +448,7 @@ export function DriverLogOfflineTripSheet({
           pickupLon,
           dropLat,
           dropLon,
+          tripDate: tripDateYmd,
         });
         if (updated.error) {
           showAppAlert("Could not update tip", updated.error.message);
@@ -417,6 +457,12 @@ export function DriverLogOfflineTripSheet({
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
           () => {},
         );
+        if (updated.linkedMemoSynced || hasMemoBill(editTrip.notes)) {
+          showAppAlert(
+            "Tip & memo linked",
+            `Party, yield, route, and trip date (${formatMemoDate(tripDateYmdToIso(tripDateYmd))}) updated on the memo bill too.`,
+          );
+        }
         onUpdated?.({ tripId: editTrip.id });
         onClose();
         return;
@@ -436,12 +482,16 @@ export function DriverLogOfflineTripSheet({
         pickupLon,
         dropLat,
         dropLon,
+        tripDate: tripDateYmd,
         book,
         driverId,
         organizationId,
       });
       if (result.error && !result.tripId) {
-        showAppAlert("Could not add trip", result.error.message);
+        showAppAlert(
+          isIndieBook ? "Could not add Self-Managed trip" : "Could not add trip",
+          result.error.message,
+        );
         return;
       }
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
@@ -462,7 +512,13 @@ export function DriverLogOfflineTripSheet({
       onClose();
     } catch (e) {
       showAppAlert(
-        isEditing ? "Could not update tip" : "Could not add trip",
+        isEditing
+          ? isIndieBook
+            ? "Could not update Self-Managed trip"
+            : "Could not update tip"
+          : isIndieBook
+            ? "Could not add Self-Managed trip"
+            : "Could not add trip",
         e instanceof Error ? e.message : "Something went wrong.",
       );
     } finally {
@@ -470,12 +526,14 @@ export function DriverLogOfflineTripSheet({
     }
   }, [
     book,
+    isIndieBook,
     canConfirm,
     driverId,
     drop,
     dropLat,
     dropLon,
     editTrip?.id,
+    editTrip?.notes,
     effectivePartyName,
     isEditing,
     onClose,
@@ -488,6 +546,7 @@ export function DriverLogOfflineTripSheet({
     pickupLon,
     profile?.uid,
     selected,
+    tripDateYmd,
     yieldAmount,
   ]);
 
@@ -504,17 +563,25 @@ export function DriverLogOfflineTripSheet({
           ? "Route"
           : isEditing
             ? "Confirm changes"
-            : "Confirm tip";
+            : isIndieBook
+              ? "Confirm Self-Managed trip"
+              : "Confirm tip";
   const stepSubtitle =
     step === "party"
       ? isIndieBook
-        ? "Bill this offline tip to a customer on your receivables book."
-        : "Bill this offline tip to a Self party."
+        ? "Record the customer this receivable is for. This does not assign a Fleet Trip or a shipper trip."
+        : "Bill this tip to a Self party."
       : step === "yield"
-        ? `Amount billed to this ${partyNoun}.`
+        ? isIndieBook
+          ? `Amount owed to you by this ${partyNoun}. This is your receivable — not salary, commission, or fleet payable.`
+          : `Amount billed to this ${partyNoun}.`
         : step === "route"
-          ? "Pickup and drop — payment only (not a tracked trip)."
-          : "Preview the tagged party, yield, and route — then proceed.";
+          ? isIndieBook
+            ? "Pickup, drop, and trip date for a trip you are recording yourself."
+            : "Pickup, drop, and trip date — payment only (not a tracked trip)."
+          : "Preview party, yield, route, and date — then proceed.";
+
+  const tripDateLabel = formatMemoDate(tripDateYmdToIso(tripDateYmd));
 
   const priorItems = useMemo(() => {
     const items = [];
@@ -607,7 +674,7 @@ export function DriverLogOfflineTripSheet({
       visible={visible}
       animationType="slide"
       presentationStyle="fullScreen"
-      onRequestClose={goBack}
+      onRequestClose={onClose}
     >
       <FullPageWizardShell
         title={stepTitle}
@@ -616,6 +683,8 @@ export function DriverLogOfflineTripSheet({
         stepTotal={4}
         onBack={goBack}
         backLabel={step === "party" ? "Close" : "Back"}
+        onClose={onClose}
+        closeLabel="Close tip"
         progress={
           <FullPageWizardProgress
             steps={STEPS}
@@ -776,6 +845,48 @@ export function DriverLogOfflineTripSheet({
                 compact
               />
             </View>
+
+            <Pressable
+              onPress={openTripDatePicker}
+              style={styles.dateBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Choose trip date"
+            >
+              <View style={styles.dateBtnIcon}>
+                <CalendarDays size={15} color={Theme.driverEmerald} strokeWidth={2.4} />
+              </View>
+              <View style={styles.dateBtnCopy}>
+                <Text style={styles.dateBtnLabel}>Trip date</Text>
+                <Text style={styles.dateBtnValue}>{tripDateLabel}</Text>
+                <Text style={styles.dateBtnHint}>
+                  Used on the memo bill · linked to this tip
+                </Text>
+              </View>
+              <Pencil size={13} color={Theme.textMuted} strokeWidth={2.4} />
+            </Pressable>
+            {Platform.OS === "ios" && iosDateOpen ? (
+              <View style={styles.iosDateWrap}>
+                <DateTimePicker
+                  value={new Date(tripDateYmdToIso(tripDateYmd))}
+                  mode="date"
+                  display="inline"
+                  maximumDate={new Date()}
+                  onChange={(_event, date) => {
+                    if (!date) return;
+                    const ymd = normalizeTripDateYmd(date.toISOString());
+                    if (ymd) setTripDateYmd(ymd);
+                  }}
+                />
+                <Pressable
+                  onPress={() => setIosDateOpen(false)}
+                  style={styles.iosDateDone}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.iosDateDoneText}>Done</Text>
+                </Pressable>
+              </View>
+            ) : null}
+
             {pickup.trim() && drop.trim() ? (
               <Pressable
                 onPress={() => setStep("review")}
@@ -783,10 +894,12 @@ export function DriverLogOfflineTripSheet({
                 accessibilityRole="button"
                 accessibilityLabel="Open confirm preview"
               >
-                <Text style={styles.previewText} numberOfLines={2}>
+                <Text style={styles.previewText} numberOfLines={3}>
                   {effectivePartyName} · ₹{yieldAmount.toLocaleString("en-IN")}
                   {"\n"}
                   {pickup.trim()} → {drop.trim()}
+                  {"\n"}
+                  {tripDateLabel}
                 </Text>
                 <View style={styles.previewCta}>
                   <Text style={styles.previewCtaText}>Preview</Text>
@@ -805,10 +918,16 @@ export function DriverLogOfflineTripSheet({
                 <View style={styles.reviewBadge}>
                   <Sparkles size={12} color={Theme.driverEmerald} strokeWidth={2.4} />
                   <Text style={styles.reviewBadgeText}>
-                    {isEditing ? "Edit Self tip" : "Self tip · payment only"}
+                    {isEditing
+                      ? isIndieBook
+                        ? "Edit Self-Managed trip"
+                        : "Edit Self tip"
+                      : isIndieBook
+                        ? "Self-Managed"
+                        : "Self tip · payment only"}
                   </Text>
                 </View>
-                <Text style={styles.reviewBadgeMuted}>Off Trips count</Text>
+                <Text style={styles.reviewBadgeMuted}>Not in Assigned Trips</Text>
               </View>
 
               <View style={styles.reviewPartyRow}>
@@ -878,6 +997,16 @@ export function DriverLogOfflineTripSheet({
               </View>
               <Pressable
                 onPress={() => setStep("route")}
+                style={styles.reviewDateRow}
+                accessibilityRole="button"
+                accessibilityLabel="Edit trip date"
+              >
+                <CalendarDays size={13} color={Theme.driverEmerald} strokeWidth={2.4} />
+                <Text style={styles.reviewDateText}>Trip date · {tripDateLabel}</Text>
+                <Text style={styles.reviewEditLink}>Change</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => setStep("route")}
                 style={styles.reviewRouteEdit}
                 accessibilityRole="button"
                 accessibilityLabel="Edit route"
@@ -890,8 +1019,8 @@ export function DriverLogOfflineTripSheet({
             <View style={styles.reviewFootnote}>
               <CheckCircle2 size={14} color={Theme.driverEmerald} strokeWidth={2.4} />
               <Text style={styles.reviewFootnoteText}>
-                Opens a receivable against this {partyNoun}. Does not add to operational
-                Trips.
+                Opens a receivable against this {partyNoun}. Memo bill stays linked to
+                party, yield, route, and this trip date.
               </Text>
             </View>
           </View>
@@ -930,6 +1059,84 @@ const styles = StyleSheet.create({
   routeStack: {
     width: "100%",
     gap: 8,
+  },
+  dateBtn: {
+    marginTop: 2,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    borderRadius: 12,
+    backgroundColor: Theme.surfaceLight,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+    minHeight: 56,
+  },
+  dateBtnIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: Theme.driverEmeraldMuted,
+  },
+  dateBtnCopy: {
+    flex: 1,
+    minWidth: 0,
+    gap: 1,
+  },
+  dateBtnLabel: {
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 0.3,
+    textTransform: "uppercase",
+    color: Theme.textMuted,
+  },
+  dateBtnValue: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: Theme.textPrimaryDark,
+  },
+  dateBtnHint: {
+    fontSize: 11,
+    color: Theme.textMuted,
+    marginTop: 1,
+  },
+  iosDateWrap: {
+    borderRadius: 12,
+    overflow: "hidden",
+    backgroundColor: Theme.surfaceLight,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+  },
+  iosDateDone: {
+    alignSelf: "flex-end",
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    minHeight: 44,
+    justifyContent: "center",
+  },
+  iosDateDoneText: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: Theme.driverEmerald,
+  },
+  reviewDateRow: {
+    marginTop: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingTop: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: Theme.borderLight,
+  },
+  reviewDateText: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 13,
+    fontWeight: "700",
+    color: Theme.textPrimaryDark,
   },
   swapRow: {
     alignItems: "center",

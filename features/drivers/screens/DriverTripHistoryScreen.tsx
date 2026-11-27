@@ -18,9 +18,10 @@ import {
     getDriverTripDisplayNumber,
 } from "@/features/driver/utils/driverTripSequence.util";
 import { DriverCollectFromSheet } from "@/features/drivers/components/DriverCollectFromSheet";
+import { DriverTripTypeChip } from "@/features/drivers/components/DriverTripTypeChip";
 import {
     driverHistoryLane,
-    driverHistoryLaneLabel,
+    driverHistoryTabLabel,
     driverHistoryTabsForMode,
     isClientSupplierTaggedTrip,
     type DriverHistoryTabId,
@@ -1004,8 +1005,6 @@ export default function DriverTripsScreen() {
     const completed = isCompleted(item.status);
     const badgeLabel = getTripStageBadgeLabel(item);
     const isFleetTrip = isFleetDispatchedTrip(item);
-    const historyLane = driverHistoryLane(item, isFleetTrip);
-    const laneLabel = driverHistoryLaneLabel(historyLane);
     const distanceLabel = formatDistance(resolveDriverDisplayDistanceKm(item));
     const pickupParts = splitLocationPrimarySecondary(item.pickup_area);
     const dropParts = splitLocationPrimarySecondary(item.drop_location);
@@ -1083,18 +1082,7 @@ export default function DriverTripsScreen() {
                 </Text>
               ) : null}
               <View style={styles.cardRefLaneRow}>
-                <Text
-                  style={[
-                    styles.tripTypeBadge,
-                    historyLane === "marketplace"
-                      ? styles.tripTypeBadgeMarket
-                      : historyLane === "fleet"
-                        ? styles.tripTypeBadgeFleet
-                        : styles.tripTypeBadgeOffline,
-                  ]}
-                >
-                  {laneLabel}
-                </Text>
+                <DriverTripTypeChip trip={item} isFleetDispatched={isFleetTrip} />
                 {distanceLabel ? (
                   <Text style={[styles.manifestValue, { color: colors.textMuted }]}>
                     {distanceLabel}
@@ -1166,13 +1154,12 @@ export default function DriverTripsScreen() {
                     accessibilityLabel={
                       yieldCell.editable
                         ? yieldCell.startAt === "pick"
-                          ? `Yield ${yieldCell.text}. Tap to tag party and set yield`
-                          : `Yield ${yieldCell.text}. Tap to edit`
-                        : `Yield ${yieldCell.text}`
+                          ? `Sales ${yieldCell.text}. Tap to tag party and set sales`
+                          : `Sales ${yieldCell.text}. Tap to edit`
+                        : `Sales ${yieldCell.text}`
                     }
                     style={({ pressed }) => [
                       styles.yieldWrapRef,
-                      yieldCell.editable && styles.yieldWrapEditable,
                       pressed && yieldCell.editable && styles.yieldWrapPressed,
                     ]}
                   >
@@ -1180,12 +1167,10 @@ export default function DriverTripsScreen() {
                       <Text
                         style={[
                           styles.yieldLabelRef,
-                          isDark
-                            ? { color: colors.text, opacity: 0.85 }
-                            : { color: colors.textMuted },
+                          { color: colors.textMuted },
                         ]}
                       >
-                        Yield
+                        Sales
                       </Text>
                       {yieldCell.editable ? (
                         <Pencil
@@ -1254,14 +1239,16 @@ export default function DriverTripsScreen() {
               style={[styles.creditsSection, { backgroundColor: colors.background }]}
             >
               <Text style={[styles.creditsTitle, { color: Theme.driverEmeraldDark }]}>
-                TRIPS.
+                MY TRIPS.
               </Text>
               <Text style={[styles.creditsSubtitle, { color: colors.textMuted }]}>
                 {tripView === "active"
-                  ? "In-progress trips"
+                  ? isDco
+                    ? "In-progress trips"
+                    : "Assigned trips in progress"
                   : isDco
                     ? "Completed trips · offline / marketplace"
-                    : "Completed trips · fleet / offline"}
+                    : "Fleet Trips · Shipper-Assigned"}
               </Text>
             </View>
             <View
@@ -1398,11 +1385,19 @@ export default function DriverTripsScreen() {
                 >
                   {(
                     [
-                      { id: "fleet" as const, label: "Fleet", count: fleetTripsCount },
-                      { id: "offline" as const, label: "Offline", count: offlineTripsCount },
+                      {
+                        id: "fleet" as const,
+                        label: driverHistoryTabLabel("fleet", isDco),
+                        count: fleetTripsCount,
+                      },
+                      {
+                        id: "offline" as const,
+                        label: driverHistoryTabLabel("offline", isDco),
+                        count: offlineTripsCount,
+                      },
                       {
                         id: "marketplace" as const,
-                        label: "Marketplace",
+                        label: driverHistoryTabLabel("marketplace", isDco),
                         count: marketplaceTripsCount,
                       },
                     ] as const
@@ -1545,11 +1540,15 @@ export default function DriverTripsScreen() {
                   {trips.length === 0
                     ? "No trips yet"
                     : tripsSubTab === "fleet"
-                      ? "No fleet trips found"
+                      ? isDco
+                        ? "No fleet trips found"
+                        : "No Fleet Trips found"
                       : tripsSubTab === "marketplace"
                         ? "No marketplace trips found"
                         : tripsSubTab === "offline"
-                          ? "No offline trips found"
+                          ? isDco
+                            ? "No offline trips found"
+                            : "No Shipper-Assigned trips found"
                           : "No trips found"}
                 </Text>
               </View>
@@ -1984,26 +1983,19 @@ const styles = StyleSheet.create({
   yieldWrapRef: {
     alignItems: "flex-end",
     justifyContent: "center",
+    alignSelf: "stretch",
     minWidth: 0,
+    width: "100%",
     gap: 2,
-    paddingVertical: 2,
-    paddingHorizontal: 2,
-    borderRadius: 10,
-  },
-  yieldWrapEditable: {
-    paddingVertical: 4,
-    paddingHorizontal: 6,
-    backgroundColor: "rgba(4, 120, 87, 0.08)",
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "rgba(4, 120, 87, 0.22)",
+    paddingVertical: 1,
   },
   yieldWrapPressed: {
     opacity: 0.88,
-    transform: [{ scale: 0.98 }],
   },
   yieldLabelRow: {
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "flex-end",
     gap: 4,
   },
   yieldLabelRef: {
@@ -2016,7 +2008,7 @@ const styles = StyleSheet.create({
   },
   yieldValueRef: {
     fontSize: 12,
-    fontWeight: "800",
+    fontWeight: "700",
     letterSpacing: -0.2,
     lineHeight: 16,
     textAlign: "right",

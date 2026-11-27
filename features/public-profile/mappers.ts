@@ -96,7 +96,7 @@ export function clientToPublicEntity(c: ClientRow): PublicProfileEntity {
     entityType: "client",
     name: c.name ?? "—",
     initials: buildInitials(c.name),
-    avatarUrl: null,
+    avatarUrl: c.avatar_url ?? null,
     avatarSeed: c.avatar_seed ?? null,
     isIntegrated,
     isVerified: false,

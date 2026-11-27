@@ -1933,7 +1933,8 @@ export function DriverTripFlowCard({
       <View
         style={[
           pageMode ? styles.pageActionDock : styles.flowBody,
-          !pageMode && edgeToEdge ? styles.flowBodyFlushBottom : null,
+          // Prod parity: page mode also clears the floating tab dock (was `edgeToEdge || variant === 'page'`).
+          edgeToEdge || pageMode ? styles.flowBodyFlushBottom : null,
           pageMode ? { borderTopColor: colors.border } : null,
         ]}
       >

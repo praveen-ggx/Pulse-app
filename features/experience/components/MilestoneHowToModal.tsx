@@ -293,6 +293,10 @@ function ProgressTrack({
         : Theme.accentGold;
 
   const ticks = Math.max(1, Math.min(target, 8));
+  // Ticks are capped at 8, so scale progress to the tick count
+  // (target 50, done 8 lights 1 tick, not all 8).
+  const litTicks =
+    target > 0 ? Math.min(ticks, Math.floor((Math.max(0, done) / target) * ticks)) : 0;
 
   return (
     <View style={styles.progressBlock}>
@@ -331,7 +335,7 @@ function ProgressTrack({
       </View>
       <View style={styles.tickRow}>
         {Array.from({ length: ticks }, (_, i) => {
-          const on = i < done;
+          const on = i < litTicks;
           return (
             <View
               key={`tick-${i}`}

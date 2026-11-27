@@ -16,6 +16,7 @@ import type { ClientManagementBundle } from "@/features/clients/types/clientMana
 import { KYC_DOC_LABELS } from "@/features/clients/types/clientManagement.types";
 import type { ClientRow } from "@/features/clients/services/clients.service";
 import { getLinkedOrgProfile } from "@/features/clients/services/clients.service";
+import { getSignedAvatarUrl } from "@/lib/avatarUpload";
 import { computeKycScore } from "@/features/clients/utils/clientManagement.util";
 import { formatCityStateLabel } from "@/lib/placeCityState.util";
 import { useOrganization } from "@/contexts/OrganizationContext";
@@ -108,24 +109,38 @@ export function ClientProfileScreen({ clientId, onBack }: Props) {
     avatarSeed: string | null;
   }>({ avatarUrl: null, avatarSeed: null });
 
+  const linkedOrgIdForAvatar =
+    (client?.is_integrated ?? Boolean(client?.linked_organization_id))
+      ? client?.linked_organization_id?.trim() || null
+      : null;
   useEffect(() => {
     let cancelled = false;
-    const linkedOrgId = client?.linked_organization_id?.trim() || null;
-    if (!linkedOrgId) {
-      setLinkedAvatar({ avatarUrl: null, avatarSeed: null });
-      return;
-    }
-    void getLinkedOrgProfile(linkedOrgId).then(({ profile }) => {
+    // Clear first so a previous customer's logo never shows for this one.
+    setLinkedAvatar({ avatarUrl: null, avatarSeed: null });
+    if (!linkedOrgIdForAvatar) return;
+    void (async () => {
+      const { profile } = await getLinkedOrgProfile(linkedOrgIdForAvatar);
+      const raw = (profile?.avatarUrl ?? "").trim();
+      // get_connection_partner_display may return a storage path (profiles.avatar_url);
+      // sign it like ClientDetailScreen does. Unsigned paths never reach <Image>.
+      const avatarUrl = !raw
+        ? null
+        : /^https?:\/\//i.test(raw)
+          ? raw
+          : await getSignedAvatarUrl(raw);
       if (cancelled) return;
       setLinkedAvatar({
-        avatarUrl: (profile?.avatarUrl ?? "").trim() || null,
+        avatarUrl: avatarUrl || null,
         avatarSeed: (profile?.avatarSeed ?? "").trim() || null,
       });
+    })().catch((e) => {
+      // Keep the client's own avatar / initials on failure.
+      console.warn("[ClientProfileScreen] linked org avatar failed", e);
     });
     return () => {
       cancelled = true;
     };
-  }, [client?.linked_organization_id]);
+  }, [linkedOrgIdForAvatar]);
 
   const warehouses = useMemo(
     () => (bundle ? mapWarehouses(bundle) : []),

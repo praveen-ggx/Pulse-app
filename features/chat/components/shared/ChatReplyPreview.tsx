@@ -1,6 +1,6 @@
 import { stripChatInlineMarkdown } from "@/features/chat/utils/chatInlineMarkdown.util";
 import { CornerUpLeft, X } from "lucide-react-native";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Pressable, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
 export type ReplyPreviewData = {
   messageId: string;
@@ -27,9 +27,16 @@ function summarizeReplyContent(data: ReplyPreviewData): string {
 }
 
 /** Strip shown inside the thread above the replied-to message body. */
-export function ChatReplyThreadStrip({ reply }: { reply: ReplyPreviewData }) {
-  return (
-    <View style={strip.wrap}>
+export function ChatReplyThreadStrip({
+  reply,
+  onPress,
+}: {
+  reply: ReplyPreviewData;
+  /** Jump to the original message. */
+  onPress?: () => void;
+}) {
+  const body = (
+    <>
       <View style={strip.bar} />
       <View style={strip.body}>
         <Text style={strip.sender} numberOfLines={1}>
@@ -39,7 +46,18 @@ export function ChatReplyThreadStrip({ reply }: { reply: ReplyPreviewData }) {
           {summarizeReplyContent(reply)}
         </Text>
       </View>
-    </View>
+    </>
+  );
+  if (!onPress) return <View style={strip.wrap}>{body}</View>;
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [strip.wrap, strip.pressable, pressed && strip.pressed]}
+      accessibilityRole="button"
+      accessibilityLabel={`Jump to message from ${reply.senderName}`}
+    >
+      {body}
+    </Pressable>
   );
 }
 
@@ -85,6 +103,15 @@ const strip = StyleSheet.create({
     gap: 7,
     marginBottom: 5,
   },
+  pressable: {
+    paddingVertical: 4,
+    paddingRight: 8,
+    borderRadius: 6,
+    backgroundColor: "rgba(15, 23, 42, 0.03)",
+    alignSelf: "flex-start",
+    maxWidth: 520,
+  },
+  pressed: { opacity: 0.7 },
   bar: {
     width: 2.5,
     borderRadius: 1.5,

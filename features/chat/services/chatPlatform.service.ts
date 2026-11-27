@@ -250,6 +250,30 @@ export async function toggleChatReaction(
   return (data ?? {}) as ChatReactionMap;
 }
 
+/**
+ * Aggregated reactions for a set of messages → { messageId: { emoji: userIds[] } }.
+ * Reads `chat_reactions` (RLS: thread members only), chunked to keep URLs short.
+ */
+export async function listChatReactions(
+  messageIds: string[],
+): Promise<Record<string, ChatReactionMap>> {
+  const ids = [...new Set(messageIds.filter((id) => id && !id.startsWith("optimistic-")))];
+  const out: Record<string, ChatReactionMap> = {};
+  for (let i = 0; i < ids.length; i += 100) {
+    const chunk = ids.slice(i, i + 100);
+    const { data, error } = await supabase()
+      .from("chat_reactions")
+      .select("message_id, user_id, emoji")
+      .in("message_id", chunk);
+    if (error) throw new Error(`Failed to load reactions: ${error.message}`);
+    for (const row of (data ?? []) as { message_id: string; user_id: string; emoji: string }[]) {
+      const map = (out[row.message_id] ??= {});
+      (map[row.emoji] ??= []).push(row.user_id);
+    }
+  }
+  return out;
+}
+
 export async function markChatConversationRead(
   conversationId: string,
   upTo?: string,

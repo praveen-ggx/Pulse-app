@@ -21,7 +21,7 @@ import {
 import type { TripRow } from "@/features/trips/services/trips.service";
 import { ROUTES } from "@/lib/routes";
 import FontAwesome from "@expo/vector-icons/FontAwesome";
-import { useRouter } from "expo-router";
+import { usePathname, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
@@ -63,6 +63,7 @@ export function DriverSelfReceivablesPanel({
 }: Props) {
   void _audience;
   const router = useRouter();
+  const pathname = usePathname();
   const summary = useMemo(() => summarizeDriverPartyReceivables(rows), [rows]);
   const hairline = isDark ? colors.borderSubtle ?? colors.border : Theme.borderLight;
   const [avatarByPartyId, setAvatarByPartyId] = useState<
@@ -185,7 +186,18 @@ export function DriverSelfReceivablesPanel({
                     borderBottomWidth: StyleSheet.hairlineWidth,
                   },
                 ]}
-                onPress={() => router.push(ROUTES.driverPartyReceivable(row.id))}
+                onPress={() => {
+                  // Replace if already inside a receivable so back never lands
+                  // on a stale/empty party screen under the new one.
+                  const href = ROUTES.driverPartyReceivable(row.id, {
+                    name: row.name,
+                  });
+                  if (String(pathname ?? "").includes("/receivable/")) {
+                    router.replace(href as never);
+                  } else {
+                    router.push(href as never);
+                  }
+                }}
                 activeOpacity={0.82}
                 accessibilityRole="button"
                 accessibilityLabel={`${row.name}, ${row.trips} trips${row.selfTrips > 0 ? `, +${row.selfTrips} self` : ""}, ${inr(row.due)} outstanding`}

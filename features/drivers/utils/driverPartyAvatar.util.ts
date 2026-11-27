@@ -188,6 +188,7 @@ export async function resolveDriverPartyAvatarMap(
         receivedByTripId,
         isFleetDispatched,
         row.id,
+        row.name,
       ).map((line) => line.trip);
       return { id: row.id, ...partyAvatarLookup(row.id, partyTrips) };
     });

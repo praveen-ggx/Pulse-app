@@ -78,7 +78,7 @@ export function VendorDocFileRow({
   return (
     <View style={[styles.row, last && styles.rowLast]}>
       <View style={styles.fileRow}>
-        <FontAwesome name={hasFile ? "file-text-o" : "file-o"} size={15} color={Theme.analyticsHeroBg} />
+        <FontAwesome name={hasFile ? "file-text-o" : "file-o"} size={15} color={Theme.accentGold} />
         <View style={styles.body}>
           <Text style={styles.title} numberOfLines={1}>
             {title}
@@ -102,7 +102,7 @@ export function VendorDocFileRow({
       </View>
       <View style={styles.actions}>
         {busy ? (
-          <LoadingIndicator size="small" color={Theme.analyticsHeroBg} />
+          <LoadingIndicator size="small" color={Theme.accentGold} />
         ) : (
           <>
             {hasFile && doc ? (
@@ -159,7 +159,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  actionPrimary: { backgroundColor: Theme.analyticsHeroBg },
+  actionPrimary: { backgroundColor: Theme.accentGold },
   actionGhost: {
     borderWidth: 1,
     borderColor: Theme.borderInput,
@@ -168,7 +168,7 @@ const styles = StyleSheet.create({
   actionPrimaryHover: { opacity: 0.9 },
   actionGhostHover: { backgroundColor: Theme.surface },
   actionPressed: { opacity: 0.82 },
-  actionPrimaryText: { fontSize: 12, fontWeight: "800", color: Theme.textOnPrimary },
+  actionPrimaryText: { fontSize: 12, fontWeight: "800", color: Theme.textPrimaryDark },
   actionGhostText: { fontSize: 12, fontWeight: "700", color: Theme.textPrimaryDark },
   actionDangerText: { color: Theme.negative },
 });

@@ -8,6 +8,7 @@
  *   • Desktop hover action toolbar (ChatMessageHoverActions)
  *   • Animated entry for new (Realtime) messages
  */
+import Theme from "@/constants/Theme";
 import { ChatPartyAvatar } from "@/features/chat/components/ChatPartyAvatar";
 import { ChatMessageContextMenu, ChatMessageHoverActions } from "@/features/chat/components/shared/ChatMessageContextMenu";
 import { ChatReactionsRow, type ChatReactions } from "@/features/chat/components/shared/ChatReactionsRow";
@@ -18,7 +19,7 @@ import {
 import { ChatReplyThreadStrip, type ReplyPreviewData } from "@/features/chat/components/shared/ChatReplyPreview";
 import type { SlackMessageGroupMeta } from "@/features/chat/utils/slackMessageGroup.util";
 import type { ResolvedPartyAvatarIdentity } from "@/lib/entityIdentity";
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Alert,
   Animated,
@@ -73,6 +74,16 @@ export type ChatSlackMessageRowProps = {
   onEdit?: (newContent: string) => void;
   /** Called when user confirms delete. */
   onDelete?: () => void;
+  /** Tap on the quoted reply strip — jump to the original message. */
+  onPressReplyPreview?: () => void;
+  /** Brief flash after jumping to this message from a reply quote. */
+  highlighted?: boolean;
+  /** The viewer is @mentioned in this message — Slack-style gold tint. */
+  mentionsMe?: boolean;
+  /** Attachment rendered under the text (document / PDF / photo card). */
+  attachment?: ReactNode;
+  /** Stable identity for `attachment` (memo comparator). */
+  attachmentKey?: string | null;
 };
 
 function ChatSlackMessageRowInner({
@@ -97,7 +108,12 @@ function ChatSlackMessageRowInner({
   isEdited,
   onEdit,
   onDelete,
+  onPressReplyPreview,
+  highlighted,
+  mentionsMe,
+  attachment,
 }: ChatSlackMessageRowProps) {
+  const hasText = content.trim().length > 0;
   const styles = variant === "desktop" ? deskSt : st;
   const avatarSize = variant === "desktop" ? SLACK_DESKTOP_AVATAR.message : SLACK_AVATAR.thread;
   const showHeader = group?.showHeader ?? true;
@@ -258,7 +274,7 @@ function ChatSlackMessageRowInner({
         {/* Reply preview strip above the message */}
         {replyPreview ? (
           <View style={{ paddingLeft: avatarSize + 6 }}>
-            <ChatReplyThreadStrip reply={replyPreview} />
+            <ChatReplyThreadStrip reply={replyPreview} onPress={onPressReplyPreview} />
           </View>
         ) : null}
 
@@ -277,6 +293,8 @@ function ChatSlackMessageRowInner({
             isContinuation ? styles.threadMsgRowContinuation : styles.threadMsgRowLead,
             group?.partyBreak && styles.threadMsgRowPartyBreak,
             hovered && (isDesktop ? rowHoverStyle : undefined),
+            mentionsMe && rowMentionStyle,
+            highlighted && rowJumpStyle,
             { position: "relative" as const },
           ]}
         >
@@ -310,7 +328,7 @@ function ChatSlackMessageRowInner({
                   </TouchableOpacity>
                 </View>
               </View>
-            ) : isJumboEmojiMessage(content) ? (
+            ) : !hasText ? null : isJumboEmojiMessage(content) ? (
               <ChatJumboEmojiMessage content={content} compact={showHeader} />
             ) : (
               <View>
@@ -328,6 +346,16 @@ function ChatSlackMessageRowInner({
                 ) : null}
               </View>
             )}
+            {attachment ?? null}
+            {onReact && reactions && Object.keys(reactions).length > 0 ? (
+              <ChatReactionsRow
+                reactions={reactions}
+                selfUserId={selfUserId}
+                onToggle={onReact}
+                variant={variant}
+                inline
+              />
+            ) : null}
           </View>
 
           {/* Desktop hover toolbar — floats top-right of the row, above the row */}
@@ -344,18 +372,6 @@ function ChatSlackMessageRowInner({
           ) : null}
         </Pressable>
 
-        {/* Reactions row */}
-        {onReact &&
-        reactions &&
-        Object.keys(reactions).length > 0 ? (
-          <ChatReactionsRow
-            reactions={reactions}
-            selfUserId={selfUserId}
-            onToggle={onReact}
-            avatarOffset={avatarSize + 6}
-            variant={variant}
-          />
-        ) : null}
       </Animated.View>
 
       {/* Mobile long-press context menu */}
@@ -399,6 +415,13 @@ export const ChatSlackMessageRow = memo(
     if (prev.userOrgLogoUrl !== next.userOrgLogoUrl) return false;
     if (prev.userName !== next.userName) return false;
     if (prev.replyPreview !== next.replyPreview) return false;
+    if (prev.highlighted !== next.highlighted) return false;
+    if (prev.mentionsMe !== next.mentionsMe) return false;
+    if ((prev.attachmentKey ?? null) !== (next.attachmentKey ?? null)) return false;
+    if (Boolean(prev.attachment) !== Boolean(next.attachment)) return false;
+    if (Boolean(prev.onReact) !== Boolean(next.onReact)) return false;
+    if (Boolean(prev.onReply) !== Boolean(next.onReply)) return false;
+    if (Boolean(prev.onPressReplyPreview) !== Boolean(next.onPressReplyPreview)) return false;
     // group: structural comparison of layout-affecting fields only.
     const pg = prev.group, ng = next.group;
     if ((pg == null) !== (ng == null)) return false;
@@ -411,6 +434,18 @@ export const ChatSlackMessageRow = memo(
     return true;
   },
 );
+
+const rowMentionStyle = {
+  backgroundColor: Theme.accentGoldMuted,
+  borderLeftWidth: 3,
+  borderLeftColor: Theme.accentGold,
+  borderRadius: 6,
+} as const;
+
+const rowJumpStyle = {
+  backgroundColor: Theme.brandBlueWashSubtle,
+  borderRadius: 6,
+} as const;
 
 const rowHoverStyle = {
   backgroundColor: "rgba(0,0,0,0.025)",

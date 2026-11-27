@@ -14,6 +14,7 @@ export {
   getClientByPhone,
   createClient,
   updateClient,
+  updateClientLogo,
   type ClientRow,
   type CreateClientData,
   type UpdateClientData,

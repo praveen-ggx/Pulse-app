@@ -17,9 +17,16 @@ import {
   type PartyRoleLabel,
 } from "@/lib/partyEntityAccent";
 import type { PartyEntityType } from "@/lib/partyAvatarDisplay";
-import { MapPin, Phone, Verified } from "lucide-react-native";
+import { Camera, MapPin, Phone, Verified } from "lucide-react-native";
 import type { ReactNode } from "react";
-import { Pressable, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import {
+  ActivityIndicator,
+  Pressable,
+  Text,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from "react-native";
 
 export type NetworkProfileInviteHeroProps = {
   name: string;
@@ -40,6 +47,9 @@ export type NetworkProfileInviteHeroProps = {
   metaChips?: { label: string }[];
   phone?: string | null;
   onPressPhone?: () => void;
+  /** Offline parties: tap avatar to update logo. */
+  onAvatarPress?: () => void;
+  avatarUploading?: boolean;
   avatarSize?: number;
   style?: StyleProp<ViewStyle>;
   footer?: ReactNode;
@@ -71,6 +81,8 @@ export function NetworkProfileInviteHero({
   metaChips,
   phone,
   onPressPhone,
+  onAvatarPress,
+  avatarUploading = false,
   avatarSize = 96,
   style,
   footer,
@@ -116,17 +128,42 @@ export function NetworkProfileInviteHero({
       <View style={[s.inviteBody, compact && compactS.inviteBody]}>
         <View style={[s.avatarLift, compact && compactS.avatarLift]}>
           <View style={{ position: "relative", alignItems: "center" }}>
-            <PartyEntityAvatarGlow accent={accent} size={resolvedAvatarSize}>
-              <PartyAvatar
-                name={name}
-                avatarUrl={avatarUrl}
-                avatarSeed={avatarSeed}
-                entityType={resolvedEntity}
-                size={resolvedAvatarSize}
-                borderStyle={{ borderWidth: 0 }}
-                style={{ borderWidth: 0 }}
-              />
-            </PartyEntityAvatarGlow>
+            <Pressable
+              onPress={onAvatarPress}
+              disabled={!onAvatarPress || avatarUploading}
+              accessibilityRole={onAvatarPress ? "button" : undefined}
+              accessibilityLabel={
+                onAvatarPress ? `Update ${name} logo` : undefined
+              }
+              style={({ pressed }) => [
+                pressed && onAvatarPress ? { opacity: 0.9 } : null,
+              ]}
+            >
+              <PartyEntityAvatarGlow accent={accent} size={resolvedAvatarSize}>
+                <PartyAvatar
+                  name={name}
+                  avatarUrl={avatarUrl}
+                  avatarSeed={avatarSeed}
+                  entityType={resolvedEntity}
+                  size={resolvedAvatarSize}
+                  borderStyle={{ borderWidth: 0 }}
+                  style={{ borderWidth: 0 }}
+                />
+              </PartyEntityAvatarGlow>
+              {onAvatarPress ? (
+                <View style={s.avatarCameraBadge} pointerEvents="none">
+                  {avatarUploading ? (
+                    <ActivityIndicator size="small" color={Theme.textOnPrimary} />
+                  ) : (
+                    <Camera
+                      size={compact ? 10 : 11}
+                      color={Theme.textOnPrimary}
+                      strokeWidth={2.4}
+                    />
+                  )}
+                </View>
+              ) : null}
+            </Pressable>
             {isKycVerified ? (
               <View style={s.verifiedDot} pointerEvents="none">
                 <Verified size={10} color={Theme.textOnPrimary} strokeWidth={2.6} />

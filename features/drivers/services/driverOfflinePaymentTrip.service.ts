@@ -21,6 +21,14 @@ import {
   applySelfAccountingMarkerToNotes,
   isSelfAccountingTrip,
 } from "@/features/drivers/utils/dcoTripPartyTag.util";
+import {
+  applyMemoBillToNotes,
+  normalizeTripDateYmd,
+  parseMemoBillFromNotes,
+  todayTripDateYmd,
+  tripDateYmdToIso,
+  type DriverMemoBillExtras,
+} from "@/features/drivers/utils/driverMemoBill.util";
 import { ensureDcoWorkspace } from "@/features/organization/services/organization.service";
 import { supabase } from "@/lib/supabase";
 import * as tripsService from "@/features/trips/services/trips.service";
@@ -38,12 +46,22 @@ export type CreateOfflinePaymentTripInput = {
   pickupLon?: number | null;
   dropLat?: number | null;
   dropLon?: number | null;
+  /** Trip / memo calendar day (YYYY-MM-DD). Defaults to today. */
+  tripDate?: string | null;
   book: OfflinePaymentTripBook;
   /** Preferred drivers.id when the caller already knows it. */
   driverId?: string | null;
   /** Indie book: org that owns the driver row used for trip insert. */
   organizationId?: string | null;
 };
+
+function resolveTipTimestamps(tripDate?: string | null): {
+  pickupDate: string;
+  atIso: string;
+} {
+  const pickupDate = normalizeTripDateYmd(tripDate) ?? todayTripDateYmd();
+  return { pickupDate, atIso: tripDateYmdToIso(pickupDate) };
+}
 
 export type CreateOfflinePaymentTripResult = {
   error: Error | null;
@@ -223,6 +241,7 @@ export async function createDriverOfflinePaymentTrip(
       pickup,
       drop,
       ...coords,
+      tripDate: input.tripDate ?? null,
       driverId: String(input.driverId ?? "").trim() || null,
     });
   }
@@ -236,6 +255,7 @@ export async function createDriverOfflinePaymentTrip(
     pickup,
     drop,
     ...coords,
+    tripDate: input.tripDate ?? null,
     driverId: String(input.driverId ?? "").trim() || null,
     organizationId: String(input.organizationId ?? "").trim() || null,
   });
@@ -253,6 +273,7 @@ async function createDcoSelfOfflineTrip(input: {
   pickupLon: number | null;
   dropLat: number | null;
   dropLon: number | null;
+  tripDate?: string | null;
   driverId: string | null;
 }): Promise<CreateOfflinePaymentTripResult> {
   const ws = await ensureDcoWorkspace();
@@ -285,7 +306,7 @@ async function createDcoSelfOfflineTrip(input: {
     };
   }
 
-  const now = new Date().toISOString();
+  const { pickupDate, atIso } = resolveTipTimestamps(input.tripDate);
   const notes = partyTagNotes({
     tagId,
     partyName: input.partyName,
@@ -303,9 +324,9 @@ async function createDcoSelfOfflineTrip(input: {
     client_name: input.partyName,
     client_price: input.yieldAmount,
     status: "completed",
-    started_at: now,
-    completed_at: now,
-    pickup_date: now.slice(0, 10),
+    started_at: atIso,
+    completed_at: atIso,
+    pickup_date: pickupDate,
     skipAssignmentConflictCheck: true,
     driver_id: input.driverId,
     notes,
@@ -373,6 +394,7 @@ async function createIndieOfflineTrip(input: {
   pickupLon: number | null;
   dropLat: number | null;
   dropLon: number | null;
+  tripDate?: string | null;
   driverId: string | null;
   organizationId: string | null;
 }): Promise<CreateOfflinePaymentTripResult> {
@@ -400,7 +422,7 @@ async function createIndieOfflineTrip(input: {
     partyId ||
     `offline:${input.partyName.toLowerCase().replace(/\s+/g, "-")}`;
 
-  const now = new Date().toISOString();
+  const { pickupDate, atIso } = resolveTipTimestamps(input.tripDate);
   const notes = partyTagNotes({
     tagId,
     partyName: input.partyName,
@@ -419,9 +441,9 @@ async function createIndieOfflineTrip(input: {
     client_name: input.partyName,
     client_price: input.yieldAmount,
     status: "completed",
-    started_at: now,
-    completed_at: now,
-    pickup_date: now.slice(0, 10),
+    started_at: atIso,
+    completed_at: atIso,
+    pickup_date: pickupDate,
     skipAssignmentConflictCheck: true,
     driver_id: actor.driverId,
     notes,
@@ -523,7 +545,8 @@ export async function updateDriverSelfAccountingTrip(input: {
   pickupLon?: number | null;
   dropLat?: number | null;
   dropLon?: number | null;
-}): Promise<{ error: Error | null }> {
+  tripDate?: string | null;
+}): Promise<{ error: Error | null; linkedMemoSynced?: boolean }> {
   const tripId = String(input.tripId ?? "").trim();
   const uid = String(input.userId ?? "").trim();
   const partyName = String(input.partyName ?? "").trim();
@@ -538,7 +561,30 @@ export async function updateDriverSelfAccountingTrip(input: {
   const tagId =
     (input.partyIdHint && isServerPartyId(input.partyIdHint) ? input.partyIdHint : null) ||
     `offline:${partyName.toLowerCase().replace(/\s+/g, "-")}`;
-  const notes = partyTagNotes({ tagId, partyName, yieldAmount });
+
+  const { data: existing, error: existingError } = await supabase()
+    .from("trips")
+    .select("notes")
+    .eq("id", tripId)
+    .or(`owner_user_id.eq.${uid},created_by_user_id.eq.${uid}`)
+    .is("deleted_at", null)
+    .maybeSingle();
+  if (existingError) return { error: new Error(existingError.message) };
+
+  const { pickupDate, atIso } = resolveTipTimestamps(input.tripDate);
+  let notes = partyTagNotes({ tagId, partyName, yieldAmount });
+  const priorMemo = parseMemoBillFromNotes(
+    (existing as { notes?: string | null } | null)?.notes,
+  );
+  let linkedMemoSynced = false;
+  if (priorMemo) {
+    // Omnichannel: tip date/party/yield stay the memo bill source of truth.
+    notes = applyMemoBillToNotes(notes, {
+      ...priorMemo,
+      issuedAt: atIso,
+    });
+    linkedMemoSynced = true;
+  }
 
   const { data, error } = await supabase()
     .from("trips")
@@ -551,6 +597,9 @@ export async function updateDriverSelfAccountingTrip(input: {
       pickup_lon: input.pickupLon ?? null,
       drop_lat: input.dropLat ?? null,
       drop_lon: input.dropLon ?? null,
+      pickup_date: pickupDate,
+      started_at: atIso,
+      completed_at: atIso,
       notes,
     })
     .eq("id", tripId)
@@ -561,7 +610,62 @@ export async function updateDriverSelfAccountingTrip(input: {
 
   if (error) return { error: new Error(error.message) };
   if (!data?.id) return { error: new Error("Could not update this Self tip.") };
-  return { error: null };
+  return { error: null, linkedMemoSynced };
+}
+
+/** Persist memo bill extras on a Self tip (keeps party + self markers intact). */
+export async function saveDriverSelfMemoBill(input: {
+  tripId: string;
+  userId: string;
+  extras: DriverMemoBillExtras;
+}): Promise<{ error: Error | null; tipDateSynced?: boolean }> {
+  const tripId = String(input.tripId ?? "").trim();
+  const uid = String(input.userId ?? "").trim();
+  if (!tripId || !uid) return { error: new Error("Missing tip.") };
+
+  const { data: existing, error: existingError } = await supabase()
+    .from("trips")
+    .select("id, notes, pickup_date")
+    .eq("id", tripId)
+    .or(`owner_user_id.eq.${uid},created_by_user_id.eq.${uid}`)
+    .is("deleted_at", null)
+    .maybeSingle();
+  if (existingError) return { error: new Error(existingError.message) };
+  if (!existing?.id) return { error: new Error("Could not find this Self tip.") };
+
+  const { pickupDate, atIso } = resolveTipTimestamps(
+    input.extras.issuedAt ??
+      (existing as { pickup_date?: string | null }).pickup_date,
+  );
+  const notes = applySelfAccountingMarkerToNotes(
+    applyMemoBillToNotes((existing as { notes?: string | null }).notes, {
+      ...input.extras,
+      issuedAt: atIso,
+    }),
+  );
+
+  const priorYmd = normalizeTripDateYmd(
+    (existing as { pickup_date?: string | null }).pickup_date,
+  );
+  const tipDateSynced = priorYmd !== pickupDate;
+
+  const { data, error } = await supabase()
+    .from("trips")
+    .update({
+      notes,
+      pickup_date: pickupDate,
+      started_at: atIso,
+      completed_at: atIso,
+    })
+    .eq("id", tripId)
+    .or(`owner_user_id.eq.${uid},created_by_user_id.eq.${uid}`)
+    .is("deleted_at", null)
+    .select("id")
+    .maybeSingle();
+
+  if (error) return { error: new Error(error.message) };
+  if (!data?.id) return { error: new Error("Could not save memo.") };
+  return { error: null, tipDateSynced };
 }
 
 export async function deleteDriverSelfAccountingTrip(input: {

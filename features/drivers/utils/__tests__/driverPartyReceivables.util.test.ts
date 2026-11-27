@@ -344,6 +344,114 @@ describe("tripReceivablePartyName", () => {
     });
   });
 
+  it("coalesces NVIDIA / Ajio Self tips onto the same party row by name", () => {
+    const nvidiaOps = trip({
+      id: "nv-op",
+      source: "manual",
+      operating_mode: "DCO",
+      client_id: "11111111-1111-4111-8111-111111111111",
+      client_name: "NVIDIA",
+      client_price: 10000,
+      notes: applyDcoPartyTagToNotes(null, {
+        id: "11111111-1111-4111-8111-111111111111",
+        name: "NVIDIA",
+        billed: 10000,
+        entered: true,
+      }),
+    });
+    const nvidiaSelfA = trip({
+      id: "nv-self-a",
+      source: "manual",
+      operating_mode: "DCO",
+      client_name: "NVIDIA",
+      client_price: 25000,
+      notes: applySelfAccountingMarkerToNotes(
+        applyDcoPartyTagToNotes(null, {
+          id: "offline:nvidia",
+          name: "NVIDIA",
+          billed: 25000,
+        }),
+      ),
+    });
+    const nvidiaSelfB = trip({
+      id: "nv-self-b",
+      source: "manual",
+      operating_mode: "DCO",
+      client_name: "NVIDIA",
+      client_price: 2000,
+      notes: applySelfAccountingMarkerToNotes(
+        applyDcoPartyTagToNotes(null, {
+          id: "offline:nvidia-pending",
+          name: "NVIDIA",
+          billed: 2000,
+        }),
+      ),
+    });
+    const ajioOps = trip({
+      id: "aj-op",
+      source: "manual",
+      operating_mode: "DCO",
+      client_id: "22222222-2222-4222-8222-222222222222",
+      client_name: "Ajio",
+      client_price: 8000,
+      notes: applyDcoPartyTagToNotes(null, {
+        id: "22222222-2222-4222-8222-222222222222",
+        name: "Ajio",
+        billed: 8000,
+        entered: true,
+      }),
+    });
+    const ajioSelf = trip({
+      id: "aj-self",
+      source: "manual",
+      operating_mode: "DCO",
+      client_name: "Ajio",
+      client_price: 20000,
+      notes: applySelfAccountingMarkerToNotes(
+        applyDcoPartyTagToNotes(null, {
+          id: "offline:ajio",
+          name: "Ajio",
+          billed: 20000,
+        }),
+      ),
+    });
+
+    const rows = buildDriverPartyReceivables(
+      [nvidiaOps, nvidiaSelfA, nvidiaSelfB, ajioOps, ajioSelf],
+      {},
+      () => false,
+    );
+    expect(rows.map((r) => r.name).sort()).toEqual(["Ajio", "NVIDIA"]);
+    const nvidia = rows.find((r) => r.name === "NVIDIA");
+    const ajio = rows.find((r) => r.name === "Ajio");
+    expect(nvidia).toMatchObject({
+      trips: 1,
+      selfTrips: 2,
+      billed: 37000,
+    });
+    expect(ajio).toMatchObject({
+      trips: 1,
+      selfTrips: 1,
+      billed: 28000,
+    });
+    // Prefer UUID id so party detail deep-links stay stable.
+    expect(nvidia?.id).toBe("shipper:11111111-1111-4111-8111-111111111111");
+    expect(ajio?.id).toBe("shipper:22222222-2222-4222-8222-222222222222");
+
+    const nvidiaLines = tripsForDriverParty(
+      [nvidiaOps, nvidiaSelfA, nvidiaSelfB, ajioOps, ajioSelf],
+      {},
+      () => false,
+      nvidia!.id,
+      nvidia!.name,
+    );
+    expect(nvidiaLines.map((l) => l.trip.id).sort()).toEqual([
+      "nv-op",
+      "nv-self-a",
+      "nv-self-b",
+    ]);
+  });
+
   it("does not treat tagged DCO offline trips as Self without the marker", () => {
     const tagged = trip({
       id: "op-dco",
@@ -497,6 +605,7 @@ describe("offline flow — driver-entered amount only", () => {
       {},
       () => false,
       "shipper:c-9",
+      "Ravi Traders",
     );
     expect(line).toMatchObject({ billed: 1000, received: 0, due: 1000 });
   });
@@ -507,6 +616,7 @@ describe("offline flow — driver-entered amount only", () => {
       {},
       () => false,
       "shipper:c-9",
+      "Ravi Traders",
     );
     expect(line).toMatchObject({ billed: 0, received: 0, due: 0 });
   });
@@ -517,6 +627,7 @@ describe("offline flow — driver-entered amount only", () => {
       { o3: 2000 },
       () => false,
       "shipper:c-9",
+      "Ravi Traders",
     );
     expect(line).toMatchObject({ billed: 2000, received: 2000, due: 0 });
   });
@@ -527,6 +638,7 @@ describe("offline flow — driver-entered amount only", () => {
       { o4: 600 },
       () => false,
       "shipper:c-9",
+      "Ravi Traders",
     );
     expect(line).toMatchObject({ billed: 1000, received: 600, due: 400 });
   });

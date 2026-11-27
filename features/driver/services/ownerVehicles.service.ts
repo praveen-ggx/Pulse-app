@@ -156,3 +156,22 @@ export function ownerVehicleSubtitle(
   const bits = [makeModel || v.vehicle_type, v.capacity].filter(Boolean);
   return bits.join(' · ') || 'Owner vehicle';
 }
+
+/** Memo / Self tip preset: vehicle type · registration number. */
+export function ownerVehicleMemoLabel(
+  v: Pick<
+    OwnerVehicleRow,
+    | 'vehicle_number'
+    | 'vehicle_type'
+    | 'vehicle_brand'
+    | 'vehicle_model'
+    | 'capacity'
+  >,
+): string {
+  const number = ownerVehicleTitle(v);
+  const type = String(v.vehicle_type ?? '').trim();
+  if (type && number) return `${type} · ${number}`;
+  if (number) return number;
+  const sub = ownerVehicleSubtitle(v);
+  return sub !== 'Owner vehicle' ? sub : number;
+}

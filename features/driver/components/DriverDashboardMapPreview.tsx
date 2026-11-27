@@ -140,8 +140,21 @@ export function DriverDashboardMapPreview({
           </View>
         </View>
         {onPressExpand ? (
-          <View style={[styles.expandBtn, { borderColor }]}>
-            <Maximize2 size={14} color={textColor} strokeWidth={2.2} />
+          <View style={styles.footerActions}>
+            <View
+              style={[
+                styles.previewRouteChip,
+                {
+                  backgroundColor: Theme.driverEmeraldMuted,
+                  borderColor: Theme.driverEmerald,
+                },
+              ]}
+            >
+              <Text style={styles.previewRouteChipText}>Preview</Text>
+            </View>
+            <View style={[styles.expandBtn, { borderColor }]}>
+              <Maximize2 size={14} color={textColor} strokeWidth={2.2} />
+            </View>
           </View>
         ) : null}
       </View>
@@ -204,6 +217,23 @@ const styles = StyleSheet.create({
   footerText: { flex: 1, minWidth: 0, gap: 1 },
   title: { fontSize: 13, fontWeight: "700" },
   subtitle: { fontSize: 11, fontWeight: "500" },
+  footerActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  previewRouteChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  previewRouteChipText: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: Theme.driverEmerald,
+    letterSpacing: 0.2,
+  },
   expandBtn: {
     width: 32,
     height: 32,

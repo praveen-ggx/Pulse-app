@@ -9,9 +9,14 @@ import { useDocumentPreview } from "./DocumentPreviewModal";
 interface DocumentShareCardProps {
   message: TripMessageRow;
   isOwn: boolean;
+  /**
+   * Rendered inside a Slack-style row (avatar + name/time header already shown):
+   * left-aligned card only, no own/peer alignment or duplicate timestamp.
+   */
+  inline?: boolean;
 }
 
-export function DocumentShareCard({ message, isOwn }: DocumentShareCardProps) {
+export function DocumentShareCard({ message, isOwn, inline = false }: DocumentShareCardProps) {
   const display = useMemo(() => resolveDocumentShareDisplay(message), [message]);
   const [linkUri, setLinkUri] = useState<string | null>(null);
   const [opening, setOpening] = useState(false);
@@ -49,6 +54,20 @@ export function DocumentShareCard({ message, isOwn }: DocumentShareCardProps) {
       setOpening(false);
     }
   };
+
+  if (inline) {
+    return (
+      <>
+        <ChatSlackDocumentAttachment
+          display={display}
+          isOwn={isOwn}
+          onPress={handleOpen}
+          opening={opening}
+        />
+        {previewNode}
+      </>
+    );
+  }
 
   return (
     <View style={[s.wrap, isOwn ? s.wrapOwn : s.wrapOther]}>

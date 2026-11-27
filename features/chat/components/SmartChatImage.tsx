@@ -46,9 +46,13 @@ import {
 } from "../utils/fitImageInViewport.util";
 import { WEB_APP_VIEWPORT_STYLE } from "@/lib/webViewportHeight";
 import { chatPreviewFetchForDisplay } from "../utils/chatPreviewTransform.util";
+import {
+  CHAT_MEDIA_CARD_PREVIEW_H,
+  chatMediaCardWidth,
+} from "../utils/chatMediaCardSize.util";
 
 const PLACEHOLDER_TINT = "rgba(148, 163, 184, 0.35)";
-const THUMB_DISPLAY_H = 180;
+const THUMB_DISPLAY_H = CHAT_MEDIA_CARD_PREVIEW_H;
 const THUMB_RESIZE = "contain" as const;
 
 /** Lightbox max edge — keep in sync with {@link resolveChatImageFullDisplayUrl} default. */
@@ -80,7 +84,7 @@ export function SmartChatImage({
   thumbQuality: thumbQualityProp,
 }: SmartChatImageProps) {
   const { width: screenW } = useWindowDimensions();
-  const displayW = Math.min(340, Math.max(240, screenW * 0.68));
+  const displayW = chatMediaCardWidth(screenW);
   const fetch = useMemo(
     () => chatPreviewFetchForDisplay(displayW, THUMB_DISPLAY_H, THUMB_RESIZE),
     [displayW],

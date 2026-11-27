@@ -152,6 +152,8 @@ export function Avatar({
             contentFit={resizeMode}
             recyclingKey={guardUri ?? undefined}
             style={[styles.img, { borderRadius: br }]}
+            // Google OAuth avatars (lh3.googleusercontent.com) 403 when Referer is set.
+            {...({ referrerPolicy: 'no-referrer' } as object)}
             onError={() => {
               onGuardError();
               setImgError(true);

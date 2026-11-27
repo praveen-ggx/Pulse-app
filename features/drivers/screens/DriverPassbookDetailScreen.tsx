@@ -30,6 +30,7 @@ import {
 } from '@/features/drivers/utils/driverUtils.util';
 import { buildCompensationSalaryLines } from '@/features/drivers/utils/driverInviteOffer.util';
 import { resolveDriverOrgAvatarUri } from '@/features/drivers/utils/resolveDriverOrgAvatar.util';
+import { driverTripCardKindLabel } from '@/features/drivers/domain/driverTripDimensions';
 import {
   buildDriverTripNumberMap,
   getDriverTripDisplayNumber,
@@ -1454,6 +1455,7 @@ export default function DriverPassbookDetailScreen() {
                             onPress={() =>
                               setLedgerReceiptPreview({
                                 statusLabel: "Payment received",
+                                tags: [driverTripCardKindLabel(trip, true)],
                                 title: "Transaction",
                                 amount: receivedAmt,
                                 isIn: true,

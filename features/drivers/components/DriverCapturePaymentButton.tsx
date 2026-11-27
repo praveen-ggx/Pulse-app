@@ -115,11 +115,11 @@ const styles = StyleSheet.create({
     borderRadius: 9,
   },
   btnBlock: {
-    flex: 1,
+    flex: 1.35,
     alignSelf: "stretch",
-    minHeight: 36,
+    minHeight: 40,
     minWidth: 0,
-    borderRadius: 10,
+    borderRadius: 12,
     paddingHorizontal: 12,
   },
   inner: {

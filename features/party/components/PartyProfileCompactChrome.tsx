@@ -108,9 +108,18 @@ type Props = {
   model: PartyProfileChromeModel;
   onBack?: () => void;
   chatAction?: ReactNode;
+  /** Offline client/supplier: tap logo to upload. */
+  onAvatarPress?: () => void;
+  avatarUploading?: boolean;
 };
 
-export function PartyProfileCompactChrome({ model, onBack, chatAction }: Props) {
+export function PartyProfileCompactChrome({
+  model,
+  onBack,
+  chatAction,
+  onAvatarPress,
+  avatarUploading,
+}: Props) {
   const accent = partyAccentFromConnectionRole(model.roleLabel);
   const statItems = model.metrics.map((m) => ({
     label: m.label.toUpperCase(),
@@ -152,6 +161,8 @@ export function PartyProfileCompactChrome({ model, onBack, chatAction }: Props) 
           verificationState={model.verificationState}
           showVerificationTags={model.showVerificationTags !== false}
           metaChips={model.metaChips}
+          onAvatarPress={onAvatarPress}
+          avatarUploading={avatarUploading}
           avatarSize={68}
           compact
           style={inviteS.card}

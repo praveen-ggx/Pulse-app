@@ -35,7 +35,7 @@ export default function TripDetailRoute() {
   };
 
   return (
-    <SelfManagedTripReceiptGate tripId={parsed.tripId} onClose={safeBack}>
+    <SelfManagedTripReceiptGate tripId={parsed.tripId} onClose={safeBack} scope="org">
       <Suspense fallback={<LazySuspenseInlineFallback message="Loading trip…" />}>
         <TripDetailScreen {...screenProps} />
       </Suspense>

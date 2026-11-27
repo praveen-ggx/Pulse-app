@@ -967,7 +967,7 @@ const styles = StyleSheet.create({
   },
   mapChip: {
     backgroundColor: Theme.driverEmeraldMuted,
-    borderColor: 'rgba(4,120,87,0.28)',
+    borderColor: Theme.driverEmeraldBorderSoft,
   },
   navigateChipText: {
     fontSize: 11,

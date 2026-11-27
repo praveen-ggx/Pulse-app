@@ -400,6 +400,12 @@ export const Theme = {
   driverEmeraldMutedText: "rgba(4,120,87,0.52)",
   driverEmeraldMutedText2: "rgba(4,120,87,0.62)",
   driverEmeraldBorderSoft: "rgba(4,120,87,0.28)",
+  /** POD completion hero (dark emerald): place chip fill + mint rim / subtitle. */
+  driverHeroChipBg: "rgba(255,255,255,0.12)",
+  driverHeroMintBorder: "rgba(167,243,208,0.35)",
+  driverHeroMintText: "rgba(167,243,208,0.88)",
+  /** Milestone how-to modal: "next" card when the milestone is ready. */
+  milestoneNextReadyBg: "rgba(16,185,129,0.12)",
   /** Deep forest green (TRIPS. wordmark) — trip card footer strip */
   driverForest: "#336F5A",
   driverOnForest: "#FFFFFF",

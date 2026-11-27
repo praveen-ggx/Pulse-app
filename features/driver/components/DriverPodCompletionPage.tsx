@@ -245,16 +245,21 @@ export function DriverPodCompletionPage({
       progressFill.value = 0.5;
       return;
     }
+    // Entrance plays once per open — not again when canComplete flips mid-flow.
     enterProgress.value = 0;
     enterProgress.value = withTiming(1, {
       duration: 420,
       easing: Easing.out(Easing.cubic),
     });
+  }, [visible, enterProgress, pulse, stepPulse, progressFill]);
+
+  useEffect(() => {
+    if (!visible) return;
     progressFill.value = withTiming(canComplete ? 1 : 0.66, {
       duration: 520,
       easing: Easing.out(Easing.cubic),
     });
-  }, [visible, canComplete, enterProgress, pulse, stepPulse, progressFill]);
+  }, [visible, canComplete, progressFill]);
 
   useEffect(() => {
     if (!visible || canComplete) {
@@ -370,7 +375,7 @@ export function DriverPodCompletionPage({
               accessibilityLabel="Back to map"
               hitSlop={8}
             >
-              <ChevronLeft size={20} color="#fff" strokeWidth={2.4} />
+              <ChevronLeft size={20} color={Theme.textOnPrimary} strokeWidth={2.4} />
               <Text style={styles.backText}>Map</Text>
             </TouchableOpacity>
             <View style={styles.headerCenter}>
@@ -414,7 +419,7 @@ export function DriverPodCompletionPage({
                   ]}
                 >
                   {done ? (
-                    <Check size={11} color="#fff" strokeWidth={3} />
+                    <Check size={11} color={Theme.textOnPrimary} strokeWidth={3} />
                   ) : (
                     <Text
                       style={[
@@ -697,9 +702,9 @@ export function DriverPodCompletionPage({
                     style={styles.primaryActionGradient}
                   >
                     {actionBusy ? (
-                      <LoadingIndicator size="small" color="#fff" />
+                      <LoadingIndicator size="small" color={Theme.textOnPrimary} />
                     ) : (
-                      <FontAwesome name={copy.actionIcon} size={15} color="#fff" />
+                      <FontAwesome name={copy.actionIcon} size={15} color={Theme.textOnPrimary} />
                     )}
                     <Text style={styles.primaryActionText} numberOfLines={1}>
                       {actionBusy ? copy.actionBusyLabel : copy.action}
@@ -799,12 +804,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: 'rgba(255,255,255,0.12)',
+    backgroundColor: Theme.driverHeroChipBg,
     borderRadius: 999,
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(167,243,208,0.35)',
+    borderColor: Theme.driverHeroMintBorder,
   },
   placeChipText: {
     flexShrink: 1,
@@ -815,7 +820,7 @@ const styles = StyleSheet.create({
   heroSubtitle: {
     fontSize: 12,
     fontWeight: '600',
-    color: 'rgba(167,243,208,0.88)',
+    color: Theme.driverHeroMintText,
     lineHeight: 17,
   },
   journeyCard: {

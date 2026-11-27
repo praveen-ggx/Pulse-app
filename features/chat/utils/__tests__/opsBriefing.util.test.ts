@@ -1,6 +1,8 @@
 import {
   LOADING_CHANNEL_KEY,
   formatDwellLabel,
+  humanizeYardRemark,
+  formatOpsReportStamp,
   hoursBetween,
   isLoadingYardStatus,
   loadingDwellStartedAt,
@@ -21,6 +23,26 @@ describe("opsBriefing.util", () => {
     expect(briefing?.channelKey).toBe("daily-sales");
     expect(briefing?.sales?.grand.trips).toBeGreaterThan(0);
     expect(briefing?.fileName).toContain("2026-11-28");
+    expect(briefing?.systemLine).toBe("Sales file updated");
+    expect(briefing?.dateLabel).toContain("28 Nov 2026");
+    expect(briefing?.dateLabel).toContain("IST");
+  });
+
+  it("stamps the report day in IST with the build clock", () => {
+    expect(
+      formatOpsReportStamp("2026-11-28", new Date("2026-11-28T03:04:00+05:30")),
+    ).toBe("28 Nov 2026 · 3:04 AM IST");
+  });
+
+  it("turns machine trip notes into a yard remark", () => {
+    expect(
+      humanizeYardRemark(
+        "[BISIM|in_progress]2026-10-24T07:21:09.940Z||[Sivakozhunthu|assigned]",
+      ),
+    ).toBe("Sivakozhunthu · assigned · 24 Oct");
+    expect(humanizeYardRemark("Labour shortage at plant")).toBe(
+      "Labour shortage at plant",
+    );
   });
 
   it("parses a loading watch list", () => {

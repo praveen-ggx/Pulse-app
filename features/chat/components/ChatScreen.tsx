@@ -10369,10 +10369,41 @@ function NetworkDetailPanel({
               );
             }
             const m = item;
+            const shareMeta = (m.metadata ?? null) as Record<string, unknown> | null;
+            const docShare = isChatDocumentShareMessage({
+              message_type: "text",
+              content: m.content,
+              metadata: shareMeta,
+            });
+            const docRow = docShare
+              ? ({
+                  id: m.id,
+                  content: m.content,
+                  metadata: shareMeta,
+                  created_at: m.timestamp,
+                  message_type: "document_share",
+                  sender_name:
+                    m.senderId === "dispatcher-1" ? null : selectedNet.partnerName,
+                } as TripMessageRow)
+              : null;
+            const tripLabel = String(shareMeta?.trip_label ?? "").trim();
+            const partyName = String(shareMeta?.party_name ?? "").trim();
             return (
               <ChatBubble
                 isOwn={m.senderId === "dispatcher-1"}
-                content={m.content}
+                content={
+                  docRow
+                    ? tripLabel
+                      ? `${tripLabel}${partyName ? ` · ${partyName}` : ""}`
+                      : ""
+                    : m.content
+                }
+                attachment={
+                  docRow ? (
+                    <DocumentShareCard message={docRow} isOwn={m.senderId === "dispatcher-1"} inline />
+                  ) : undefined
+                }
+                attachmentKey={docRow ? `${m.id}|${String(shareMeta?.storage_path ?? "")}` : null}
                 timestamp={m.timestamp}
                 senderName={m.senderId !== "dispatcher-1" ? selectedNet.partnerName : undefined}
                 peerAvatar={

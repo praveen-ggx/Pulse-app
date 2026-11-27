@@ -12,6 +12,7 @@ import {
   type BulkPodPartyKind,
   type BulkPodTripRow,
 } from "@/features/tripCompliance/utils/bulkHardCopyPod.util";
+import { signCompliancePreviewUrl } from "@/features/tripCompliance/services/complianceDocumentView.service";
 import { COMPLIANCE_TRIP_DOC_PICKER_TYPES } from "@/features/tripCompliance/utils/complianceTripDocumentFormat.util";
 import { pulseHardCopyFileName } from "@/features/tripCompliance/utils/podVerificationDocuments.util";
 import { HardCopyPodDateField } from "@/features/trips/components/trip-detail/HardCopyPodDateField";
@@ -24,7 +25,8 @@ import {
   VaultDraftPreviewBlock,
   type VaultDraftPreviewItem,
 } from "@/features/trips/components/trip-detail/VaultDraftPreviewBlock";
-import { VAULT_DOC_MAX_BYTES, VAULT_DOC_MAX_MB } from "@/features/trips/components/trip-detail/tripDocTypes";
+import { VaultDocThumb } from "@/features/trips/components/trip-detail/VaultDocThumb";
+import { isPdfTripDoc, VAULT_DOC_MAX_BYTES, VAULT_DOC_MAX_MB } from "@/features/trips/components/trip-detail/tripDocTypes";
 import type { ComplianceTripSummary } from "@/features/tripCompliance/tripCompliance.types";
 import {
   courierDispatchDateError,
@@ -44,11 +46,12 @@ import { captureOrPickImage } from "@/lib/media/captureImage.util";
 import { useQueryClient } from "@tanstack/react-query";
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
-import { Camera, Package, Upload, X } from "lucide-react-native";
+import { Camera, Search, Upload, X } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Image,
   Modal,
   Platform,
   Pressable,
@@ -201,6 +204,7 @@ export function LogBulkPodModal({
   const [kind, setKind] = useState<BulkPodPartyKind>("supplier");
   const [partyId, setPartyId] = useState<string | null>(null);
   const [partyQuery, setPartyQuery] = useState("");
+  const [tripQuery, setTripQuery] = useState("");
   const [courierName, setCourierName] = useState("");
   const [awbNumber, setAwbNumber] = useState("");
   const [dispatchDate, setDispatchDate] = useState("");
@@ -225,6 +229,7 @@ export function LogBulkPodModal({
     setKind("supplier");
     setPartyId(null);
     setPartyQuery("");
+    setTripQuery("");
     setCourierName("");
     setAwbNumber("");
     setDispatchDate("");
@@ -265,6 +270,17 @@ export function LogBulkPodModal({
       ),
     [kind, organizationId, partyId, summaries, supplierNameByTripId],
   );
+
+  const visibleTrips = useMemo(() => {
+    const q = tripQuery.trim().toLowerCase();
+    if (!q) return trips;
+    return trips.filter((row) =>
+      [row.tripNumber, row.tripId, row.lrLabel, row.route, row.clientName, row.vehicle]
+        .join(" ")
+        .toLowerCase()
+        .includes(q),
+    );
+  }, [tripQuery, trips]);
 
   const tripIdsKey = trips.map((row) => row.tripId).join(",");
   useEffect(() => {
@@ -496,7 +512,7 @@ export function LogBulkPodModal({
                     : step === "party"
                       ? "Choose the supplier or driver."
                       : step === "trips"
-                        ? "Select trips, then upload a hard-copy POD on each trip — one at a time."
+                        ? "Search a trip, then attach its POD. LR and the upload sit on the same row."
                         : `Photograph the POD for trip ${Math.min(captureIndex + 1, captureTrips.length)} of ${captureTrips.length}, then move to the next.`}
               </Text>
             </View>
@@ -704,25 +720,49 @@ export function LogBulkPodModal({
 
           {step === "trips" ? (
             <View style={styles.body}>
+              <View style={styles.searchRow}>
+                <Search size={14} color={Theme.textMuted} />
+                <TextInput
+                  value={tripQuery}
+                  onChangeText={setTripQuery}
+                  placeholder="Search trip id, LR, or route"
+                  placeholderTextColor={Theme.textMuted}
+                  style={styles.searchField}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  accessibilityLabel="Search trips by trip id, LR number, or route"
+                />
+              </View>
               <View style={[styles.tripHead, compact && styles.tripHeadCompact]}>
                 <Text style={styles.section}>
                   {selectedIds.length} of {trips.length} selected
+                  {tripQuery.trim() ? ` · ${visibleTrips.length} shown` : ""}
                 </Text>
                 <Pressable
                   onPress={() =>
-                    setSelectedIds((current) =>
-                      current.length === trips.length ? [] : trips.map((row) => row.tripId),
-                    )
+                    setSelectedIds((current) => {
+                      const visibleIds = visibleTrips.map((row) => row.tripId);
+                      const allOn =
+                        visibleIds.length > 0 && visibleIds.every((id) => current.includes(id));
+                      if (allOn) return current.filter((id) => !visibleIds.includes(id));
+                      return [...new Set([...current, ...visibleIds])];
+                    })
                   }
                   accessibilityRole="button"
                 >
                   <Text style={styles.link}>
-                    {selectedIds.length === trips.length ? "Clear" : "Select all"}
+                    {visibleTrips.length > 0 &&
+                    visibleTrips.every((row) => selectedIds.includes(row.tripId))
+                      ? "Clear"
+                      : "Select all"}
                   </Text>
                 </Pressable>
               </View>
               <ScrollView style={styles.list} keyboardShouldPersistTaps="handled">
-                {trips.map((row) => {
+                {visibleTrips.length === 0 ? (
+                  <Text style={styles.empty}>No trips match that search.</Text>
+                ) : null}
+                {visibleTrips.map((row) => {
                   const files = filesByTrip[row.tripId] ?? [];
                   const selected = selectedIds.includes(row.tripId);
                   return (
@@ -731,9 +771,7 @@ export function LogBulkPodModal({
                     row={row}
                     selected={selected}
                     files={files}
-                    selectedFileId={tripSelectedId[row.tripId] ?? null}
                     busy={saving}
-                    compact={compact}
                     onToggle={() => toggleTrip(row.tripId)}
                     onUpload={() => {
                       if (!selected) toggleTrip(row.tripId);
@@ -756,9 +794,6 @@ export function LogBulkPodModal({
                               }));
                             });
                           }
-                    }
-                    onSelectFile={(id) =>
-                      setTripSelectedId((current) => ({ ...current, [row.tripId]: id }))
                     }
                     onRemoveFile={(id) => {
                       const file = files.find((item) => item.id === id);
@@ -1007,90 +1042,131 @@ export function LogBulkPodModal({
   );
 }
 
+function LrPreviewThumb({
+  storagePath,
+  fileName,
+}: {
+  storagePath: string | null;
+  fileName: string | null;
+}) {
+  const [uri, setUri] = useState<string | null>(null);
+  useEffect(() => {
+    if (!storagePath) return;
+    let live = true;
+    void signCompliancePreviewUrl({ storagePath, source: "compliance" }).then((url) => {
+      if (live) setUri(url);
+    });
+    return () => {
+      live = false;
+    };
+  }, [storagePath]);
+  const pdf = isPdfTripDoc({ fileName, storagePath });
+  return (
+    <View style={styles.thumbSlot} accessibilityLabel="LR preview">
+      <Text style={styles.thumbCap}>LR</Text>
+      <View style={styles.thumbFrame}>
+        {storagePath ? (
+          <VaultDocThumb
+            uri={uri}
+            isPdf={pdf}
+            fileName={fileName}
+            style={styles.thumbFill}
+            documentKey={storagePath}
+            sizing="cover"
+          />
+        ) : (
+          <Text style={styles.thumbEmpty}>—</Text>
+        )}
+      </View>
+    </View>
+  );
+}
+
 function TripPickRow({
   row,
   selected,
   files,
-  selectedFileId,
   busy,
-  compact,
   onToggle,
   onUpload,
   onCamera,
-  onSelectFile,
   onRemoveFile,
 }: {
   row: BulkPodTripRow;
   selected: boolean;
   files: DraftFile[];
-  selectedFileId: string | null;
   busy: boolean;
-  compact: boolean;
   onToggle: () => void;
   onUpload: () => void;
   onCamera?: () => void;
-  onSelectFile: (id: string) => void;
   onRemoveFile: (id: string) => void;
 }) {
-  const captured = files.length > 0;
+  const captured = files[0] ?? null;
+  const podPdf = captured
+    ? isPdfTripDoc({ fileName: captured.fileName, mimeType: captured.mimeType })
+    : false;
   return (
     <View style={[styles.tripCard, selected && styles.rowOn]}>
       <Pressable
         onPress={onToggle}
-        style={styles.rowMain}
+        style={styles.tickHit}
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked: selected }}
+      >
+        <View style={[styles.tick, selected && styles.tickOn]} />
+      </Pressable>
+      <LrPreviewThumb storagePath={row.lrStoragePath} fileName={row.lrFileName} />
+      <Pressable
+        onPress={onToggle}
+        style={styles.rowCopy}
         accessibilityRole="button"
         accessibilityState={{ selected }}
       >
-        <View style={[styles.tick, selected && styles.tickOn]} />
-        <View style={styles.rowCopy}>
-          <Text style={styles.rowTitle}>{row.tripNumber}</Text>
-          <Text style={styles.rowMeta}>
-            {row.clientName} · {row.route}
-          </Text>
-          <Text style={styles.rowMeta}>
-            {row.vehicle} · LR {row.lrLabel}
-            {captured ? " · POD captured" : " · Upload this trip"}
-          </Text>
-        </View>
-        {onCamera ? (
-          <Pressable
-            onPress={onCamera}
-            style={[styles.rowIconBtn, captured && styles.rowIconBtnOn]}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel={`Take POD photo for ${row.tripNumber}`}
-          >
-            <Camera size={14} color={captured ? Theme.buttonDarkText : Theme.textPrimaryDark} />
-          </Pressable>
-        ) : null}
-        <Pressable
-          onPress={onUpload}
-          style={[styles.rowIconBtn, captured && styles.rowIconBtnOn]}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel={`Upload hard-copy POD for ${row.tripNumber}`}
-        >
-          <Upload size={14} color={captured ? Theme.buttonDarkText : Theme.textPrimaryDark} />
-        </Pressable>
-        <View style={styles.rowIconBtn} accessibilityElementsHidden>
-          <Package size={14} color={Theme.textMuted} />
+        <Text style={styles.rowTitle} numberOfLines={1}>
+          {row.tripNumber}
+        </Text>
+        <Text style={styles.rowMeta} numberOfLines={1}>
+          {row.route}
+        </Text>
+        <Text style={styles.rowMeta} numberOfLines={1}>
+          LR {row.lrLabel}
+          {row.vehicle && row.vehicle !== "Pending" ? ` · ${row.vehicle}` : ""}
+        </Text>
+      </Pressable>
+      <Pressable
+        onPress={onUpload}
+        onLongPress={captured ? () => onRemoveFile(captured.id) : undefined}
+        style={styles.thumbSlot}
+        accessibilityRole="button"
+        accessibilityLabel={`Upload hard-copy POD for ${row.tripNumber}`}
+      >
+        <Text style={styles.thumbCap}>{captured ? "POD" : "Upload"}</Text>
+        <View style={[styles.thumbFrame, !captured && styles.thumbFrameEmpty]}>
+          {captured && !podPdf ? (
+            <Image source={{ uri: captured.uri }} style={styles.thumbFill} />
+          ) : captured ? (
+            <Text style={styles.thumbEmpty}>PDF</Text>
+          ) : (
+            <Upload size={14} color={Theme.textPrimaryDark} />
+          )}
+          {files.length > 1 ? (
+            <View style={styles.thumbCount}>
+              <Text style={styles.thumbCountText}>{files.length}</Text>
+            </View>
+          ) : null}
         </View>
       </Pressable>
-      {selected ? (
-        <VaultDraftPreviewBlock
-          items={toPreviewItems(files)}
-          selectedId={selectedFileId}
-          busy={busy}
-          density="card"
-          emptyLabel={
-            compact && onCamera
-              ? "Take a photo or upload the POD for this trip only"
-              : "Upload the hard-copy POD for this trip only"
-          }
-          onSelect={onSelectFile}
-          onRemove={onRemoveFile}
-          onAdd={onUpload}
-        />
+      {onCamera ? (
+        <Pressable
+          onPress={onCamera}
+          disabled={busy}
+          style={styles.camBtn}
+          hitSlop={6}
+          accessibilityRole="button"
+          accessibilityLabel={`Photograph POD for ${row.tripNumber}`}
+        >
+          <Camera size={14} color={Theme.textPrimaryDark} />
+        </Pressable>
       ) : null}
     </View>
   );
@@ -1106,8 +1182,8 @@ const styles = StyleSheet.create({
   },
   card: {
     width: "100%",
-    maxWidth: 720,
-    maxHeight: "100%",
+    maxWidth: 640,
+    maxHeight: "86%",
     flex: 1,
     backgroundColor: Theme.cardWhite,
     borderRadius: 16,
@@ -1187,15 +1263,84 @@ const styles = StyleSheet.create({
     marginBottom: 8,
     minHeight: 44,
   },
-  tripCard: {
-    gap: 10,
-    paddingVertical: 10,
-    paddingHorizontal: 10,
+  searchRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    minHeight: 36,
     borderRadius: 10,
     borderWidth: 1,
     borderColor: Theme.complianceTripCardBorder,
-    marginBottom: 8,
-    minHeight: 44,
+    paddingHorizontal: 10,
+    backgroundColor: Theme.compliancePageBg,
+  },
+  searchField: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 34,
+    fontSize: 13,
+    color: Theme.textPrimaryDark,
+    paddingVertical: 0,
+  },
+  tripCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: Theme.complianceTripCardBorder,
+    marginBottom: 6,
+  },
+  tickHit: {
+    width: 28,
+    height: 36,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  thumbSlot: { width: 44, alignItems: "center", gap: 2 },
+  thumbCap: {
+    fontSize: 8,
+    fontWeight: "700",
+    letterSpacing: 0.4,
+    color: Theme.textMuted,
+    textTransform: "uppercase",
+  },
+  thumbFrame: {
+    width: 40,
+    height: 40,
+    borderRadius: 8,
+    overflow: "hidden",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: Theme.compliancePageBg,
+    borderWidth: 1,
+    borderColor: Theme.complianceTripCardBorder,
+  },
+  thumbFrameEmpty: { borderStyle: "dashed" },
+  thumbFill: { width: 40, height: 40 },
+  thumbEmpty: { fontSize: 10, fontWeight: "700", color: Theme.textMuted },
+  thumbCount: {
+    position: "absolute",
+    right: 2,
+    bottom: 2,
+    minWidth: 14,
+    height: 14,
+    borderRadius: 7,
+    paddingHorizontal: 3,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: Theme.buttonDark,
+  },
+  thumbCountText: { fontSize: 8, fontWeight: "700", color: Theme.buttonDarkText },
+  camBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: Theme.complianceIconWash,
   },
   rowOn: { borderColor: Theme.complianceTripCardSelectedBorder, backgroundColor: Theme.complianceSelectedWash },
   rowMain: {

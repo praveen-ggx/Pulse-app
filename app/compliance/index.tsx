@@ -357,6 +357,18 @@ function TableQueueScroll({
 const DECLINE_KEY_REUSE_MS = 2 * 60 * 1000;
 const ADVANCE_PROCESSED_TONE = COMPLIANCE_STAGE_TONE.advance_payment_processed;
 
+type SettlementDebitSlice = "all" | "no_debit" | "debit";
+
+/** POD charges already saved with extra debit, with none, or not classified yet. */
+function settlementDebitKind(
+  summary: ComplianceTripSummary,
+): "debit" | "no_debit" | "open" {
+  const pod = summary.hardCopyPod;
+  if (pod.hasDebit) return "debit";
+  if (pod.noDebit || (pod.chargesSaved && !pod.hasDebit)) return "no_debit";
+  return "open";
+}
+
 const EXPORT_MONEY_HEADER = /amount|price|advance|tds|margin|charge|cost/i;
 
 function complianceSheetColumns(headers: readonly string[]) {
@@ -507,6 +519,8 @@ export default function ComplianceScreen() {
   );
   /** Subtabs under Settlement: All / Balance Pending / Settled. */
   const [settlementSlice, setSettlementSlice] = useState<"all" | "pending" | "settled">("all");
+  /** Settlement Verification: trips with a POD debit vs trips saved with no debit. */
+  const [settlementDebitSlice, setSettlementDebitSlice] = useState<SettlementDebitSlice>("all");
   /** When stage changes via Reject, keep the Declined by finance subtab (effect would otherwise reset to All). */
   const pendingSliceAfterStageRef = useRef<"all" | "hold" | "finance_declined" | "rejected" | null>(null);
   const verifiedSliceAfterStageRef = useRef<"all" | "verified" | "compliance" | "pending_docs" | null>(null);
@@ -520,7 +534,10 @@ export default function ComplianceScreen() {
     else if (verifiedIntent) setVerifiedSlice(verifiedIntent);
     if (stage !== "hard_copy_pod_received") setPodSlice("all");
     if (stage !== "finance_verified") setAdvancePaySlice("pending");
-    if (stage !== "balance_pending") setSettlementSlice("all");
+    if (stage !== "balance_pending") {
+      setSettlementSlice("all");
+      setSettlementDebitSlice("all");
+    }
     if (stage !== "pending_for_docs") setPendingTransitSlice("in_transit");
   }, [stage]);
   const userPickedStageRef = useRef(false);
@@ -600,6 +617,17 @@ export default function ComplianceScreen() {
     () => (stage === "balance_pending" ? filtered.filter((s) => s.stage === "payment_settled") : []),
     [filtered, stage],
   );
+  const settlementDebitCounts = useMemo(() => {
+    const counts = { all: 0, no_debit: 0, debit: 0 };
+    if (stage !== "balance_pending") return counts;
+    for (const summary of filtered) {
+      const kind = settlementDebitKind(summary);
+      if (kind === "debit") counts.debit += 1;
+      else if (kind === "no_debit") counts.no_debit += 1;
+      counts.all += 1;
+    }
+    return counts;
+  }, [filtered, stage]);
   const awaitingPodCounts = useMemo(() => null, []);
   const podReceivedCounts = useMemo(() => {
     if (stage !== "pod_received") return null;
@@ -619,7 +647,10 @@ export default function ComplianceScreen() {
       setAwaitingPodSubview("all");
     }
     if (next !== "pod_received") setPodReceivedSubview("all");
-    if (next !== "balance_pending") setSettlementSlice("all");
+    if (next !== "balance_pending") {
+      setSettlementSlice("all");
+      setSettlementDebitSlice("all");
+    }
   }, [setStage]);
   const courierLrOptions = useMemo(() => {
     if (stage !== "hard_copy_pod_received") return [];
@@ -1048,9 +1079,19 @@ export default function ComplianceScreen() {
       return filtered.filter(tripStillInPodReceived);
     }
     if (stage === "balance_pending") {
-      if (settlementSlice === "pending") return settlementPendingPool;
-      if (settlementSlice === "settled") return settlementSettledPool;
-      return filtered;
+      const pool =
+        settlementSlice === "pending"
+          ? settlementPendingPool
+          : settlementSlice === "settled"
+            ? settlementSettledPool
+            : filtered;
+      if (settlementDebitSlice === "debit") {
+        return pool.filter((summary) => settlementDebitKind(summary) === "debit");
+      }
+      if (settlementDebitSlice === "no_debit") {
+        return pool.filter((summary) => settlementDebitKind(summary) === "no_debit");
+      }
+      return pool;
     }
     return filtered;
   }, [
@@ -1063,6 +1104,7 @@ export default function ComplianceScreen() {
     podPendingPool,
     podReceivedSubview,
     podSlice,
+    settlementDebitSlice,
     settlementPendingPool,
     settlementSettledPool,
     settlementSlice,
@@ -1189,6 +1231,13 @@ export default function ComplianceScreen() {
         { autoLeave: ["all"] },
       );
       if (next !== settlementSlice) setSettlementSlice(next);
+      const debitNext = firstTabWithCards(
+        settlementDebitCounts,
+        ["all", "no_debit", "debit"] as const,
+        settlementDebitSlice,
+        { autoLeave: ["all"] },
+      );
+      if (debitNext !== settlementDebitSlice) setSettlementDebitSlice(debitNext);
     }
   }, [
     advancePaidPool.length,
@@ -1208,6 +1257,8 @@ export default function ComplianceScreen() {
     podReceivedSubview,
     podSlice,
     search,
+    settlementDebitCounts,
+    settlementDebitSlice,
     settlementPendingPool.length,
     settlementSettledPool.length,
     settlementSlice,
@@ -1474,7 +1525,39 @@ export default function ComplianceScreen() {
         />
       );
     }
-    // Settlement Verification / Final Settlement are separate tabs: no sub-filter.
+    if (stage === "balance_pending") {
+      return (
+        <ComplianceSegmentedFilter
+          embedded={embedded}
+          compact
+          cardDense={cardDense}
+          hubUnderline={hubUnderline}
+          value={settlementDebitSlice}
+          counts={settlementDebitCounts}
+          options={[
+            {
+              id: "all",
+              label: "All",
+              a11yLabel: "All settlement trips",
+              dot: null,
+            },
+            {
+              id: "no_debit",
+              label: "No debit",
+              a11yLabel: "Trips with no POD debit",
+              dot: COMPLIANCE_STAGE_TONE.compliance_verified.fg,
+            },
+            {
+              id: "debit",
+              label: "Debit",
+              a11yLabel: "Trips with a POD debit",
+              dot: COMPLIANCE_STAGE_TONE.balance_pending.fg,
+            },
+          ]}
+          onChange={setSettlementDebitSlice}
+        />
+      );
+    }
     return null;
   };
   const hasQueueSubFilter =
@@ -1483,7 +1566,8 @@ export default function ComplianceScreen() {
     stage === "compliance_verified" ||
     stage === "finance_verified" ||
     stage === "hard_copy_pod_received" ||
-    stage === "pod_received";
+    stage === "pod_received" ||
+    stage === "balance_pending";
 
   /** Cards: queue subfilter above the trip list. Table: under stage chips. Verified has no subfilter. */
   const cardsListHeader = useMemo(() => {
@@ -1533,6 +1617,8 @@ export default function ComplianceScreen() {
     podReceivedPool.length,
     advancePaySlice,
     advancePaidPool.length,
+    settlementDebitSlice,
+    settlementDebitCounts,
     settlementSlice,
     settlementPendingPool.length,
     settlementSettledPool.length,
@@ -1578,6 +1664,7 @@ export default function ComplianceScreen() {
         podSlice,
         advancePaySlice,
         settlementSlice,
+        settlementDebitSlice,
         awaitingPodSubview,
         podReceivedSubview,
         search.trim(),
@@ -1591,6 +1678,7 @@ export default function ComplianceScreen() {
       podReceivedSubview,
       podSlice,
       search,
+      settlementDebitSlice,
       settlementSlice,
       stage,
       tableDateSort,
@@ -1841,6 +1929,8 @@ export default function ComplianceScreen() {
     if (stage === "finance_verified") extra.push(advancePaySlice === "paid" ? "Paid" : "Pending");
     if (stage === "balance_pending" && settlementSlice === "pending") extra.push("Balance Pending");
     if (stage === "balance_pending" && settlementSlice === "settled") extra.push("Settled");
+    if (stage === "balance_pending" && settlementDebitSlice === "no_debit") extra.push("No debit");
+    if (stage === "balance_pending" && settlementDebitSlice === "debit") extra.push("Debit");
     const message = complianceTableExportMessage({
       count: rows.length,
       filterLabel: complianceQueueLabel(stage),
@@ -1868,6 +1958,7 @@ export default function ComplianceScreen() {
     pendingSlice,
     podReceivedSubview,
     podSlice,
+    settlementDebitSlice,
     settlementSlice,
     hideCommercials,
     search,
@@ -2166,7 +2257,11 @@ export default function ComplianceScreen() {
                             ? "No trips without a soft-copy POD."
                             : stage === "hard_copy_pod_received"
                               ? "No trips awaiting hard-copy POD."
-                                : stage === "balance_pending" && settlementSlice === "pending"
+                                : stage === "balance_pending" && settlementDebitSlice === "no_debit"
+                                  ? "No trips saved with no debit."
+                                  : stage === "balance_pending" && settlementDebitSlice === "debit"
+                                    ? "No trips with a POD debit."
+                                    : stage === "balance_pending" && settlementSlice === "pending"
                                   ? "No trips in Balance Pending."
                                   : stage === "balance_pending" && settlementSlice === "settled"
                                     ? "No settled trips."

@@ -4,7 +4,13 @@ import Theme from "@/constants/Theme";
 import { partyPageChrome } from "@/features/party/components/partyProfilePageChrome";
 import { CornerUpLeft, SmilePlus } from "lucide-react-native";
 import { useState } from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import {
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type GestureResponderEvent,
+} from "react-native";
 
 export type ChatReactions = Record<string, string[]>;
 
@@ -16,6 +22,8 @@ type ReactionEntry = {
 
 const RAIL_H = 24;
 const EMOJI_PX = 13;
+const MOBILE_RAIL_H = 36;
+const MOBILE_EMOJI_PX = 18;
 
 function parseReactions(
   reactions: ChatReactions | null | undefined,
@@ -63,6 +71,11 @@ export function ChatReactionsRow({
   if (entries.length === 0 && !showAdd && !onReply) return null;
 
   const compact = variant === "desktop";
+  const railH = compact ? 26 : MOBILE_RAIL_H;
+  const emojiPx = compact ? 15 : MOBILE_EMOJI_PX;
+  const stop = (event: GestureResponderEvent) => {
+    event.stopPropagation();
+  };
 
   return (
     <View
@@ -76,15 +89,18 @@ export function ChatReactionsRow({
       ]}
     >
       {entries.map((entry) => (
-        <TouchableOpacity
+        <Pressable
           key={entry.emoji}
           style={[
             styles.chip,
+            { height: railH, borderRadius: railH / 2 },
             compact && styles.chipCompact,
             entry.hasOwn ? styles.chipOwn : styles.chipDefault,
           ]}
-          onPress={() => onToggle(entry.emoji)}
-          activeOpacity={0.78}
+          onPress={(event) => {
+            stop(event);
+            onToggle(entry.emoji);
+          }}
           accessibilityRole="button"
           accessibilityLabel={`${entry.emoji} ${entry.count} reaction${entry.count > 1 ? "s" : ""}`}
         >
@@ -93,7 +109,7 @@ export function ChatReactionsRow({
               emoji={entry.emoji}
               size="xs"
               loop={false}
-              style={styles.emojiGlyph}
+              style={[styles.emojiGlyph, { fontSize: emojiPx, lineHeight: emojiPx + 2 }]}
             />
           </View>
           <Text
@@ -105,19 +121,20 @@ export function ChatReactionsRow({
           >
             {entry.count}
           </Text>
-        </TouchableOpacity>
+        </Pressable>
       ))}
       {showAdd && picking ? (
-        <View style={styles.picker}>
+        <View style={[styles.picker, { height: railH, borderRadius: railH / 2 }]}>
           {CHAT_QUICK_REACTION_EMOJIS.map((emoji) => (
-            <TouchableOpacity
+            <Pressable
               key={emoji}
-              style={styles.pickerBtn}
-              onPress={() => {
+              style={[styles.pickerBtn, { width: railH, height: railH }]}
+              hitSlop={4}
+              onPress={(event) => {
+                stop(event);
                 setPicking(false);
                 onToggle(emoji);
               }}
-              activeOpacity={0.7}
               accessibilityRole="button"
               accessibilityLabel={`React ${emoji}`}
             >
@@ -125,44 +142,48 @@ export function ChatReactionsRow({
                 emoji={emoji}
                 size="xs"
                 loop={false}
-                style={styles.emojiGlyph}
+                style={[styles.emojiGlyph, { fontSize: emojiPx, lineHeight: emojiPx + 2 }]}
               />
-            </TouchableOpacity>
+            </Pressable>
           ))}
         </View>
       ) : showAdd ? (
-        <TouchableOpacity
-          style={[styles.add, compact && styles.addCompact]}
-          onPress={() => setPicking(true)}
-          activeOpacity={0.78}
+        <Pressable
+          style={[styles.add, { height: railH, minWidth: railH, borderRadius: railH / 2 }, compact && styles.addCompact]}
+          onPress={(event) => {
+            stop(event);
+            setPicking(true);
+          }}
           accessibilityRole="button"
           accessibilityLabel="Add reaction"
         >
           <SmilePlus
-            size={12}
+            size={compact ? 12 : 16}
             color={Theme.textMutedDemo}
             strokeWidth={2.2}
           />
           {labeled && entries.length === 0 ? (
             <Text style={styles.chipLabel}>React</Text>
           ) : null}
-        </TouchableOpacity>
+        </Pressable>
       ) : null}
       {onReply ? (
-        <TouchableOpacity
-          style={[styles.add, compact && styles.addCompact]}
-          onPress={onReply}
-          activeOpacity={0.78}
+        <Pressable
+          style={[styles.add, { height: railH, minWidth: railH, borderRadius: railH / 2 }, compact && styles.addCompact]}
+          onPress={(event) => {
+            stop(event);
+            onReply();
+          }}
           accessibilityRole="button"
           accessibilityLabel="Reply"
         >
           <CornerUpLeft
-            size={11}
+            size={compact ? 12 : 16}
             color={Theme.textMutedDemo}
             strokeWidth={2.2}
           />
           {labeled ? <Text style={styles.chipLabel}>Reply</Text> : null}
-        </TouchableOpacity>
+        </Pressable>
       ) : null}
     </View>
   );

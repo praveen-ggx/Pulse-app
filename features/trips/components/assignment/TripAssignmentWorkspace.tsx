@@ -670,12 +670,25 @@ export function TripAssignmentWorkspace({
 
         <View style={aws.dialogBody}>
           <View style={aws.dialogVehicleLead}>
-            <Text style={aws.dialogEyebrow}>
-              {panelScope === "vehicle" ? "Vehicle on this trip" : "Working vehicle"}
-            </Text>
-            <Text style={aws.dialogVehiclePlate} numberOfLines={1}>
-              {vehicleDisplayLabel}
-            </Text>
+            <View style={aws.dialogVehicleIdentity}>
+              <PartyAvatar
+                name={vehicleDisplayLabel}
+                entityType="vehicle"
+                initialsColorSeed={vehicleDisplayLabel || tripLabel}
+                avatarUrl={vehicleAvatarUrl}
+                avatarSeed={vehicleAvatarSeed}
+                size={40}
+                shape="rounded"
+              />
+              <View style={aws.dialogVehicleCopy}>
+                <Text style={aws.dialogEyebrow}>
+                  {panelScope === "vehicle" ? "Vehicle on this trip" : "Working vehicle"}
+                </Text>
+                <Text style={aws.dialogVehiclePlate} numberOfLines={1}>
+                  {vehicleDisplayLabel}
+                </Text>
+              </View>
+            </View>
             {vehicleTypeLabel || vehicleCapacityLabel || vehicleMakeLabel ? (
               <View style={aws.dialogSpecRow}>
                 {vehicleTypeLabel ? (

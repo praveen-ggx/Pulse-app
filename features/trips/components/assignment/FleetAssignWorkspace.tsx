@@ -905,6 +905,14 @@ export function FleetAssignWorkspace({
         driverAvatarSeed={selectedDriver?.avatar_seed ?? null}
         vehicleDisplayLabel={vehicleDisplayLabel}
         vehicleCategory={vehicleTypeDisplay}
+        vehicleTypeLabel={vehicleTypeDisplay}
+        vehicleCapacityLabel={selectedVehicle?.capacity?.trim() || null}
+        vehicleMakeLabel={
+          [selectedVehicle?.vehicle_brand, selectedVehicle?.vehicle_model]
+            .map((part) => part?.trim())
+            .filter(Boolean)
+            .join(" ") || null
+        }
         vehicleAvatarUrl={selectedVehicle?.avatar_url ?? null}
         vehicleAvatarSeed={selectedVehicle?.avatar_seed ?? null}
         fulfillmentMode="ASSET"

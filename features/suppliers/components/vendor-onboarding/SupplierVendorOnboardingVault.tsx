@@ -21,6 +21,7 @@ import {
 
 import { LoadingIndicator } from "@/components/LoadingIndicator";
 import Theme from "@/constants/Theme";
+import { partyPageChrome } from "@/features/party/components/partyProfilePageChrome";
 import { useWebLayoutWidth } from "@/lib/useWebLayoutWidth";
 import {
   getSupplierKycDocuments,
@@ -1588,14 +1589,11 @@ const styles = StyleSheet.create({
   workspace: { flexDirection: "row", alignItems: "flex-start", gap: 12, width: "100%" },
   workspaceStack: { flexDirection: "column", flexWrap: "nowrap", width: "100%", minWidth: 0 },
   sideNav: {
-    width: 220,
+    width: 228,
     flexShrink: 0,
-    padding: 8,
+    padding: 10,
     gap: 4,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: Theme.borderInput,
-    backgroundColor: Theme.cardWhite,
+    ...partyPageChrome.card,
   },
   sideNavMobile: {
     width: "100%",
@@ -1619,41 +1617,32 @@ const styles = StyleSheet.create({
   },
   navChip: {
     flexShrink: 0,
-    minHeight: 34,
-    paddingHorizontal: 12,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: Theme.borderInput,
-    backgroundColor: Theme.surface,
+    minHeight: 22,
+    paddingHorizontal: 8,
+    borderRadius: 11,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+    backgroundColor: Theme.screenBackground,
     justifyContent: "center",
   },
   navChipOn: {
-    backgroundColor: Theme.analyticsHeroBg,
-    borderColor: Theme.analyticsHeroBg,
+    backgroundColor: Theme.textPrimaryDark,
+    borderColor: Theme.textPrimaryDark,
   },
-  navChipText: { fontSize: 12, fontWeight: "700", color: Theme.textPrimaryDark },
-  navChipTextOn: { color: Theme.textOnPrimary },
-  sideLabel: {
-    fontSize: 10,
-    fontWeight: "800",
-    color: Theme.textMuted,
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
+  navChipText: partyPageChrome.pillText,
+  navChipTextOn: { ...partyPageChrome.pillText, color: Theme.textOnPrimary },
+  sideLabel: { ...partyPageChrome.label, paddingHorizontal: 8, paddingVertical: 4 },
   navList: { gap: 4 },
   navItem: {
-    minHeight: 34,
+    minHeight: 28,
     paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
+    borderRadius: 11,
     justifyContent: "center",
   },
-  navItemOn: { backgroundColor: Theme.analyticsHeroBg },
+  navItemOn: { backgroundColor: Theme.textPrimaryDark },
   navItemHover: { backgroundColor: Theme.surface },
-  navItemText: { fontSize: 12, fontWeight: "700", color: Theme.textPrimaryDark },
-  navItemTextOn: { color: Theme.textOnPrimary },
+  navItemText: partyPageChrome.pillText,
+  navItemTextOn: { ...partyPageChrome.pillText, color: Theme.textOnPrimary },
 
   panel: { flex: 1, minWidth: 0, gap: 8 },
   panelNarrow: { width: "100%", flexGrow: 0, flexShrink: 0 },
@@ -1675,12 +1664,9 @@ const styles = StyleSheet.create({
   cardFull: { flexBasis: "100%", width: "100%" },
 
   formCard: {
-    padding: 12,
-    gap: 8,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: Theme.borderInput,
-    backgroundColor: Theme.cardWhite,
+    padding: 14,
+    gap: 10,
+    ...partyPageChrome.card,
   },
   cardTitleRow: {
     flexDirection: "row",

@@ -1712,6 +1712,7 @@ export function CounterpartyProfileSystemCard({
         <PartyProfileCompactChrome
           model={identityChrome}
           onBack={onClose}
+          horizontalInset={pagePad}
         />
       ) : (
       <View style={[styles.viewStickyHeader, isPage && styles.viewStickyHeaderPage]}>
@@ -2054,6 +2055,7 @@ export function CounterpartyProfileSystemCard({
             <PartyProfileCompactChrome
               model={identityChrome}
               onBack={onClose}
+              horizontalInset={pagePad}
             />
           </View>
         ) : null}

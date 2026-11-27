@@ -92,7 +92,7 @@ export function ChatAnimatedEmoji({
   });
 
   return (
-    <Animated.View style={animatedStyle}>
+    <Animated.View pointerEvents="none" style={animatedStyle}>
       <Text
         style={[
           {

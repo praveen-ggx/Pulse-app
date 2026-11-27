@@ -132,6 +132,36 @@ export function istCalendarDate(d = new Date()): string {
   }).format(d);
 }
 
+/** Last complete IST day. A report opened on the 28th closes on the 27th. */
+export function previousIstCalendarDate(d = new Date()): string {
+  const today = istCalendarDate(d);
+  const noon = new Date(`${today}T12:00:00+05:30`);
+  return istCalendarDate(new Date(noon.getTime() - 24 * 60 * 60 * 1000));
+}
+
+export function formatSalesThroughLabel(iso: string): string {
+  const day = String(iso ?? "").trim().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return day || "this date";
+  return new Intl.DateTimeFormat("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "Asia/Kolkata",
+  }).format(new Date(`${day}T12:00:00+05:30`));
+}
+
+/** "1 Nov – 27 Nov 2026" for the month-to-date window. */
+export function formatSalesPeriodLabel(monthStart: string, through: string): string {
+  const start = formatSalesThroughLabel(monthStart);
+  const end = formatSalesThroughLabel(through);
+  const startYear = start.match(/\d{4}$/)?.[0];
+  const endYear = end.match(/\d{4}$/)?.[0];
+  if (startYear && startYear === endYear) {
+    return `${start.replace(/ \d{4}$/, "")} – ${end}`;
+  }
+  return `${start} – ${end}`;
+}
+
 /** IST calendar day from a date-only or timestamptz stamp. */
 export function istDayFromStamp(iso: string | null | undefined): string | null {
   const t = String(iso ?? "").trim();
@@ -236,6 +266,7 @@ export type DailySalesTripInput = {
   pickup_date?: string | null;
   created_at?: string | null;
   status?: string | null;
+  sale_rate_basis?: string | null;
 };
 
 export type DailySalesHubInput = {
@@ -273,6 +304,8 @@ export function tripSalesRevenue(trip: DailySalesTripInput): number {
   if (Number.isFinite(price) && price > 0) return price;
   const rate = Number(trip.sale_unit_rate);
   const tons = Number(trip.load_tons);
+  const basis = String(trip.sale_rate_basis ?? "").trim().toLowerCase();
+  if (basis === "per_trip" && Number.isFinite(rate) && rate > 0) return rate;
   if (Number.isFinite(rate) && rate > 0 && Number.isFinite(tons) && tons > 0) {
     return rate * tons;
   }
@@ -411,7 +444,7 @@ export function buildDailySalesReportFromTrips(
     note:
       grand.trips === 0
         ? "No trips booked or picked up this month yet."
-        : "Live MTD. Region follows the client's hub. Doc is platform fee and does not change margin.",
+        : `Sales for ${formatSalesPeriodLabel(monthStart, through)}. Every trip booked or picked up in that window is included — open and delivered — except cancelled. Region follows the client's hub.`,
     grand,
     today: {
       trips: today.trips,

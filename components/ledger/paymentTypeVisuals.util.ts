@@ -42,6 +42,74 @@ const DEFAULT_VISUAL: PaymentTypeVisual = {
   Icon: Package,
 };
 
+/** One-line chip label. Full name stays on the collapsed summary and the button label. */
+export function ledgerPaymentTypeStripLabel(kind: string): string {
+  switch (kind) {
+    case "Trip Payment":
+      return "Trip";
+    case "Advance Payment":
+    case "Advance from Client":
+    case "Advance":
+    case "advance":
+      return "Advance";
+    case "Partial Payment":
+      return "Partial";
+    case "Balance Payment":
+    case "settlement":
+      return "Balance";
+    case "Extra Charges":
+      return "Extra";
+    case "Detention Charges":
+      return "Detention";
+    case "Cancellation Charges":
+      return "Cancel";
+    case "Commission":
+    case "DRIVER COMMISSION":
+      return "Commission";
+    case "Penalty":
+      return "Penalty";
+    case "Adjustment":
+    case "adjustment":
+      return "Adjust";
+    case "Other":
+      return "Other";
+    case "salary":
+      return "Salary";
+    case "reimbursement":
+      return "Reimburse";
+    case "bonus":
+      return "Bonus";
+    case "deduction":
+      return "Deduct";
+    case "SUPPLIER PAYMENT":
+    case "DRIVER SALARY":
+    case "SUPPLIER COST":
+      return "Payout";
+    case "Fuel":
+      return "Fuel";
+    case "Toll":
+      return "Toll";
+    case "Maintenance":
+      return "Maintain";
+    case "Repair":
+      return "Repair";
+    case "Tyre":
+      return "Tyre";
+    case "Insurance":
+      return "Insure";
+    case "Permit / Tax":
+      return "Permit";
+    case "Parking":
+      return "Parking";
+    case "Cleaning":
+      return "Clean";
+    default: {
+      const word = kind.trim().split(/\s+/)[0] ?? kind;
+      return word.length > 12 ? `${word.slice(0, 10)}` : word || "Other";
+    }
+  }
+}
+
 /** Semantic colours + glyphs for ledger payment-type chips. */
 export function ledgerPaymentTypeVisual(kind: string): PaymentTypeVisual {
   switch (kind) {

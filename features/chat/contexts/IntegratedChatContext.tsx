@@ -37,6 +37,8 @@ export interface DirectMessage {
   isRead: boolean;
   /** Client-only optimistic send lane (sending / failed). */
   deliveryStatus?: "sending" | "sent" | "failed";
+  /** Document share and other payloads. Needed to open a file preview. */
+  metadata?: Record<string, unknown> | null;
   /** WhatsApp-style quoted preview (e.g. replied-to story). */
   replyPreview?: {
     messageId: string;
@@ -178,6 +180,7 @@ function toIntegratedChat(
       senderId: m.sender_org_id === currentOrgId ? "dispatcher-1" : "partner-1",
       content: m.content,
       timestamp: m.created_at,
+      metadata: m.metadata ?? null,
       isRead: m.is_read_by_other,
       deliveryStatus:
         m.delivery_status === "failed"

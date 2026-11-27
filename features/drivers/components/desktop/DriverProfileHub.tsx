@@ -2,20 +2,24 @@
  * Driver profile hub — Counterparty-style chrome; existing Overview / Compliance / Finance content.
  */
 import Theme from "@/constants/Theme";
+import Layout from "@/constants/Layout";
 import {
   clientProfileStyles as cpStyles,
   hubStyles as styles,
 } from "@/features/clients/components/desktop/clientProfileHub.styles";
 import { DriverProfileOverviewPanel } from "@/features/drivers/components/desktop/DriverProfileOverviewPanel";
-import { partnerProfileDashboardStyles as party } from "@/features/drivers/components/partnerProfileDashboard.styles";
 import type { DriverRow } from "@/features/drivers/services/drivers.service";
 import { profileHubLayoutStyles as mobile } from "@/features/party/components/profileHubLayout.styles";
+import {
+  PartyProfileCompactChrome,
+  publicEntityToChromeModel,
+} from "@/features/party/components/PartyProfileCompactChrome";
 import { useProfileHubCompact } from "@/features/party/hooks/useProfileHubCompact";
+import { driverToPublicEntity } from "@/features/public-profile/mappers";
 import { useLayoutInsets } from "@/lib/layoutInsets";
-import FontAwesome from "@expo/vector-icons/FontAwesome";
 import { Wallet } from "lucide-react-native";
-import { useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { useMemo, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useRouter } from "expo-router";
 
 type DriverProfileTab = "overview" | "compliance" | "finance";
@@ -46,7 +50,21 @@ export function DriverProfileHub({
   const router = useRouter();
   const compact = useProfileHubCompact();
   const layoutInsets = useLayoutInsets();
+  const { width: windowWidth } = useWindowDimensions();
+  const isWide = windowWidth >= 720;
+  const pagePad = isWide
+    ? Math.max(24, Math.min(40, Math.round(windowWidth * 0.028)))
+    : Layout.screenPaddingHorizontal;
   const [tab, setTab] = useState<DriverProfileTab>("overview");
+  const chromeModel = useMemo(() => {
+    const model = publicEntityToChromeModel(driverToPublicEntity(driver));
+    model.avatarUrl = driver.avatar_url ?? null;
+    model.avatarSeed = driver.avatar_seed ?? model.avatarSeed;
+    if (vehicleLabel?.trim()) model.subtitle = vehicleLabel.trim();
+    model.ratingEmpty = true;
+    model.ratingDisplay = "—";
+    return model;
+  }, [driver, vehicleLabel]);
 
   const panel =
     tab === "overview" ? (
@@ -90,63 +108,125 @@ export function DriverProfileHub({
       </View>
     );
 
-  return (
-    <View style={party.viewRoot}>
-      <View style={party.viewStickyHeader}>
-        <View style={party.viewStickyLeft}>
-          {onBack ? (
-            <Pressable
-              onPress={onBack}
-              style={party.iconBtn}
-              hitSlop={12}
-              accessibilityLabel="Back"
-            >
-              <FontAwesome name="chevron-left" size={14} color={Theme.textPrimaryDark} />
-            </Pressable>
-          ) : null}
-          <Text style={party.viewStickyTitle} numberOfLines={1}>
-            Driver Profile
-          </Text>
-        </View>
-        <View style={party.viewStickyRight}>
-          <View style={[party.badge, { backgroundColor: Theme.surfaceGray, borderColor: Theme.borderMedium }]}>
-            <Text style={[party.badgeText, { color: Theme.textMuted }]}>DRIVER</Text>
-          </View>
-        </View>
-      </View>
-
-      <View style={party.viewTabBar}>
-        {TABS.map((t) => {
-          const active = tab === t.id;
-          return (
-            <Pressable
-              key={t.id}
-              style={[party.viewTabChip, active && party.viewTabChipActive]}
-              onPress={() => setTab(t.id)}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: active }}
-            >
-              <Text
-                style={[party.viewTabChipText, active && party.viewTabChipTextActive]}
-              >
-                {t.label}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
-
-      <ScrollView
-        style={{ flex: 1 }}
-        contentContainerStyle={[
-          party.hubBody,
-          compact && mobile.scrollContentCompact,
-          { paddingBottom: layoutInsets.scrollBottomPadding(compact ? 16 : 24) },
-        ]}
-        showsVerticalScrollIndicator={false}
+  const tabs = TABS.map((t) => {
+    const active = tab === t.id;
+    return (
+      <Pressable
+        key={t.id}
+        style={[hub.navItem, active && hub.navItemActive, !isWide && hub.navChip]}
+        onPress={() => setTab(t.id)}
+        accessibilityRole="tab"
+        accessibilityState={{ selected: active }}
       >
-        {panel}
-      </ScrollView>
+        {isWide ? (
+          <View style={[hub.navAccent, active && hub.navAccentActive]} />
+        ) : null}
+        <Text style={[hub.navText, active && hub.navTextActive]} numberOfLines={1}>
+          {t.label}
+        </Text>
+      </Pressable>
+    );
+  });
+
+  return (
+    <View style={hub.root}>
+      <PartyProfileCompactChrome
+        model={chromeModel}
+        onBack={onBack}
+        horizontalInset={pagePad}
+      />
+      <View style={[hub.body, isWide && hub.bodyWide, { paddingHorizontal: pagePad }]}>
+        {isWide ? (
+          <View style={hub.rail}>
+            <Text style={hub.eyebrow}>Explore</Text>
+            {tabs}
+          </View>
+        ) : (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={hub.chipRow}
+          >
+            {tabs}
+          </ScrollView>
+        )}
+        <ScrollView
+          style={hub.main}
+          contentContainerStyle={[
+            compact && mobile.scrollContentCompact,
+            { paddingBottom: layoutInsets.scrollBottomPadding(compact ? 16 : 24) },
+          ]}
+          showsVerticalScrollIndicator={false}
+        >
+          {panel}
+        </ScrollView>
+      </View>
     </View>
   );
 }
+
+const hub = StyleSheet.create({
+  root: { flex: 1, backgroundColor: Theme.screenBackground },
+  body: { flex: 1, minHeight: 0, gap: 12, paddingTop: 12 },
+  bodyWide: { flexDirection: "row" },
+  rail: {
+    width: 196,
+    flexShrink: 0,
+    paddingTop: 16,
+    paddingBottom: 24,
+    paddingHorizontal: 10,
+    borderRightWidth: StyleSheet.hairlineWidth,
+    borderRightColor: Theme.surfaceBorder,
+    backgroundColor: Theme.cardWhite,
+    gap: 3,
+  },
+  eyebrow: {
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 0.7,
+    textTransform: "uppercase",
+    color: Theme.textMuted,
+    paddingHorizontal: 10,
+    marginBottom: 8,
+  },
+  navItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    minHeight: 40,
+    paddingVertical: 8,
+    paddingRight: 10,
+    borderRadius: 12,
+  },
+  navChip: {
+    minHeight: 32,
+    paddingHorizontal: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+    backgroundColor: Theme.screenBackground,
+  },
+  navItemActive: {
+    backgroundColor: Theme.fiscalTabActiveBg,
+  },
+  navAccent: {
+    width: 3,
+    alignSelf: "stretch",
+    borderRadius: 2,
+    backgroundColor: "transparent",
+  },
+  navAccentActive: {
+    backgroundColor: Theme.analyticsHeroBg,
+  },
+  navText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: "700",
+    color: Theme.textRouteCard,
+  },
+  navTextActive: {
+    color: Theme.analyticsHeroBg,
+    fontWeight: "800",
+  },
+  chipRow: { gap: 8, paddingBottom: 8 },
+  main: { flex: 1, minWidth: 0 },
+});

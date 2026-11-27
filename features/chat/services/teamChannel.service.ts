@@ -9,6 +9,7 @@ import {
   DAILY_SALES_CHANNEL_KEY,
   buildDailySalesReportFromTrips,
   emptyDailySalesReport,
+  previousIstCalendarDate,
   type DailySalesHubInput,
   type DailySalesReportPayload,
   type DailySalesTripInput,
@@ -213,13 +214,13 @@ async function fetchAllOrgRows<T>(
 
 export async function fetchOrgDailySalesReport(
   organizationId: string,
-  through = todayIstDate(),
+  through = previousIstCalendarDate(),
 ): Promise<DailySalesReportPayload | null> {
   const monthStart = `${through.slice(0, 7)}-01`;
   const monthEndIst = `${through}T23:59:59.999+05:30`;
   const monthStartIst = `${monthStart}T00:00:00+05:30`;
   const tripCols =
-    "id, client_id, client_name, client_price, supplier_rate, sale_unit_rate, load_tons, platform_fee, pickup_area, drop_location, pickup_date, created_at, status";
+    "id, client_id, client_name, client_price, supplier_rate, sale_unit_rate, sale_rate_basis, load_tons, platform_fee, pickup_area, drop_location, pickup_date, created_at, status";
 
   const byPickup = await fetchAllOrgRows<DailySalesTripInput>((from, to) =>
     supabase()

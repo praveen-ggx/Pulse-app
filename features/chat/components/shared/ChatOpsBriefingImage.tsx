@@ -5,12 +5,17 @@ import {
   CHAT_MEDIA_CARD_PREVIEW_H,
   chatMediaCardWidth,
 } from "@/features/chat/utils/chatMediaCardSize.util";
+import {
+  renderOpsBriefingPng,
+  type OpsBriefingImageFile,
+} from "@/features/chat/utils/opsBriefingImage.util";
 import { formatSalesInr } from "@/features/chat/utils/dailySalesReport.util";
 import type { OpsBriefing, OpsKpiTone } from "@/features/chat/utils/opsBriefing.util";
 import { WEB_APP_VIEWPORT_STYLE } from "@/lib/webViewportHeight";
-import { ZoomIn, X } from "lucide-react-native";
-import { useCallback, useRef, useState } from "react";
+import { Download, FileText, ZoomIn, X } from "lucide-react-native";
+import { useEffect, useState } from "react";
 import {
+  Image,
   Modal,
   Platform,
   Pressable,
@@ -24,13 +29,18 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type Props = {
   briefing: OpsBriefing;
-  /** Opens the generated PNG in the shared image lightbox (web). */
+  /** Kept for call sites. Preview opens the live sheet, not a screenshot. */
   openImagePreview?: (
     url: string,
     mime?: string | null,
     name?: string | null,
   ) => void | Promise<void>;
   onOpenTrip?: (tripId: string) => void;
+  /** Compact file row once the channel has replies. */
+  variant?: "card" | "file";
+  onReply?: () => void;
+  /** Bump to open the full report from a reply chip. */
+  previewToken?: number;
 };
 
 function toneColor(tone?: OpsKpiTone): string {
@@ -38,6 +48,99 @@ function toneColor(tone?: OpsKpiTone): string {
   if (tone === "down" || tone === "alert") return Theme.negative;
   if (tone === "mid") return Theme.warning;
   return Theme.textPrimaryDark;
+}
+
+function OpsSystemStamp({ briefing }: { briefing: OpsBriefing }) {
+  return (
+    <View style={sys.wrap}>
+      <View style={sys.rule} />
+      <View style={sys.pill}>
+        <Text style={sys.kicker}>System update</Text>
+        <Text style={sys.title}>{briefing.systemLine}</Text>
+        <Text style={sys.when}>{briefing.dateLabel}</Text>
+      </View>
+      <View style={sys.rule} />
+    </View>
+  );
+}
+
+function YardTable({
+  rows,
+  wide,
+  onOpenTrip,
+}: {
+  rows: OpsBriefing["watch"];
+  wide?: boolean;
+  onOpenTrip?: (tripId: string) => void;
+}) {
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={!wide} contentContainerStyle={yard.scroll}>
+      <View style={[yard.table, wide && yard.tableWide]}>
+        <View style={yard.head}>
+          <Text style={[yard.h, yard.cTrip]}>Trip</Text>
+          <Text style={[yard.h, yard.cRoute]}>Route</Text>
+          <Text style={[yard.h, yard.cWait]}>Wait</Text>
+          <Text style={[yard.h, yard.cRemark]}>Remark</Text>
+        </View>
+        {rows.map((row) => {
+          const detail = [row.vehicle, row.driver].filter(Boolean).join(" · ");
+          const body = (
+            <>
+              <Text style={[yard.trip, yard.cTrip]} numberOfLines={1}>
+                {row.title}
+              </Text>
+              <View style={yard.cRoute}>
+                <Text style={yard.route}>{row.subtitle}</Text>
+                {detail ? (
+                  <Text style={yard.detail} numberOfLines={1}>
+                    {detail}
+                  </Text>
+                ) : null}
+              </View>
+              <Text
+                style={[
+                  yard.wait,
+                  yard.cWait,
+                  row.tone === "mid" && { color: Theme.warning },
+                ]}
+                numberOfLines={1}
+              >
+                {row.badge}
+              </Text>
+              <View style={yard.cRemark}>
+                <Text style={row.remark ? yard.remark : yard.remarkMuted}>
+                  {row.remark ?? "No remark on file"}
+                </Text>
+                {(row.gaps ?? []).length > 0 ? (
+                  <Text style={yard.gaps} numberOfLines={1}>
+                    Missing {row.gaps.join(", ")}
+                  </Text>
+                ) : null}
+              </View>
+            </>
+          );
+          if (onOpenTrip && row.id) {
+            return (
+              <Pressable
+                key={row.id}
+                onPress={() => onOpenTrip(row.id)}
+                style={yard.row}
+                accessibilityRole="button"
+                accessibilityLabel={`Open trip ${row.title}`}
+              >
+                {body}
+              </Pressable>
+            );
+          }
+          return (
+            <View key={row.id} style={yard.row}>
+              {body}
+            </View>
+          );
+        })}
+      </View>
+    </ScrollView>
+  );
 }
 
 function BriefingSheet({
@@ -77,7 +180,10 @@ function BriefingSheet({
           <DailySalesReportCard report={briefing.sales} embed />
         </View>
       ) : null}
-      {briefing.watch.length > 0 ? (
+      {briefing.kind === "loading_watch" && briefing.watch.length > 0 ? (
+        <YardTable rows={briefing.watch} onOpenTrip={onOpenTrip} wide={wide} />
+      ) : null}
+      {briefing.kind !== "loading_watch" && briefing.watch.length > 0 ? (
         <View style={sheet.watch}>
           {briefing.watch.map((row) => {
             const body = (
@@ -148,136 +254,60 @@ function BriefingSheet({
   );
 }
 
-export function ChatOpsBriefingImage({ briefing, openImagePreview, onOpenTrip }: Props) {
+export function ChatOpsBriefingImage({
+  briefing,
+  onOpenTrip,
+  variant = "card",
+  onReply,
+  previewToken = 0,
+}: Props) {
   const { width: screenW } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const cardW = chatMediaCardWidth(screenW);
   const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const captureRef = useRef<View>(null);
+  const [imageFile, setImageFile] = useState<OpsBriefingImageFile | null>(null);
+  const [imageError, setImageError] = useState<string | null>(null);
+  useEffect(() => {
+    if (previewToken > 0) setOpen(true);
+  }, [previewToken]);
+  useEffect(() => {
+    let live = true;
+    setImageFile(null);
+    setImageError(null);
+    void renderOpsBriefingPng(briefing)
+      .then((file) => {
+        if (live) setImageFile(file);
+      })
+      .catch((error: unknown) => {
+        if (live) {
+          setImageError(
+            error instanceof Error ? error.message : "Couldn’t build the report image.",
+          );
+        }
+      });
+    return () => {
+      live = false;
+    };
+  }, [briefing]);
 
-  const openFull = useCallback(async () => {
-    if (Platform.OS === "web" && openImagePreview && captureRef.current) {
-      setBusy(true);
-      try {
-        const node = captureRef.current as unknown as HTMLElement;
-        const { default: html2canvas } = await import("html2canvas");
-        const canvas = await html2canvas(node, {
-          scale: 2,
-          backgroundColor: Theme.screenBackground,
-          useCORS: true,
-        });
-        const url = canvas.toDataURL("image/png");
-        await openImagePreview(url, "image/png", briefing.fileName);
-        return;
-      } catch {
-        // Fall through to in-app lightbox.
-      } finally {
-        setBusy(false);
-      }
-    }
-    setOpen(true);
-  }, [briefing.fileName, openImagePreview]);
+  const sheetWidth = Math.max(960, Math.min(1120, screenW - 32));
 
-  return (
-    <>
-      <View
-        ref={captureRef}
-        collapsable={false}
-        style={styles.captureOffscreen}
-        pointerEvents="none"
-      >
-        <BriefingSheet briefing={briefing} wide onOpenTrip={onOpenTrip} />
-      </View>
-      <Pressable
-        onPress={() => void openFull()}
-        style={[styles.thumbWrap, { width: cardW }]}
-        accessibilityRole="button"
-        accessibilityLabel={`Open ${briefing.title} image preview`}
-      >
-        <View
-          style={[
-            styles.thumbFrame,
-            briefing.sales ? styles.thumbFrameSales : null,
-          ]}
-        >
-          <View
-            style={[
-              thumb.hero,
-              briefing.kind === "loading_watch" && !briefing.allClear && sheet.heroAlert,
-              briefing.allClear && sheet.heroOk,
-            ]}
-          >
-            <Text style={sheet.kicker}>{briefing.kicker}</Text>
-            <Text style={thumb.title} numberOfLines={1}>
-              {briefing.title}
-            </Text>
-          </View>
-          <View style={sheet.kpiRow}>
-            {briefing.kpis.slice(0, 3).map((kpi) => (
-              <View key={kpi.label} style={sheet.kpi}>
-                <Text style={sheet.kpiLabel}>{kpi.label}</Text>
-                <Text style={[sheet.kpiValue, { color: toneColor(kpi.tone) }]} numberOfLines={1}>
-                  {kpi.value}
-                </Text>
-              </View>
-            ))}
-          </View>
-          {briefing.watch.slice(0, 4).map((row) => (
-            <View key={row.id} style={thumb.line}>
-              <Text style={thumb.lineTitle} numberOfLines={1}>
-                {row.title}
-                {row.gaps?.length ? " · gaps" : ""}
-              </Text>
-              <Text
-                style={[
-                  thumb.lineBadge,
-                  row.tone === "mid" && { color: Theme.warning },
-                ]}
-              >
-                {row.badge}
-              </Text>
-            </View>
-          ))}
-          {briefing.watch.length > 4 ? (
-            <Text style={thumb.hint} numberOfLines={1}>
-              +{briefing.watch.length - 4} more · tap to open
-            </Text>
-          ) : null}
-          {(briefing.sales?.clients ?? []).slice(0, 4).map((row) => (
-            <View key={row.client_name} style={thumb.line}>
-              <Text style={thumb.lineTitle} numberOfLines={1}>
-                {row.client_name}
-              </Text>
-              <Text style={thumb.lineMoney} numberOfLines={1}>
-                ₹{formatSalesInr(row.revenue)}
-              </Text>
-            </View>
-          ))}
-          {briefing.sales && briefing.sales.grand.trips === 0 ? (
-            <Text style={thumb.hint} numberOfLines={2}>
-              No billed trips this month yet · live MTD
-            </Text>
-          ) : null}
-          {briefing.sales && briefing.sales.clients.length > 0 ? (
-            <Text style={thumb.hint} numberOfLines={1}>
-              {(briefing.sales.regions ?? [])
-                .map((r) => `${r.name} ${r.total.trips}`)
-                .join(" · ") || "Client table"}{" "}
-              · tap to open
-            </Text>
-          ) : null}
-        </View>
-        <View style={styles.zoomBadge}>
-          <ZoomIn size={12} color="#fff" strokeWidth={2.5} />
-        </View>
-        {busy ? (
-          <View style={styles.busy}>
-            <Text style={styles.busyText}>Opening…</Text>
-          </View>
-        ) : null}
-      </Pressable>
+  const saveImage = () => {
+    if (!imageFile || typeof document === "undefined") return;
+    const anchor = document.createElement("a");
+    anchor.href = imageFile.dataUrl;
+    anchor.download = imageFile.fileName;
+    anchor.rel = "noopener";
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
+  };
 
+  const revenueKpi = briefing.kpis.find(
+    (kpi) => kpi.label === "Sales" || kpi.label === "Revenue",
+  );
+
+  const previewModal = (
       <Modal
         visible={open}
         transparent
@@ -291,25 +321,50 @@ export function ChatOpsBriefingImage({ briefing, openImagePreview, onOpenTrip }:
             Platform.OS === "web" ? (WEB_APP_VIEWPORT_STYLE as object) : null,
           ]}
         >
-          <Pressable
-            style={[styles.modalClose, { top: Math.max(insets.top, 12) + 8 }]}
-            onPress={() => setOpen(false)}
-            accessibilityRole="button"
-            accessibilityLabel="Close preview"
-          >
-            <X size={18} color="#fff" strokeWidth={2.4} />
-          </Pressable>
+          <View style={[styles.modalTools, { top: Math.max(insets.top, 12) + 8 }]}>
+            <Pressable
+              onPress={saveImage}
+              disabled={!imageFile}
+              style={[styles.modalSave, !imageFile && styles.modalSaveOff]}
+              accessibilityRole="button"
+              accessibilityLabel="Save report image"
+            >
+              <Download size={14} color="#fff" strokeWidth={2.4} />
+              <Text style={styles.modalSaveText}>
+                {imageFile ? "Save" : "Preparing…"}
+              </Text>
+            </Pressable>
+            <Pressable
+              style={styles.modalClose}
+              onPress={() => setOpen(false)}
+              accessibilityRole="button"
+              accessibilityLabel="Close preview"
+            >
+              <X size={18} color="#fff" strokeWidth={2.4} />
+            </Pressable>
+          </View>
           <ScrollView
+            style={styles.modalScrollView}
             contentContainerStyle={[
               styles.modalScroll,
-              { paddingTop: insets.top + 56, paddingBottom: insets.bottom + 24 },
+              { paddingTop: insets.top + 64, paddingBottom: insets.bottom + 36 },
             ]}
-            maximumZoomScale={3}
-            minimumZoomScale={1}
+            nestedScrollEnabled
+            showsVerticalScrollIndicator
           >
-            <View style={{ width: Math.min(720, screenW - 24) }}>
-              <BriefingSheet briefing={briefing} wide onOpenTrip={onOpenTrip} />
-            </View>
+            <ScrollView
+              horizontal
+              nestedScrollEnabled
+              showsHorizontalScrollIndicator
+              contentContainerStyle={styles.modalHScroll}
+            >
+              <View style={{ width: sheetWidth }}>
+                {imageError ? (
+                  <Text style={styles.modalError}>{imageError}</Text>
+                ) : null}
+                <BriefingSheet briefing={briefing} wide onOpenTrip={onOpenTrip} />
+              </View>
+            </ScrollView>
           </ScrollView>
           <Text
             style={[
@@ -318,22 +373,157 @@ export function ChatOpsBriefingImage({ briefing, openImagePreview, onOpenTrip }:
             ]}
             numberOfLines={1}
           >
-            {briefing.fileName}
+            {briefing.systemLine} · {briefing.dateLabel}
           </Text>
         </View>
       </Modal>
+  );
+
+  if (variant === "file") {
+    const clients = (briefing.sales?.clients ?? []).slice(0, 4);
+    const yardRows = briefing.watch.slice(0, 4);
+    const moreClients = Math.max(0, (briefing.sales?.clients.length ?? 0) - clients.length);
+    const moreYard = Math.max(0, briefing.watch.length - yardRows.length);
+    return (
+      <>
+        <View style={styles.fileCard}>
+          <View style={styles.fileRow}>
+            <Pressable
+              onPress={() => setOpen(true)}
+              style={styles.fileMain}
+              accessibilityRole="button"
+              accessibilityLabel={`Preview ${briefing.fileName}`}
+            >
+              <View style={styles.fileIcon}>
+                <FileText size={16} color={Theme.brandBlueInk} strokeWidth={2.2} />
+              </View>
+              <View style={styles.fileCopy}>
+                <Text style={styles.fileName} numberOfLines={1}>
+                  {briefing.fileName}
+                </Text>
+                <Text style={styles.fileMeta} numberOfLines={1}>
+                  {[briefing.title, revenueKpi?.value].filter(Boolean).join("  ·  ")}
+                </Text>
+              </View>
+              <View style={styles.filePreviewPill}>
+                <Text style={styles.filePreviewText}>Preview</Text>
+              </View>
+            </Pressable>
+            {onReply ? (
+              <Pressable
+                onPress={onReply}
+                hitSlop={8}
+                style={styles.fileReply}
+                accessibilityRole="button"
+                accessibilityLabel="Reply to this report"
+              >
+                <Text style={styles.fileReplyText}>Reply</Text>
+              </Pressable>
+            ) : null}
+          </View>
+          <Pressable
+            onPress={() => setOpen(true)}
+            style={styles.fileSheet}
+            accessibilityRole="button"
+            accessibilityLabel={`Open ${briefing.title}`}
+          >
+            <View style={styles.fileKpiRow}>
+              {briefing.kpis.slice(0, 3).map((kpi) => (
+                <View key={kpi.label} style={styles.fileKpi}>
+                  <Text style={styles.fileKpiLabel} numberOfLines={1}>
+                    {kpi.label}
+                  </Text>
+                  <Text
+                    style={[styles.fileKpiValue, { color: toneColor(kpi.tone) }]}
+                    numberOfLines={1}
+                  >
+                    {kpi.value}
+                  </Text>
+                </View>
+              ))}
+            </View>
+            {clients.map((row) => (
+              <View key={row.client_name} style={styles.fileLine}>
+                <Text style={styles.fileLineName} numberOfLines={1}>
+                  {row.client_name}
+                </Text>
+                <Text style={styles.fileLineTrips}>{row.trips}</Text>
+                <Text style={styles.fileLineMoney} numberOfLines={1}>
+                  ₹{formatSalesInr(row.revenue)}
+                </Text>
+              </View>
+            ))}
+            {yardRows.map((row) => (
+              <View key={row.id} style={styles.fileLine}>
+                <Text style={styles.fileLineName} numberOfLines={1}>
+                  {row.title}
+                </Text>
+                <Text
+                  style={[
+                    styles.fileLineWait,
+                    row.tone === "mid" && { color: Theme.warning },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {row.badge}
+                </Text>
+              </View>
+            ))}
+            <Text style={styles.fileMore} numberOfLines={1}>
+              {moreClients > 0
+                ? `+${moreClients} more clients · open the full report`
+                : moreYard > 0
+                  ? `+${moreYard} more trips · open the full report`
+                  : "Open the full report"}
+            </Text>
+          </Pressable>
+        </View>
+        {previewModal}
+      </>
+    );
+  }
+
+  return (
+    <>
+      <OpsSystemStamp briefing={briefing} />
+      <Pressable
+        onPress={() => setOpen(true)}
+        style={[styles.thumbWrap, { width: cardW }]}
+        accessibilityRole="button"
+        accessibilityLabel={`Open ${briefing.title} image preview`}
+      >
+        <View
+          style={[
+            styles.thumbFrame,
+            briefing.sales ? styles.thumbFrameSales : null,
+          ]}
+        >
+          {imageFile ? (
+            <Image
+              source={{ uri: imageFile.dataUrl }}
+              style={styles.thumbImage}
+              resizeMode="contain"
+              accessibilityLabel={briefing.title}
+            />
+          ) : (
+            <View style={styles.thumbLoading}>
+              <Text style={thumb.hint}>
+                {imageError ? "Preview unavailable" : "Preparing preview…"}
+              </Text>
+            </View>
+          )}
+        </View>
+        <View style={styles.zoomBadge}>
+          <ZoomIn size={12} color="#fff" strokeWidth={2.5} />
+        </View>
+      </Pressable>
+
+      {previewModal}
     </>
   );
 }
 
 const styles = StyleSheet.create({
-  captureOffscreen: {
-    position: "absolute",
-    left: -4000,
-    top: 0,
-    width: 720,
-    opacity: 0.01,
-  },
   thumbWrap: {
     borderRadius: 14,
     overflow: "hidden",
@@ -347,7 +537,165 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   thumbFrameSales: {
-    height: Math.max(CHAT_MEDIA_CARD_PREVIEW_H, 248),
+    height: Math.max(CHAT_MEDIA_CARD_PREVIEW_H, 292),
+  },
+  thumbImage: {
+    width: "100%",
+    height: "100%",
+    backgroundColor: Theme.cardWhite,
+  },
+  thumbLoading: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 12,
+  },
+  modalStage: {
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  fileCard: {
+    marginHorizontal: 12,
+    marginTop: 8,
+    marginBottom: 4,
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+    backgroundColor: Theme.cardWhite,
+    overflow: "hidden",
+  },
+  fileRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingLeft: 8,
+    paddingRight: 4,
+    paddingVertical: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Theme.borderLight,
+  },
+  fileSheet: {
+    paddingHorizontal: 10,
+    paddingTop: 8,
+    paddingBottom: 10,
+    gap: 4,
+  },
+  fileKpiRow: {
+    flexDirection: "row",
+    gap: 6,
+    marginBottom: 4,
+  },
+  fileKpi: {
+    flex: 1,
+    minWidth: 0,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    borderRadius: 10,
+    backgroundColor: Theme.screenBackground,
+    gap: 2,
+  },
+  fileKpiLabel: {
+    ...partyPageChrome.label,
+  },
+  fileKpiValue: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: Theme.textPrimaryDark,
+    fontVariant: ["tabular-nums"],
+  },
+  fileLine: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    minHeight: 22,
+  },
+  fileLineName: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 12,
+    fontWeight: "600",
+    color: Theme.textPrimaryDark,
+  },
+  fileLineTrips: {
+    width: 36,
+    textAlign: "right",
+    fontSize: 12,
+    fontWeight: "600",
+    color: Theme.textSecondary,
+    fontVariant: ["tabular-nums"],
+  },
+  fileLineMoney: {
+    width: 108,
+    textAlign: "right",
+    fontSize: 12,
+    fontWeight: "700",
+    color: Theme.textPrimaryDark,
+    fontVariant: ["tabular-nums"],
+  },
+  fileLineWait: {
+    fontSize: 12,
+    fontWeight: "800",
+    color: Theme.negative,
+  },
+  fileMore: {
+    marginTop: 4,
+    ...partyPageChrome.hint,
+    color: Theme.brandBlueInk,
+  },
+  fileMain: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingVertical: 2,
+  },
+  fileIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: Theme.brandBlue,
+  },
+  fileCopy: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  fileName: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: Theme.textPrimaryDark,
+  },
+  fileMeta: {
+    fontSize: 11,
+    fontWeight: "500",
+    color: Theme.textSecondary,
+  },
+  filePreviewPill: {
+    minHeight: 28,
+    paddingHorizontal: 10,
+    borderRadius: 999,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: Theme.brandBlue,
+  },
+  filePreviewText: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: Theme.brandBlueInk,
+  },
+  fileReply: {
+    minHeight: 28,
+    paddingHorizontal: 8,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  fileReplyText: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: Theme.textSecondary,
   },
   zoomBadge: {
     position: "absolute",
@@ -360,24 +708,36 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  busy: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: "rgba(15,23,42,0.35)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  busyText: {
-    ...partyPageChrome.ghostBtnText,
-    color: "#fff",
-  },
   modalBg: {
     flex: 1,
     backgroundColor: "rgba(0,0,0,0.92)",
   },
-  modalClose: {
+  modalTools: {
     position: "absolute",
     right: 16,
     zIndex: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  modalSave: {
+    minHeight: 40,
+    paddingHorizontal: 12,
+    borderRadius: 20,
+    backgroundColor: "rgba(255,255,255,0.18)",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  modalSaveOff: {
+    opacity: 0.55,
+  },
+  modalSaveText: {
+    color: "#fff",
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  modalClose: {
     width: 40,
     height: 40,
     borderRadius: 20,
@@ -385,9 +745,22 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  modalError: {
+    color: "#fff",
+    fontSize: 12,
+    marginBottom: 8,
+  },
+  modalScrollView: {
+    flex: 1,
+    width: "100%",
+  },
   modalScroll: {
-    alignItems: "center",
-    paddingHorizontal: 12,
+    alignItems: "flex-start",
+    flexGrow: 1,
+  },
+  modalHScroll: {
+    paddingHorizontal: 16,
+    flexGrow: 1,
   },
   modalCaption: {
     position: "absolute",
@@ -407,7 +780,8 @@ const sheet = StyleSheet.create({
     borderColor: Theme.borderLight,
   },
   pageWide: {
-    maxWidth: 720,
+    width: "100%",
+    maxWidth: 1120,
   },
   hero: {
     backgroundColor: Theme.analyticsHeroBg,
@@ -546,12 +920,103 @@ const sheet = StyleSheet.create({
   },
 });
 
+const yard = StyleSheet.create({
+  scroll: { flexGrow: 1 },
+  table: { minWidth: 920, width: "100%", paddingBottom: 8 },
+  tableWide: { minWidth: 920, width: "100%" },
+  head: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Theme.borderLight,
+    backgroundColor: Theme.screenBackground,
+  },
+  h: {
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 0.5,
+    textTransform: "uppercase",
+    color: Theme.textMuted,
+  },
+  row: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Theme.borderLight,
+  },
+  cTrip: { width: 188, flexShrink: 0 },
+  cRoute: { flex: 1.2, minWidth: 240, flexShrink: 0 },
+  cWait: { width: 96, flexShrink: 0, textAlign: "right" },
+  cRemark: { flex: 1.3, minWidth: 240, flexShrink: 0 },
+  trip: { fontSize: 12, fontWeight: "700", color: Theme.textPrimaryDark },
+  route: { fontSize: 12, fontWeight: "600", color: Theme.textPrimaryDark },
+  detail: { marginTop: 2, fontSize: 11, color: Theme.textMuted },
+  wait: { fontSize: 12, fontWeight: "800", color: Theme.negative, textAlign: "right" },
+  remark: { fontSize: 12, fontWeight: "500", color: Theme.textPrimaryDark },
+  remarkMuted: { fontSize: 12, fontStyle: "italic", color: Theme.textMuted },
+  gaps: { marginTop: 3, fontSize: 10, fontWeight: "600", color: Theme.warning },
+});
+
+const sys = StyleSheet.create({
+  wrap: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginBottom: 8,
+  },
+  rule: {
+    flex: 1,
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: Theme.borderLight,
+  },
+  pill: {
+    alignItems: "center",
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+    backgroundColor: Theme.screenBackground,
+    maxWidth: "78%",
+  },
+  kicker: {
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 0.6,
+    textTransform: "uppercase",
+    color: Theme.analyticsHeroBg,
+  },
+  title: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: Theme.textPrimaryDark,
+    textAlign: "center",
+  },
+  when: {
+    marginTop: 1,
+    fontSize: 12,
+    fontWeight: "600",
+    color: Theme.textPrimaryDark,
+    textAlign: "center",
+  },
+});
+
 const thumb = StyleSheet.create({
   hero: {
     backgroundColor: Theme.analyticsHeroBg,
     paddingHorizontal: 12,
     paddingVertical: 10,
     gap: 2,
+  },
+  heroDate: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: Theme.textOnPrimary,
   },
   title: {
     fontSize: 15,
@@ -583,6 +1048,24 @@ const thumb = StyleSheet.create({
     fontWeight: "700",
     color: Theme.textPrimaryDark,
     fontVariant: ["tabular-nums"],
+  },
+  revenueBar: {
+    flexDirection: "row",
+    alignItems: "baseline",
+    justifyContent: "space-between",
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: Theme.borderLight,
+  },
+  revenueValue: {
+    flexShrink: 1,
+    fontSize: 16,
+    fontWeight: "700",
+    color: Theme.textPrimaryDark,
+    fontVariant: ["tabular-nums"],
+    textAlign: "right",
   },
   hint: {
     fontSize: 12,

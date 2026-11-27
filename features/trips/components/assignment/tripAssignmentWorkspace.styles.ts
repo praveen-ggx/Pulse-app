@@ -234,6 +234,17 @@ export const aws = StyleSheet.create({
     paddingVertical: 10,
     gap: 2,
   },
+  dialogVehicleIdentity: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    minWidth: 0,
+  },
+  dialogVehicleCopy: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
   dialogSpecRow: {
     flexDirection: "row",
     flexWrap: "wrap",

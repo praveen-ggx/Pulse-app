@@ -18,7 +18,9 @@ import {
   ChatSystemEventCard,
 } from "./ChatEventCard";
 import { ChatLocationSystemCard } from "./ChatLocationSystemCard";
+import { ChatStageRevokeCard } from "./ChatStageRevokeCard";
 import { SystemEventCard } from "./SystemEventCard";
+import { isStageRevokeChatMessage } from "../utils/stageRevokeChat.util";
 import type { SystemUpdateDriverContext } from "@/features/chat/utils/chatAvatar.util";
 
 export interface TripChatRoomActionCardProps {
@@ -79,6 +81,11 @@ export function TripChatRoomActionCard({
   };
 
   const m = legacy;
+
+  // Same smart undo card as driver / lane chat (Team room mirrors stage revoke).
+  if (isStageRevokeChatMessage(m)) {
+    return <ChatStageRevokeCard message={m} composeTrip={composeTrip} />;
+  }
 
   if (m.message_type === "tracking") {
     const trackLoc = parseMessageLocationData(m);

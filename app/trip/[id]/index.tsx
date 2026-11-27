@@ -1,4 +1,5 @@
 import { LazySuspenseInlineFallback } from "@/components/LazySuspenseFallback";
+import { SelfManagedTripReceiptGate } from "@/features/drivers/components/SelfManagedTripReceiptGate";
 import type { TripDetailScreenProps } from "@/features/trips/components/trip-detail/TripDetailScreen.types";
 import { setLastOpenedHubItem } from "@/features/trips/utils/lastOpenedHubItem.util";
 import { parseTripDetailRouteParams, ROUTES } from "@/lib/routes";
@@ -34,8 +35,10 @@ export default function TripDetailRoute() {
   };
 
   return (
-    <Suspense fallback={<LazySuspenseInlineFallback message="Loading trip…" />}>
-      <TripDetailScreen {...screenProps} />
-    </Suspense>
+    <SelfManagedTripReceiptGate tripId={parsed.tripId} onClose={safeBack} scope="org">
+      <Suspense fallback={<LazySuspenseInlineFallback message="Loading trip…" />}>
+        <TripDetailScreen {...screenProps} />
+      </Suspense>
+    </SelfManagedTripReceiptGate>
   );
 }

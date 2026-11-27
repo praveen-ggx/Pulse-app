@@ -68,6 +68,7 @@
     "db:preflight": "bash scripts/db-preflight.sh",
     "db:push": "bash scripts/db-push.sh",
     "db:push-set": "bash scripts/db-push-set.sh",
+    "db:release-set-isolated-dry-run": "bash scripts/db-release-set-isolated-dry-run.sh",
     "db:push-both": "bash scripts/push-both-dbs.sh",
     "marketplace:gate2-candidates": "supabase db query --linked -o table -f scripts/marketplace/gate2_list_branch_b_candidates.sql",
     "marketplace:gate3-harness": "node scripts/marketplace/parallel-bid-harness.mjs",

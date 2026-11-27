@@ -5,23 +5,29 @@
  * 1. Status hero
  * 2. Route / freight card (inset)
  * 3. Progress timeline + Driver / Trip ID
- * 4. Track, then Change driver / Change vehicle (each confirms first)
+ * 4. Track, then driver / vehicle tiles (global avatars; Change opens the focused edit flow)
  * 5. Delivery address
  * 6. Nested ops (live tracking / ratings)
  * 7. Footer Trip ID · Placed On
  * Money breakup lives on Finance (View Breakup).
  */
+import { DriverAvatar } from "@/components/Avatar";
 import { EntityAvatar } from "@/components/EntityAvatar";
 import { Feather } from "@expo/vector-icons";
+import { Truck, User } from "lucide-react-native";
 import Layout from "@/constants/Layout";
 import Theme from "@/constants/Theme";
 import { DistanceComparisonCard } from "@/features/trips/verification/DistanceComparisonCard";
+import { VehicleAvatar } from "@/features/vehicles/components/VehicleAvatar";
 import { getManifestCurrentStepIndex } from "@/features/trips/utils/manifestJourneyLog.util";
+import {
+  bootstrapAssignmentFleet,
+  peekAssignmentFleet,
+} from "@/features/trips/utils/assignmentFleetBootstrap.util";
 import { formatIndianVehicleNumber, formatINR } from "@/lib/format";
-import { confirmDialog } from "@/lib/confirmDialog";
 import { formatPhoneForDisplay } from "@/lib/phoneLookup";
 import type { PartyEntityType } from "@/lib/partyAvatarDisplay";
-import { memo, useMemo, useState, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   Alert,
   Platform,
@@ -48,8 +54,9 @@ const PAD = 14;
 const DOT = 9;
 const _RAIL = 16;
 const _ROW = 36;
-const BTN_H = 40;
+const BTN_H = 36;
 const PARTY_FACE = 36;
+const ASSET_FACE = 40;
 
 export type TripMobilePartyFace = {
   name: string;
@@ -114,8 +121,13 @@ export type TripMobileDetailProps = {
   secondaryActionLabel?: string;
   onSecondaryAction?: () => void;
   canChangeAssets?: boolean;
-  /** Opens the assignment flow after the driver or vehicle choice is confirmed. */
+  /** Opens the focused driver or vehicle assignment flow. */
   onChangeAssets?: (focus: "driver" | "vehicle") => void;
+  driverAvatarUrl?: string | null;
+  driverAvatarSeed?: string | null;
+  driverId?: string | null;
+  organizationId?: string | null;
+  vehicleId?: string | null;
   onOpenFinance?: () => void;
   /** Trip stage buttons (simulate / Ground Ops Reached pickup · Start trip / undo). */
   stageActions?: readonly TripMobileStageAction[];
@@ -143,6 +155,162 @@ type Step = {
 
 function readableLabel(label: string): string {
   return label.replace(/ /g, "\u00A0");
+}
+
+function assignedDriverName(driverName: string | null | undefined): string {
+  const name = String(driverName ?? "").trim();
+  if (!name || name === "Unassigned" || name === "—") return "";
+  return name;
+}
+
+function assignmentFootLine(input: {
+  completed: boolean;
+  canChange: boolean;
+  driver: string;
+  plate: string;
+}): string | null {
+  if (input.completed) return "Trip completed";
+  if (!input.canChange) return "Asset changes are not available";
+  if (input.driver && input.plate) return null;
+  if (!input.driver && !input.plate) return "Assign a driver and vehicle";
+  if (!input.driver) return `${input.plate} · assign a driver`;
+  return `${input.driver} · assign a vehicle`;
+}
+
+function useVehicleFace(
+  organizationId: string | null | undefined,
+  vehicleId: string | null | undefined,
+  plate: string,
+) {
+  const orgId = organizationId?.trim() || "";
+  const id = vehicleId?.trim() || "";
+  const plateKey = plate.trim();
+  const [face, setFace] = useState(() =>
+    peekAssignmentFleet(orgId, id, plateKey),
+  );
+
+  useEffect(() => {
+    if (!orgId || (!id && plateKey.length < 4)) return;
+    const cached = peekAssignmentFleet(orgId, id, plateKey);
+    if (cached) {
+      setFace(cached);
+      return;
+    }
+    let cancelled = false;
+    void bootstrapAssignmentFleet({
+      organizationId: orgId,
+      vehicleId: id,
+      plate: plateKey,
+    }).then((snapshot) => {
+      if (!cancelled) setFace(snapshot);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [orgId, id, plateKey]);
+
+  return face;
+}
+
+function AssetSwapTile({
+  kind,
+  kicker,
+  value,
+  meta,
+  empty,
+  canChange,
+  onPress,
+  accessibilityLabel,
+  driverAvatarUrl,
+  driverAvatarSeed,
+  driverId,
+  vehicleId,
+  vehicleAvatarUrl,
+  vehicleAvatarSeed,
+}: {
+  kind: "driver" | "vehicle";
+  kicker: string;
+  value: string;
+  meta?: string;
+  empty: boolean;
+  canChange: boolean;
+  onPress?: () => void;
+  accessibilityLabel: string;
+  driverAvatarUrl?: string | null;
+  driverAvatarSeed?: string | null;
+  driverId?: string | null;
+  vehicleId?: string | null;
+  vehicleAvatarUrl?: string | null;
+  vehicleAvatarSeed?: string | null;
+}) {
+  const action = empty ? "Assign" : "Change";
+  const Inner = (
+    <View style={styles.assetChoiceInner}>
+      <View style={styles.assetFaceSlot} accessibilityElementsHidden>
+        {empty ? (
+          <View style={styles.assetFaceEmpty}>
+            {kind === "driver" ? (
+              <User size={18} color={MUTED} strokeWidth={2.1} />
+            ) : (
+              <Truck size={18} color={MUTED} strokeWidth={2.1} />
+            )}
+          </View>
+        ) : kind === "driver" ? (
+          <DriverAvatar
+            key={driverId ?? value}
+            name={value}
+            avatarUrl={driverAvatarUrl}
+            avatarSeed={driverAvatarSeed}
+            size={ASSET_FACE}
+            showBorder={false}
+          />
+        ) : (
+          <VehicleAvatar
+            vehicleId={vehicleId?.trim() || value}
+            vehicleNumber={value}
+            avatarUrl={vehicleAvatarUrl}
+            avatarSeed={vehicleAvatarSeed}
+            size={ASSET_FACE}
+          />
+        )}
+      </View>
+      <View style={styles.assetChoiceCopy}>
+        <View style={styles.assetChoiceTop}>
+          <Text style={styles.assetChoiceKicker}>{kicker}</Text>
+          {canChange ? (
+            <Text style={styles.assetChoiceAction}>{action}</Text>
+          ) : null}
+        </View>
+        <Text
+          style={[styles.assetChoiceValue, empty && styles.assetChoiceEmpty]}
+          numberOfLines={1}
+        >
+          {empty ? (kind === "driver" ? "Add driver" : "Add vehicle") : value}
+        </Text>
+        {meta ? (
+          <Text style={styles.assetChoiceMeta} numberOfLines={1}>
+            {meta}
+          </Text>
+        ) : null}
+      </View>
+    </View>
+  );
+
+  if (!canChange || !onPress) {
+    return <View style={[styles.assetChoice, styles.actionBtnFlex]}>{Inner}</View>;
+  }
+
+  return (
+    <TouchableOpacity
+      style={[styles.assetChoice, styles.actionBtnFlex]}
+      onPress={onPress}
+      activeOpacity={0.88}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+    >
+      {Inner}
+    </TouchableOpacity>
+  );
 }
 
 function norm(v: string): string {
@@ -577,6 +745,11 @@ export const TripMobileDetail = memo(function TripMobileDetail({
   onSecondaryAction,
   canChangeAssets,
   onChangeAssets,
+  driverAvatarUrl = null,
+  driverAvatarSeed = null,
+  driverId = null,
+  organizationId = null,
+  vehicleId = null,
   onOpenFinance,
   stageActions,
   stageLogs,
@@ -636,11 +809,17 @@ export const TripMobileDetail = memo(function TripMobileDetail({
 
   const createdLabel = shortDate(createdAtIso) ?? "—";
   const partyName = clientName?.trim() || "—";
+  const driverAssigned = assignedDriverName(driverName);
   const courierName =
-    driverName?.trim() && driverName !== "Unassigned"
-      ? driverName.trim()
-      : supplierName?.trim() || "Unassigned";
+    driverAssigned || supplierName?.trim() || "Unassigned";
   const phoneDisplay = formatPhoneForDisplay(driverPhone) || "";
+  const hasVehicle = driverVehiclePlate.length > 0;
+  const assetFoot = assignmentFootLine({
+    completed,
+    canChange: Boolean(canChangeAssets),
+    driver: driverAssigned,
+    plate: driverVehiclePlate,
+  });
 
   const copyText = async (label: string, value: string) => {
     try {
@@ -656,23 +835,19 @@ export const TripMobileDetail = memo(function TripMobileDetail({
   const showAssetChoices = Boolean(
     canChangeAssets && onChangeAssets && !secondaryActionLabel && !onSecondaryAction,
   );
+  const showAssetStrip =
+    showAssetChoices || Boolean(driverAssigned || hasVehicle);
   const handleSecondary = onSecondaryAction;
   const secondaryLabel = secondaryActionLabel;
   const showSecondary = Boolean(secondaryLabel && handleSecondary);
+  const vehicleFace = useVehicleFace(
+    organizationId,
+    vehicleId,
+    driverVehiclePlate,
+  );
 
-  const confirmAssetChange = async (focus: "driver" | "vehicle") => {
-    const changingDriver = focus === "driver";
-    const who = courierName === "Unassigned" ? "No driver is on this trip yet" : courierName;
-    const plate = driverVehiclePlate || "No vehicle is on this trip yet";
-    const ok = await confirmDialog({
-      title: changingDriver ? "Change driver" : "Change vehicle",
-      message: changingDriver
-        ? `${who}${phoneDisplay ? ` · ${phoneDisplay}` : ""}. Only the driver changes. The vehicle stays.`
-        : `${plate}. Only the vehicle changes. The driver stays.`,
-      confirmLabel: changingDriver ? "Change driver" : "Change vehicle",
-      cancelLabel: "Cancel",
-    });
-    if (ok) onChangeAssets?.(focus);
+  const openAsset = (focus: "driver" | "vehicle") => {
+    onChangeAssets?.(focus);
   };
 
   const clientFace =
@@ -886,28 +1061,47 @@ export const TripMobileDetail = memo(function TripMobileDetail({
             }
           />
 
-          <View style={styles.metaGrid}>
-            <View style={styles.metaCol}>
-              <Text style={styles.metaLabel}>Driver</Text>
-              <Text style={styles.metaValue} numberOfLines={1}>
-                {courierName}
-              </Text>
-            </View>
-            <View style={styles.metaCol}>
-              <Text style={styles.metaLabel}>Trip ID</Text>
-              <View style={styles.metaValueRow}>
-                <Text style={styles.metaValue} numberOfLines={1}>
-                  {tripIdLabel}
-                </Text>
-                <TouchableOpacity
-                  onPress={() => void copyText("Trip ID", tripIdLabel)}
-                  hitSlop={Layout.touchTargetHitSlop}
-                >
-                  <Text style={styles.link}>Copy</Text>
-                </TouchableOpacity>
+          {showAssetStrip ? (
+            <View style={styles.metaGrid}>
+              <View style={styles.metaCol}>
+                <Text style={styles.metaLabel}>Trip ID</Text>
+                <View style={styles.metaValueRow}>
+                  <Text style={styles.metaValue} numberOfLines={1}>
+                    {tripIdLabel}
+                  </Text>
+                  <TouchableOpacity
+                    onPress={() => void copyText("Trip ID", tripIdLabel)}
+                    hitSlop={Layout.touchTargetHitSlop}
+                  >
+                    <Text style={styles.link}>Copy</Text>
+                  </TouchableOpacity>
+                </View>
               </View>
             </View>
-          </View>
+          ) : (
+            <View style={styles.metaGrid}>
+              <View style={styles.metaCol}>
+                <Text style={styles.metaLabel}>Driver</Text>
+                <Text style={styles.metaValue} numberOfLines={1}>
+                  {courierName}
+                </Text>
+              </View>
+              <View style={styles.metaCol}>
+                <Text style={styles.metaLabel}>Trip ID</Text>
+                <View style={styles.metaValueRow}>
+                  <Text style={styles.metaValue} numberOfLines={1}>
+                    {tripIdLabel}
+                  </Text>
+                  <TouchableOpacity
+                    onPress={() => void copyText("Trip ID", tripIdLabel)}
+                    hitSlop={Layout.touchTargetHitSlop}
+                  >
+                    <Text style={styles.link}>Copy</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </View>
+          )}
 
           {showPrimary || showSecondary ? (
             <View style={styles.actionRow}>
@@ -945,43 +1139,56 @@ export const TripMobileDetail = memo(function TripMobileDetail({
             </View>
           ) : null}
 
-          {showAssetChoices ? (
+          {showAssetStrip ? (
             <View style={styles.actionRow}>
-              <TouchableOpacity
-                style={[styles.secondaryBtn, styles.actionBtnFlex]}
-                onPress={() => void confirmAssetChange("driver")}
-                activeOpacity={0.88}
-                accessibilityRole="button"
-                accessibilityLabel="Change driver"
-              >
-                <Text style={styles.secondaryBtnText} numberOfLines={1}>
-                  Change driver
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.secondaryBtn, styles.actionBtnFlex]}
-                onPress={() => void confirmAssetChange("vehicle")}
-                activeOpacity={0.88}
-                accessibilityRole="button"
-                accessibilityLabel="Change vehicle"
-              >
-                <Text style={styles.secondaryBtnText} numberOfLines={1}>
-                  Change vehicle
-                </Text>
-              </TouchableOpacity>
+              <AssetSwapTile
+                kind="driver"
+                kicker="Driver"
+                value={driverAssigned}
+                meta={phoneDisplay || undefined}
+                empty={!driverAssigned}
+                canChange={showAssetChoices}
+                onPress={() => openAsset("driver")}
+                accessibilityLabel={
+                  driverAssigned
+                    ? `Change driver, currently ${driverAssigned}`
+                    : "Assign driver"
+                }
+                driverAvatarUrl={driverAvatarUrl}
+                driverAvatarSeed={driverAvatarSeed}
+                driverId={driverId}
+              />
+              <AssetSwapTile
+                kind="vehicle"
+                kicker="Vehicle"
+                value={driverVehiclePlate}
+                meta={
+                  [vehicleFace?.type, vehicleFace?.capacity]
+                    .filter(Boolean)
+                    .join(" · ") || undefined
+                }
+                empty={!hasVehicle}
+                canChange={showAssetChoices}
+                onPress={() => openAsset("vehicle")}
+                accessibilityLabel={
+                  hasVehicle
+                    ? `Change vehicle, currently ${driverVehiclePlate}`
+                    : "Assign vehicle"
+                }
+                vehicleId={vehicleId}
+                vehicleAvatarUrl={vehicleFace?.avatarUrl}
+                vehicleAvatarSeed={vehicleFace?.avatarSeed}
+              />
             </View>
           ) : null}
 
-
-          <View style={styles.footRow}>
-            <Text style={styles.footMuted} numberOfLines={2}>
-              {completed
-                ? "Trip completed"
-                : canChangeAssets
-                  ? "Confirm driver or vehicle before the trip updates"
-                  : "Asset changes are not available"}
-            </Text>
-          </View>
+          {assetFoot ? (
+            <View style={styles.footRow}>
+              <Text style={styles.footMuted} numberOfLines={2}>
+                {assetFoot}
+              </Text>
+            </View>
+          ) : null}
         </View>
       </View>
 
@@ -1081,24 +1288,23 @@ const styles = StyleSheet.create({
   },
   itemRow: {
     flexDirection: "row",
-    alignItems: "flex-start",
+    alignItems: "center",
     gap: 8,
   },
   itemBody: {
     flex: 1,
     minWidth: 0,
     paddingHorizontal: 4,
-    paddingTop: 2,
     justifyContent: "center",
-    minHeight: PARTY_FACE + 36,
   },
   partyCol: {
-    width: 68,
+    width: 72,
     alignItems: "center",
+    justifyContent: "flex-start",
     flexShrink: 0,
   },
   partyColSpacer: {
-    width: 68,
+    width: 72,
     flexShrink: 0,
   },
   partyAvatarRing: {
@@ -1325,10 +1531,10 @@ const styles = StyleSheet.create({
   },
   tlBody: {
     flexDirection: "row",
-    alignItems: "flex-start",
+    alignItems: "center",
     justifyContent: "space-between",
     paddingLeft: 6,
-    paddingTop: 4,
+    paddingTop: 2,
     gap: 8,
   },
   tlLabelHit: {
@@ -1443,9 +1649,10 @@ const styles = StyleSheet.create({
 
   metaGrid: {
     flexDirection: "row",
+    alignItems: "center",
     gap: 20,
     marginTop: 2,
-    paddingTop: 14,
+    paddingTop: 12,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: "#EEEEEE",
   },
@@ -1472,7 +1679,7 @@ const styles = StyleSheet.create({
   },
 
   actionRow: {
-    marginTop: 14,
+    marginTop: 12,
     flexDirection: "row",
     alignItems: "stretch",
     gap: 8,
@@ -1493,7 +1700,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   primaryBtnText: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: "700",
     color: Theme.textOnDark,
     letterSpacing: -0.1,
@@ -1511,6 +1718,80 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "600",
     color: BODY,
+  },
+  assetChoice: {
+    minHeight: 56,
+    borderRadius: 12,
+    backgroundColor: Theme.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    justifyContent: "center",
+  },
+  assetChoiceInner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    minWidth: 0,
+  },
+  assetFaceSlot: {
+    width: ASSET_FACE,
+    height: ASSET_FACE,
+    flexShrink: 0,
+  },
+  assetFaceEmpty: {
+    width: ASSET_FACE,
+    height: ASSET_FACE,
+    borderRadius: ASSET_FACE / 2,
+    borderWidth: 1,
+    borderStyle: "dashed",
+    borderColor: Theme.borderLight,
+    backgroundColor: Theme.cardWhite,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  assetChoiceCopy: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  assetChoiceTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  assetChoiceKicker: {
+    fontSize: 10,
+    fontWeight: "600",
+    letterSpacing: 0.4,
+    textTransform: "uppercase",
+    color: MUTED,
+    flexShrink: 0,
+  },
+  assetChoiceAction: {
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 0.2,
+    color: LINK,
+    flexShrink: 0,
+  },
+  assetChoiceValue: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: INK,
+    letterSpacing: -0.2,
+  },
+  assetChoiceEmpty: {
+    fontWeight: "600",
+    color: MUTED,
+  },
+  assetChoiceMeta: {
+    fontSize: 11,
+    fontWeight: "500",
+    color: MUTED,
+    letterSpacing: 0.1,
   },
   footRow: {
     flexDirection: "row",

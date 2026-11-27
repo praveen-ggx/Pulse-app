@@ -901,8 +901,12 @@ export function FleetAssignWorkspace({
         organizationId={organizationId}
         driverDisplayName={driverDisplayName}
         driverPhoneDisplay={driverPhoneDisplay}
+        driverAvatarUrl={selectedDriver?.avatar_url ?? null}
+        driverAvatarSeed={selectedDriver?.avatar_seed ?? null}
         vehicleDisplayLabel={vehicleDisplayLabel}
         vehicleCategory={vehicleTypeDisplay}
+        vehicleAvatarUrl={selectedVehicle?.avatar_url ?? null}
+        vehicleAvatarSeed={selectedVehicle?.avatar_seed ?? null}
         fulfillmentMode="ASSET"
         fulfillmentModeEditable={false}
         driverAction={driverAction}
@@ -937,7 +941,6 @@ export function FleetAssignWorkspace({
         panelScope={focus === "vehicle" ? "vehicle" : "driver"}
         contained
         directSave
-        wizardStep="details"
         confirmLabel={focus === "vehicle" ? "Change vehicle" : "Change driver"}
         confirmHint={
           focus === "vehicle"

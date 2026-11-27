@@ -327,7 +327,8 @@ export const SystemEventCard = React.memo(function SystemEventCard({
     }
 
     case 'system':
-    case 'update': {
+    case 'update':
+    case 'system_log': {
       // eslint-disable-next-line @typescript-eslint/no-require-imports -- keep SystemEventCard light
       const { isStageRevokeChatMessage } = require('../utils/stageRevokeChat.util') as {
         isStageRevokeChatMessage: (m: TripMessageRow) => boolean;

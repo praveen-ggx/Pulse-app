@@ -16,6 +16,10 @@ import type { ClientManagementBundle } from "@/features/clients/types/clientMana
 import { KYC_DOC_LABELS } from "@/features/clients/types/clientManagement.types";
 import type { ClientRow } from "@/features/clients/services/clients.service";
 import { computeKycScore } from "@/features/clients/utils/clientManagement.util";
+import {
+  resolvePartyIdentityAvatarSeed,
+  resolvePartyIdentityImageUrl,
+} from "@/features/party/utils/resolvePartyIdentityImage.util";
 import { formatCityStateLabel } from "@/lib/placeCityState.util";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import {
@@ -23,6 +27,7 @@ import {
   parseInvoicePodPolicy,
 } from "@/features/invoicing/utils/invoicePodPolicy.util";
 import { formatINR } from "@/lib/format";
+import { useClientsQuery } from "@/lib/queries";
 import { useMemo } from "react";
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -99,9 +104,14 @@ export function ClientProfileScreen({ clientId, onBack }: Props) {
   const orgId = currentOrganization?.id ?? null;
 
   const bundleQ = useClientManagementBundleQuery(orgId, clientId);
+  const directoryQ = useClientsQuery(orgId);
 
   const bundle = bundleQ.data;
   const client = bundle?.client as ClientRow | null | undefined;
+  const directoryClient = useMemo(
+    () => (directoryQ.data ?? []).find((row) => row.id === clientId) ?? null,
+    [clientId, directoryQ.data],
+  );
 
   const warehouses = useMemo(
     () => (bundle ? mapWarehouses(bundle) : []),
@@ -145,6 +155,16 @@ export function ClientProfileScreen({ clientId, onBack }: Props) {
     parsedPodPolicy.ok && parsedPodPolicy.policy
       ? invoicePodPolicyLabel(parsedPodPolicy.policy)
       : null;
+  const organizationImageUrl = resolvePartyIdentityImageUrl({
+    partyId: clientId,
+    directoryRow: directoryClient,
+    bundleAvatarUrl: client.avatar_url,
+  });
+  const organizationAvatarSeed = resolvePartyIdentityAvatarSeed({
+    partyId: clientId,
+    directoryRow: directoryClient,
+    bundleAvatarSeed: client.avatar_seed,
+  });
 
   return (
     <View
@@ -182,6 +202,10 @@ export function ClientProfileScreen({ clientId, onBack }: Props) {
           networkTrustLabel={networkTrustLabel}
           podStatusLabel={podStatusLabel}
           isIntegrated={isIntegrated}
+          organizationImageUrl={organizationImageUrl}
+          organizationAvatarSeed={organizationAvatarSeed}
+          avatarUrl={organizationImageUrl}
+          avatarSeed={organizationAvatarSeed}
           entityDisplayId={client.display_id ?? client.id?.slice(0, 8) ?? null}
           warehouses={warehouses}
           contracts={contracts}

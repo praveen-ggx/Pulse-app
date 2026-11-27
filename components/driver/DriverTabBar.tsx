@@ -54,6 +54,31 @@ export const TAB_CONFIG: {
   { name: 'wallet', label: 'Earnings', Icon: Wallet },
 ];
 
+/** Secondary stack screens — never show the floating dock. */
+const HIDE_DOCK_ROUTES = new Set([
+  'profile',
+  'level-progression',
+  'documents',
+  'settings',
+  'passbook',
+  'salary-request',
+  'pending-earnings',
+  'expense-capture',
+  'general-expense',
+  'dco-status',
+  'assigned-vehicle',
+  'my-fleet',
+  'my-bids',
+  'market-awards',
+  'capacity-story',
+  'commerce-mission',
+  'chat',
+  'receivable',
+  'add-client',
+  'capture-payment',
+  'notifications',
+]);
+
 export function DriverTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   const { canSeeMarketplace } = useDriverOperatingModeQuery();
@@ -63,7 +88,7 @@ export function DriverTabBar({ state, descriptors, navigation }: BottomTabBarPro
   const focusedTabBarStyle = StyleSheet.flatten(
     focusedRoute ? descriptors[focusedRoute.key]?.options?.tabBarStyle : undefined,
   ) as ViewStyle | undefined;
-  if (focusedTabBarStyle?.display === 'none') {
+  if (focusedTabBarStyle?.display === 'none' || (current != null && HIDE_DOCK_ROUTES.has(current))) {
     return null;
   }
 

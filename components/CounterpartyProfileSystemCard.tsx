@@ -1,3 +1,4 @@
+import { PartyAvatar } from "@/components/PartyAvatar";
 import Layout from "@/constants/Layout";
 import Theme from "@/constants/Theme";
 import { LinearGradient } from "expo-linear-gradient";
@@ -5,7 +6,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import {
   ActivityIndicator,
   Alert,
-  Image,
   Modal,
   PanResponder,
   Platform,
@@ -1719,10 +1719,14 @@ export function CounterpartyProfileSystemCard({
           <View style={styles.pageCompactAvatarRing}>
             <View style={[styles.avatarCircle, styles.pageCompactAvatar]}>
               {profileImageUri ? (
-                <Image
-                  source={{ uri: profileImageUri }}
-                  style={styles.avatarImage}
-                  accessibilityLabel={`${organizationName} logo`}
+                <PartyAvatar
+                  name={organizationName}
+                  entityType={type}
+                  organizationImageUrl={profileImageUri}
+                  avatarUrl={profileImageUri}
+                  isIntegrated
+                  size={52}
+                  shape="circle"
                 />
               ) : (
                 <Text style={styles.pageCompactAvatarInitials}>{initials}</Text>
@@ -2014,10 +2018,14 @@ export function CounterpartyProfileSystemCard({
           <View style={styles.avatarRing}>
             <View style={styles.avatarCircle}>
               {profileImageUri ? (
-                <Image
-                  source={{ uri: profileImageUri }}
-                  style={styles.avatarImage}
-                  accessibilityLabel={`${organizationName} logo`}
+                <PartyAvatar
+                  name={organizationName}
+                  entityType={type}
+                  organizationImageUrl={profileImageUri}
+                  avatarUrl={profileImageUri}
+                  isIntegrated
+                  size={88}
+                  shape="circle"
                 />
               ) : (
                 <Text style={styles.avatarInitials}>{initials}</Text>

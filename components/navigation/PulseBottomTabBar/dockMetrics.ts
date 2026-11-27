@@ -31,9 +31,9 @@ export const PULSE_BOTTOM_TAB_DOCK = {
   dockIconSize: 18,
   dockIconHeight: 22,
   dockLabelGap: 3,
-  dockPillInset: 4,
-  dockSideGap: 8,
-  dockHorizontalMargin: 12,
+  dockPillInset: 5,
+  dockSideGap: 10,
+  dockHorizontalMargin: 14,
   dockMaxWidth: 460,
   /**
    * Minimum footer pad inside the dock (home indicator / gesture band).

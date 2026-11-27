@@ -382,6 +382,7 @@ export function TripPhoneAssignmentWizard({
     organizationId,
     driverAssignOrgId,
     currentDriverPhone: resolvedActiveDriverPhone,
+    tripDriverId: trip.driver_id,
     enabled:
       visible &&
       !otpReveal &&
@@ -391,6 +392,13 @@ export function TripPhoneAssignmentWizard({
 
   const tripLabel = getTripDisplayNumber(trip);
   const driverIsActive = tripDriverIsActive(trip.status);
+  /** Same phone as the driver already on this trip — never treat as "busy elsewhere". */
+  const editingCurrentDriver = isEditingCurrentTripDriver({
+    tripDriverId: trip.driver_id,
+    phone: driverPhone,
+    currentDriverPhone: resolvedActiveDriverPhone,
+  });
+  const blockedByOtherTrip = lookup.inTrip && !editingCurrentDriver;
 
   useEffect(() => {
     if (!visible) {
@@ -507,7 +515,7 @@ export function TripPhoneAssignmentWizard({
       vehiclePlate,
       phoneComplete: skipDriverSteps ? true : lookup.phoneComplete,
       phoneLookupLoading: skipDriverSteps ? false : lookup.loading,
-      phoneInTrip: skipDriverSteps ? false : lookup.inTrip,
+      phoneInTrip: skipDriverSteps ? false : blockedByOtherTrip,
       phoneMatches: skipDriverSteps ? [] : lookup.matches,
       selectedMatchUserId: skipDriverSteps ? null : lookup.selectedUserId,
       vehicleRequired: effectiveVehicleRequired,
@@ -523,7 +531,7 @@ export function TripPhoneAssignmentWizard({
       vehiclePlate,
       lookup.phoneComplete,
       lookup.loading,
-      lookup.inTrip,
+      blockedByOtherTrip,
       lookup.matches,
       lookup.selectedUserId,
       effectiveVehicleRequired,
@@ -669,8 +677,10 @@ export function TripPhoneAssignmentWizard({
 
   const submitBlockedHint = useMemo((): string | null => {
     if (saving) return null;
-    if (lookup.loading) return "Checking driver availability…";
-    if (lookup.inTrip) {
+    if (lookup.loading && !editingCurrentDriver) {
+      return "Checking driver availability…";
+    }
+    if (blockedByOtherTrip) {
       return `This driver is on ${lookup.busyTripLabel ?? "another active trip"} — use another number.`;
     }
     if (lookup.lookupError) return lookup.lookupError;
@@ -697,7 +707,8 @@ export function TripPhoneAssignmentWizard({
   }, [
     saving,
     lookup.loading,
-    lookup.inTrip,
+    editingCurrentDriver,
+    blockedByOtherTrip,
     lookup.busyTripLabel,
     lookup.lookupError,
     lookup.phoneComplete,
@@ -1036,7 +1047,7 @@ export function TripPhoneAssignmentWizard({
                         </Text>
                       </TouchableOpacity>
                     ) : null}
-                    {lookup.inTrip ? (
+                    {blockedByOtherTrip ? (
                       <Text style={styles.errorText}>
                         This driver is on {lookup.busyTripLabel ?? "another trip"}.
                       </Text>
@@ -1162,7 +1173,7 @@ export function TripPhoneAssignmentWizard({
                   const name = driverName.trim() || "This driver";
                   const phone = formatMobileNumber(driverPhone).trim();
                   const suggested = lookup.suggestedName?.trim() || "";
-                  if (lookup.inTrip) {
+                  if (blockedByOtherTrip) {
                     const other = lookup.busyTripLabel ?? "another trip";
                     setAssignConfirm({
                       title: "Driver already on a trip",
@@ -1345,9 +1356,12 @@ export function TripPhoneAssignmentWizard({
                     useSteppedWizard
                       ? !canContinue ||
                         saving ||
-                        lookup.inTrip ||
-                        (wizardStep !== "review" && lookup.loading)
-                      : !canSubmitAll || saving || lookup.inTrip || lookup.loading
+                        blockedByOtherTrip ||
+                        (wizardStep !== "review" && lookup.loading && !editingCurrentDriver)
+                      : !canSubmitAll ||
+                        saving ||
+                        blockedByOtherTrip ||
+                        (lookup.loading && !editingCurrentDriver)
                   }
                   loading={saving}
                   hint={submitBlockedHint}
@@ -1422,7 +1436,7 @@ export function TripPhoneAssignmentWizard({
                       driverPhoneLookupLoading={lookup.loading}
                       selectedDriverMatchId={lookup.selectedUserId}
                       onSelectDriverMatch={handleSelectMatch}
-                      driverPhoneInTrip={lookup.inTrip}
+                      driverPhoneInTrip={blockedByOtherTrip}
                       driverNameFromPlatform={lookup.suggestedName}
                       testIDPrefix="trip-phone-wizard"
                     />
@@ -1496,7 +1510,7 @@ export function TripPhoneAssignmentWizard({
                     driverPhoneLookupLoading={lookup.loading}
                     selectedDriverMatchId={lookup.selectedUserId}
                     onSelectDriverMatch={handleSelectMatch}
-                    driverPhoneInTrip={lookup.inTrip}
+                    driverPhoneInTrip={blockedByOtherTrip}
                     driverNameFromPlatform={lookup.suggestedName}
                     testIDPrefix="trip-phone-wizard"
                   />

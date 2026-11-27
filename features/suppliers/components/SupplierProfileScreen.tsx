@@ -11,13 +11,16 @@ import { ContentErrorState } from "@/components/ContentErrorState";
 import Theme from "@/constants/Theme";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { useSupplierManagementBundleQuery } from "@/features/suppliers/hooks/useSupplierManagementBundleQuery";
-import { readSupplierPrimaryRegion } from "@/features/suppliers/services/suppliers.service";
+import {
+  getLinkedOrgProfileForSupplier,
+  readSupplierPrimaryRegion,
+} from "@/features/suppliers/services/suppliers.service";
 import type { SupplierManagementBundle } from "@/features/suppliers/types/supplierManagement.types";
 import { mapSupplierVerificationVaultDocs } from "@/features/suppliers/utils/supplierVerificationVault.util";
 import { SupplierVendorOnboardingVault } from "@/features/suppliers/components/vendor-onboarding/SupplierVendorOnboardingVault";
 import { useMemberAccess } from "@/lib/useMemberAccess";
 import { formatINR } from "@/lib/format";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -61,6 +64,29 @@ export function SupplierProfileScreen({ supplierId, onBack }: Props) {
 
   const bundle = bundleQ.data;
   const supplier = bundle?.supplier;
+  const [linkedAvatar, setLinkedAvatar] = useState<{
+    avatarUrl: string | null;
+    avatarSeed: string | null;
+  }>({ avatarUrl: null, avatarSeed: null });
+
+  useEffect(() => {
+    let cancelled = false;
+    const linkedOrgId = supplier?.linked_organization_id?.trim() || null;
+    if (!linkedOrgId) {
+      setLinkedAvatar({ avatarUrl: null, avatarSeed: null });
+      return;
+    }
+    void getLinkedOrgProfileForSupplier(linkedOrgId).then(({ profile }) => {
+      if (cancelled) return;
+      setLinkedAvatar({
+        avatarUrl: (profile?.avatarUrl ?? "").trim() || null,
+        avatarSeed: (profile?.avatarSeed ?? "").trim() || null,
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [supplier?.linked_organization_id]);
 
   const warehouses = useMemo(
     () => (bundle ? mapWarehouses(bundle) : []),
@@ -107,6 +133,14 @@ export function SupplierProfileScreen({ supplierId, onBack }: Props) {
     (supplier.name || supplier.company_name || supplier.contact_person || "Partner").trim();
   const isIntegrated =
     supplier.supplier_type === "integrated" || Boolean(supplier.linked_organization_id);
+  const offlineAvatarUrl = (supplier.avatar_url ?? "").trim() || null;
+  const offlineAvatarSeed = (supplier.avatar_seed ?? "").trim() || null;
+  const organizationImageUrl = isIntegrated
+    ? linkedAvatar.avatarUrl || offlineAvatarUrl
+    : offlineAvatarUrl;
+  const organizationAvatarSeed = isIntegrated
+    ? linkedAvatar.avatarSeed || offlineAvatarSeed
+    : null;
 
   return (
     <View
@@ -133,6 +167,10 @@ export function SupplierProfileScreen({ supplierId, onBack }: Props) {
         gridVolumeLabel={volumeLabel}
         networkTrustLabel={networkTrustLabel}
         isIntegrated={isIntegrated}
+        organizationImageUrl={organizationImageUrl}
+        organizationAvatarSeed={organizationAvatarSeed}
+        avatarUrl={offlineAvatarUrl}
+        avatarSeed={offlineAvatarSeed}
         entityDisplayId={supplier.id?.slice(0, 8) ?? null}
         warehouses={warehouses}
         contracts={contracts}

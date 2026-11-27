@@ -5,6 +5,7 @@
 import { PulsePillButton } from "@/components/PulsePillButton";
 import Theme from "@/constants/Theme";
 import {
+  formatExperienceMilestoneTitle,
   getMilestoneCount,
   getMilestoneGuide,
   type ExperienceGoalType,
@@ -14,6 +15,7 @@ import {
   type MilestoneGuideAudience,
 } from "@/features/experience/experienceProgress";
 import {
+  ArrowRight,
   BadgeCheck,
   CheckCircle2,
   Flag,
@@ -22,6 +24,7 @@ import {
   PackageCheck,
   Search,
   ShieldCheck,
+  Sparkles,
   Star,
   Truck,
   Upload,
@@ -207,25 +210,80 @@ function ProgressTrack({
   target,
   pct,
   status,
+  remaining,
+  visible,
 }: {
   done: number;
   target: number;
   pct: number;
+  remaining: number;
   status: "completed" | "in_progress" | "upcoming";
+  visible: boolean;
 }) {
   const fill = useRef(new Animated.Value(0)).current;
+  const shine = useRef(new Animated.Value(0)).current;
+  const remainPulse = useRef(new Animated.Value(0)).current;
+
   useEffect(() => {
     Animated.timing(fill, {
       toValue: Math.max(0, Math.min(100, pct)) / 100,
-      duration: 420,
+      duration: 720,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: false,
     }).start();
   }, [pct, fill]);
 
+  useEffect(() => {
+    if (!visible || status !== "in_progress") {
+      shine.stopAnimation();
+      remainPulse.stopAnimation();
+      shine.setValue(0);
+      remainPulse.setValue(0);
+      return;
+    }
+    const shineLoop = Animated.loop(
+      Animated.timing(shine, {
+        toValue: 1,
+        duration: 1800,
+        easing: Easing.inOut(Easing.quad),
+        useNativeDriver: true,
+      }),
+    );
+    const remainLoop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(remainPulse, {
+          toValue: 1,
+          duration: 900,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+        Animated.timing(remainPulse, {
+          toValue: 0,
+          duration: 900,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+      ]),
+    );
+    shineLoop.start();
+    remainLoop.start();
+    return () => {
+      shineLoop.stop();
+      remainLoop.stop();
+    };
+  }, [visible, status, shine, remainPulse]);
+
   const width = fill.interpolate({
     inputRange: [0, 1],
     outputRange: ["0%", "100%"],
+  });
+  const shineX = shine.interpolate({
+    inputRange: [0, 1],
+    outputRange: [-28, 220],
+  });
+  const remainScale = remainPulse.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, 1.06],
   });
   const barColor =
     status === "completed"
@@ -234,21 +292,212 @@ function ProgressTrack({
         ? Theme.border
         : Theme.accentGold;
 
+  const ticks = Math.max(1, Math.min(target, 8));
+
   return (
     <View style={styles.progressBlock}>
       <View style={styles.progressMeta}>
         <Text style={styles.progressLabel}>TASK PROGRESS</Text>
-        <Text style={styles.progressCount}>
-          {done}
-          <Text style={styles.progressTarget}> / {target}</Text>
-        </Text>
+        <View style={styles.progressMetaRight}>
+          {status === "in_progress" && remaining > 0 ? (
+            <Animated.View
+              style={[
+                styles.remainChip,
+                { transform: [{ scale: remainScale }] },
+              ]}
+            >
+              <Text style={styles.remainChipText}>
+                {remaining} to go
+              </Text>
+            </Animated.View>
+          ) : null}
+          <Text style={styles.progressCount}>
+            {done}
+            <Text style={styles.progressTarget}> / {target}</Text>
+          </Text>
+        </View>
       </View>
       <View style={styles.track}>
         <Animated.View
           style={[styles.trackFill, { width, backgroundColor: barColor }]}
-        />
+        >
+          {status === "in_progress" ? (
+            <Animated.View
+              pointerEvents="none"
+              style={[styles.trackShine, { transform: [{ translateX: shineX }] }]}
+            />
+          ) : null}
+        </Animated.View>
+      </View>
+      <View style={styles.tickRow}>
+        {Array.from({ length: ticks }, (_, i) => {
+          const on = i < done;
+          return (
+            <View
+              key={`tick-${i}`}
+              style={[
+                styles.tick,
+                on
+                  ? status === "completed"
+                    ? styles.tickDone
+                    : styles.tickOn
+                  : null,
+              ]}
+            />
+          );
+        })}
       </View>
     </View>
+  );
+}
+
+function NextMilestoneCard({
+  next,
+  visible,
+  currentDone,
+}: {
+  next: ExperienceLevelConfig;
+  visible: boolean;
+  currentDone: boolean;
+}) {
+  const slide = useRef(new Animated.Value(0)).current;
+  const chevron = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (!visible) {
+      slide.setValue(0);
+      chevron.stopAnimation();
+      return;
+    }
+    Animated.spring(slide, {
+      toValue: 1,
+      damping: 16,
+      stiffness: 140,
+      mass: 0.8,
+      useNativeDriver: true,
+    }).start();
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(chevron, {
+          toValue: 1,
+          duration: 700,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+        Animated.timing(chevron, {
+          toValue: 0,
+          duration: 700,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [visible, slide, chevron]);
+
+  const translateY = slide.interpolate({
+    inputRange: [0, 1],
+    outputRange: [16, 0],
+  });
+  const chevronX = chevron.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, 5],
+  });
+
+  return (
+    <Animated.View
+      style={[
+        styles.nextCard,
+        currentDone ? styles.nextCardReady : null,
+        { opacity: slide, transform: [{ translateY }] },
+      ]}
+    >
+      <View style={styles.nextIcon}>
+        <Sparkles
+          size={16}
+          color={currentDone ? Theme.success : Theme.accentGold}
+          strokeWidth={2.2}
+        />
+      </View>
+      <View style={styles.nextText}>
+        <Text style={styles.nextKicker}>
+          {currentDone ? "UNLOCKED NEXT" : "NEXT MILESTONE"}
+        </Text>
+        <Text style={styles.nextTitle} numberOfLines={1}>
+          {formatExperienceMilestoneTitle(next)}
+        </Text>
+        <Text style={styles.nextGoal} numberOfLines={1}>
+          {next.goalText} · Unlocks {next.privilege}
+        </Text>
+      </View>
+      <Animated.View style={{ transform: [{ translateX: chevronX }] }}>
+        <ArrowRight
+          size={18}
+          color={currentDone ? Theme.success : Theme.textMuted}
+          strokeWidth={2.4}
+        />
+      </Animated.View>
+    </Animated.View>
+  );
+}
+
+function PathStep({
+  step,
+  index,
+  isLast,
+  doneStep,
+  Icon,
+  visible,
+}: {
+  step: string;
+  index: number;
+  isLast: boolean;
+  doneStep: boolean;
+  Icon: LucideIcon;
+  visible: boolean;
+}) {
+  const enter = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!visible) {
+      enter.setValue(0);
+      return;
+    }
+    Animated.timing(enter, {
+      toValue: 1,
+      delay: 90 * index,
+      duration: 340,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+  }, [visible, index, enter]);
+
+  const translateX = enter.interpolate({
+    inputRange: [0, 1],
+    outputRange: [12, 0],
+  });
+
+  return (
+    <Animated.View
+      style={[
+        styles.stepRow,
+        { opacity: enter, transform: [{ translateX }] },
+      ]}
+    >
+      <View style={styles.stepRail}>
+        <View style={[styles.stepIcon, doneStep ? styles.stepIconDone : null]}>
+          <Icon
+            size={14}
+            color={doneStep ? Theme.success : Theme.textPrimary}
+            strokeWidth={2.2}
+          />
+        </View>
+        {!isLast ? <View style={styles.stepConnector} /> : null}
+      </View>
+      <Text style={[styles.stepText, doneStep ? styles.stepTextDone : null]}>
+        {step}
+      </Text>
+    </Animated.View>
   );
 }
 
@@ -277,6 +526,12 @@ export function MilestoneHowToModal({
 
   const stepIcons = STEP_ICONS[level.type] ?? STEP_ICONS.trips;
   const tone = statusTone(guide.status);
+  const remaining = Math.max(0, count.target - count.done);
+  const nextLevel =
+    progress.levels.find((row) => row.level === level.level + 1) ?? null;
+  const showNext =
+    Boolean(nextLevel) &&
+    (guide.status === "in_progress" || guide.status === "completed");
 
   return (
     <Modal
@@ -336,8 +591,18 @@ export function MilestoneHowToModal({
             done={count.done}
             target={count.target}
             pct={guide.status === "completed" ? 100 : count.pct}
+            remaining={remaining}
             status={guide.status}
+            visible={visible}
           />
+
+          {showNext && nextLevel ? (
+            <NextMilestoneCard
+              next={nextLevel}
+              visible={visible}
+              currentDone={guide.status === "completed"}
+            />
+          ) : null}
 
           <Text style={styles.intro}>{guide.intro}</Text>
 
@@ -351,34 +616,16 @@ export function MilestoneHowToModal({
           <Text style={styles.stepsLabel}>PATH TO COMPLETE</Text>
           {guide.steps.map((step, i) => {
             const StepIcon = stepIcons[Math.min(i, stepIcons.length - 1)]!;
-            const isLast = i === guide.steps.length - 1;
-            const doneStep = guide.status === "completed";
             return (
-              <View key={step} style={styles.stepRow}>
-                <View style={styles.stepRail}>
-                  <View
-                    style={[
-                      styles.stepIcon,
-                      doneStep ? styles.stepIconDone : null,
-                    ]}
-                  >
-                    <StepIcon
-                      size={14}
-                      color={doneStep ? Theme.success : Theme.textPrimary}
-                      strokeWidth={2.2}
-                    />
-                  </View>
-                  {!isLast ? <View style={styles.stepConnector} /> : null}
-                </View>
-                <Text
-                  style={[
-                    styles.stepText,
-                    doneStep ? styles.stepTextDone : null,
-                  ]}
-                >
-                  {step}
-                </Text>
-              </View>
+              <PathStep
+                key={step}
+                step={step}
+                index={i}
+                isLast={i === guide.steps.length - 1}
+                doneStep={guide.status === "completed"}
+                Icon={StepIcon}
+                visible={visible}
+              />
             );
           })}
 
@@ -493,8 +740,26 @@ const styles = StyleSheet.create({
   },
   progressMeta: {
     flexDirection: "row",
-    alignItems: "baseline",
+    alignItems: "center",
     justifyContent: "space-between",
+    gap: 8,
+  },
+  progressMetaRight: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  remainChip: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+    backgroundColor: Theme.warningMuted,
+  },
+  remainChipText: {
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 0.3,
+    color: Theme.warning,
   },
   progressLabel: {
     fontSize: 10,
@@ -514,7 +779,7 @@ const styles = StyleSheet.create({
     color: Theme.textMuted,
   },
   track: {
-    height: 8,
+    height: 10,
     borderRadius: 999,
     backgroundColor: Theme.surface,
     overflow: "hidden",
@@ -522,6 +787,74 @@ const styles = StyleSheet.create({
   trackFill: {
     height: "100%",
     borderRadius: 999,
+    overflow: "hidden",
+  },
+  trackShine: {
+    position: "absolute",
+    top: 0,
+    bottom: 0,
+    width: 28,
+    backgroundColor: Theme.cardWhite,
+    opacity: 0.35,
+  },
+  tickRow: {
+    flexDirection: "row",
+    gap: 6,
+    marginTop: 2,
+  },
+  tick: {
+    flex: 1,
+    height: 4,
+    borderRadius: 999,
+    backgroundColor: Theme.borderLight,
+  },
+  tickOn: {
+    backgroundColor: Theme.accentGold,
+  },
+  tickDone: {
+    backgroundColor: Theme.success,
+  },
+  nextCard: {
+    marginTop: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    borderRadius: 16,
+    backgroundColor: Theme.warningMuted,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.accentGold,
+  },
+  nextCardReady: {
+    backgroundColor: "rgba(16, 185, 129, 0.12)",
+    borderColor: Theme.success,
+  },
+  nextIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: Theme.cardWhite,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  nextText: { flex: 1, minWidth: 0, gap: 2 },
+  nextKicker: {
+    fontSize: 9,
+    fontWeight: "800",
+    letterSpacing: 1.1,
+    color: Theme.textMuted,
+  },
+  nextTitle: {
+    fontSize: 15,
+    fontWeight: "800",
+    color: Theme.textPrimary,
+    letterSpacing: -0.2,
+  },
+  nextGoal: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: Theme.textSecondary,
   },
   intro: {
     marginTop: 14,

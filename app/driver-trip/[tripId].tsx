@@ -1,4 +1,7 @@
 import { DriverTripHistoryDetailScreen } from "@/features/driver/components/DriverTripHistoryDetailScreen";
+import { SelfManagedTripReceiptGate } from "@/features/drivers/components/SelfManagedTripReceiptGate";
+import { ROUTES } from "@/lib/routes";
+import { useSafeBack } from "@/lib/useSafeBack";
 import { useLocalSearchParams } from "expo-router";
 import { StyleSheet, View } from "react-native";
 
@@ -30,6 +33,7 @@ export default function TripHistoryDetailPage() {
     tabRaw === "operations" || tabRaw === "settlement" || tabRaw === "journey"
       ? tabRaw
       : undefined;
+  const onClose = useSafeBack(ROUTES.DRIVER_ROOT);
 
   if (!id) {
     return <View style={styles.fill} />;
@@ -37,11 +41,13 @@ export default function TripHistoryDetailPage() {
 
   return (
     <View style={styles.fill}>
-      <DriverTripHistoryDetailScreen
-        tripId={id}
-        initialTab={initialTab}
-        initialSelectedExpenseId={eventIdRaw || null}
-      />
+      <SelfManagedTripReceiptGate tripId={id} onClose={onClose}>
+        <DriverTripHistoryDetailScreen
+          tripId={id}
+          initialTab={initialTab}
+          initialSelectedExpenseId={eventIdRaw || null}
+        />
+      </SelfManagedTripReceiptGate>
     </View>
   );
 }

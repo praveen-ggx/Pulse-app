@@ -105,23 +105,51 @@ function DriverTabsNavigator() {
 
       {/* Hidden routes */}
       <Tabs.Screen name="notifications" options={{ title: 'Notifications', href: null }} />
-      <Tabs.Screen name="profile" options={{ title: 'Profile', href: null }} />
-      <Tabs.Screen name="level-progression" options={{ title: 'Level progression', href: null }} />
-      <Tabs.Screen name="documents" options={{ title: 'Documents', href: null }} />
-      <Tabs.Screen name="settings" options={{ title: 'Settings', href: null }} />
-      <Tabs.Screen name="passbook" options={{ title: 'Passbook', href: null }} />
-      <Tabs.Screen name="salary-request" options={{ title: 'Salary Request', href: null }} />
-      <Tabs.Screen name="pending-earnings" options={{ title: 'Pending Earnings', href: null }} />
-      <Tabs.Screen name="expense-capture" options={{ title: 'Capture expense', href: null }} />
-      <Tabs.Screen name="general-expense" options={{ title: 'General expense', href: null }} />
-      <Tabs.Screen name="dco-status" options={{ title: 'DCO Status', href: null }} />
-      <Tabs.Screen name="assigned-vehicle" options={{ title: 'Assigned vehicle', href: null }} />
-      <Tabs.Screen name="my-fleet" options={{ title: 'My Fleet', href: null }} />
+      <Tabs.Screen
+        name="profile"
+        options={{
+          title: 'Profile',
+          href: null,
+          tabBarStyle: { display: 'none' },
+        }}
+      />
+      <Tabs.Screen
+        name="level-progression"
+        options={{
+          title: 'Level progression',
+          href: null,
+          tabBarStyle: { display: 'none' },
+        }}
+      />
+      <Tabs.Screen
+        name="documents"
+        options={{
+          title: 'Documents',
+          href: null,
+          tabBarStyle: { display: 'none' },
+        }}
+      />
+      <Tabs.Screen
+        name="settings"
+        options={{
+          title: 'Settings',
+          href: null,
+          tabBarStyle: { display: 'none' },
+        }}
+      />
+      <Tabs.Screen name="passbook" options={{ title: 'Passbook', href: null, tabBarStyle: { display: 'none' } }} />
+      <Tabs.Screen name="salary-request" options={{ title: 'Salary Request', href: null, tabBarStyle: { display: 'none' } }} />
+      <Tabs.Screen name="pending-earnings" options={{ title: 'Pending Earnings', href: null, tabBarStyle: { display: 'none' } }} />
+      <Tabs.Screen name="expense-capture" options={{ title: 'Capture expense', href: null, tabBarStyle: { display: 'none' } }} />
+      <Tabs.Screen name="general-expense" options={{ title: 'General expense', href: null, tabBarStyle: { display: 'none' } }} />
+      <Tabs.Screen name="dco-status" options={{ title: 'DCO Status', href: null, tabBarStyle: { display: 'none' } }} />
+      <Tabs.Screen name="assigned-vehicle" options={{ title: 'Assigned vehicle', href: null, tabBarStyle: { display: 'none' } }} />
+      <Tabs.Screen name="my-fleet" options={{ title: 'My Fleet', href: null, tabBarStyle: { display: 'none' } }} />
       <Tabs.Screen name="available-loads" options={{ title: 'Market' }} />
-      <Tabs.Screen name="my-bids" options={{ title: 'My Bids', href: null }} />
-      <Tabs.Screen name="market-awards" options={{ title: 'Awards', href: null }} />
-      <Tabs.Screen name="capacity-story" options={{ title: 'Capacity Story', href: null }} />
-      <Tabs.Screen name="commerce-mission" options={{ title: 'Delivery mission', href: null }} />
+      <Tabs.Screen name="my-bids" options={{ title: 'My Bids', href: null, tabBarStyle: { display: 'none' } }} />
+      <Tabs.Screen name="market-awards" options={{ title: 'Awards', href: null, tabBarStyle: { display: 'none' } }} />
+      <Tabs.Screen name="capacity-story" options={{ title: 'Capacity Story', href: null, tabBarStyle: { display: 'none' } }} />
+      <Tabs.Screen name="commerce-mission" options={{ title: 'Delivery mission', href: null, tabBarStyle: { display: 'none' } }} />
     </Tabs>
   );
 }

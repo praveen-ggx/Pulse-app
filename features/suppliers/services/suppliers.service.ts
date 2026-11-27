@@ -342,6 +342,7 @@ export async function getLinkedOrgProfileForSupplier(
     email: string;
     avatarUrl?: string;
     avatarSeed?: string;
+    logoUrl?: string;
     gstin?: string | null;
     address?: string | null;
     website?: string | null;
@@ -368,8 +369,10 @@ export async function getLinkedOrgProfileForSupplier(
     contactPerson?: string;
     phone?: string;
     email?: string;
+    logoUrl?: string;
     avatarUrl?: string;
     avatarSeed?: string;
+    orgAvatarSeed?: string;
     gstin?: string | null;
     address?: string | null;
     website?: string | null;
@@ -382,8 +385,9 @@ export async function getLinkedOrgProfileForSupplier(
       contactPerson: (raw.contactPerson ?? '').trim(),
       phone: (raw.phone ?? '').trim(),
       email: (raw.email ?? '').trim(),
-      avatarUrl: (raw.avatarUrl ?? '').trim(),
-      avatarSeed: (raw.avatarSeed ?? '').trim(),
+      logoUrl: (raw.logoUrl ?? '').trim(),
+      avatarUrl: (raw.avatarUrl ?? '').trim() || (raw.logoUrl ?? '').trim(),
+      avatarSeed: (raw.avatarSeed ?? raw.orgAvatarSeed ?? '').trim(),
       gstin: raw.gstin ?? null,
       address: raw.address ?? null,
       website: raw.website ?? null,

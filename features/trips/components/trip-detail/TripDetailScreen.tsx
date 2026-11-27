@@ -85,7 +85,7 @@ import { useOptionalActiveWorkspace } from "@/contexts/ActiveWorkspaceContext";
 import { useSourcingScope } from "@/features/organization/hooks/useSourcingScope";
 import { getGroundOpsDocUploadEnabled } from "@/features/organization/services/organization.service";
 import { useDocumentPreview } from "@/features/chat/components/DocumentPreviewModal";
-import type { TripForCompose } from "@/features/chat/services/chat.service";
+import { mapTripRowForCompose } from "@/features/chat/services/chat.service";
 import { releaseStoragePreviewUrl } from "@/features/trips/utils/storagePreviewObjectUrl.util";
 import {
   pushTripLedgerQuickEntry,
@@ -11002,7 +11002,7 @@ export default function TripDetailScreen({
             visible
             tripId={trip.id}
             tripLabel={getTripDisplayNumber(trip, currentOrganization?.id)}
-            composeTrip={trip as TripForCompose}
+            composeTrip={mapTripRowForCompose(trip as unknown as Record<string, unknown>)}
             organizationId={currentOrganization?.id ?? trip.organization_id ?? null}
             onClose={() => setTripRoomOpen(false)}
             onViewTrip={() => setTripRoomOpen(false)}

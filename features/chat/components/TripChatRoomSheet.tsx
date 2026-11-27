@@ -36,6 +36,9 @@ import { useTripChatRoom } from "../hooks/useTripChatRoom";
 import { useTripAssignmentAuditHistoryQuery } from "@/lib/queries/useTripsQuery";
 import type { ChatPlatformMessageRow } from "../types/chatPlatform.types";
 import { sanitizeTripRoomMessages, isTripRoomFeedbackMirror } from "../utils/sanitizeTripRoomMessages.util";
+import { platformActionCardToTripMessage } from "../utils/tripRoomLegacyMessage.util";
+import { isStageRevokeChatMessage } from "../utils/stageRevokeChat.util";
+import { ChatStageRevokeCard } from "./ChatStageRevokeCard";
 
 export interface TripChatRoomSheetProps {
   visible: boolean;
@@ -53,8 +56,10 @@ export interface TripChatRoomSheetProps {
 
 function MessageBubble({
   message,
+  composeTrip,
 }: {
   message: ChatPlatformMessageRow;
+  composeTrip?: TripForCompose | null;
 }) {
   const isSystem =
     message.sender_type === "system" || message.sender_type === "integration";
@@ -62,6 +67,11 @@ function MessageBubble({
 
   if (isSystem && message.message_type !== "text") {
     if (isTripRoomFeedbackMirror(message)) return null;
+    // Stage revoke may land as plain system (not action_card) — still show the card.
+    const legacy = platformActionCardToTripMessage(message);
+    if (isStageRevokeChatMessage(legacy)) {
+      return <ChatStageRevokeCard message={legacy} composeTrip={composeTrip} />;
+    }
     return (
       <View style={styles.systemWrap}>
         <Text style={styles.systemText}>
@@ -256,7 +266,7 @@ export function TripChatRoomSheet({
                   onClose={onClose}
                 />
               ) : (
-                <MessageBubble message={item} />
+                <MessageBubble message={item} composeTrip={composeTrip} />
               )
             }
             ListEmptyComponent={

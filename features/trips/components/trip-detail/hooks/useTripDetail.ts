@@ -11,6 +11,7 @@ import {
     getClientById,
     getClientDetails,
     getLinkedOrgProfile,
+    getLinkedOrgProfilesBatch,
 } from "@/features/clients/services/clients.service";
 import {
     getDriverById,
@@ -63,6 +64,7 @@ import {
     vehicleComplianceOnFileSummary,
 } from "@/features/vehicles/utils/vehicleDocuments.util";
 import { getSignedAvatarUrl } from "@/lib/avatarUpload";
+import { pickPartyOrganizationImageUrl } from "@/lib/media/partyOrganizationImage.util";
 import { canAssignTrip } from "@/lib/capabilities";
 import { useMemberAccess } from "@/lib/useMemberAccess";
 import { useCapabilities } from "@/lib/useCapabilities";
@@ -420,6 +422,29 @@ function emptyTripPartyAvatarFields(): TripPartyAvatarFields {
 function nStr(s: string | null | undefined): string | null {
   const v = (s ?? "").trim();
   return v.length ? v : null;
+}
+
+async function hydrateLinkedOrgAvatarFields(
+  fields: TripPartyAvatarFields,
+  linkedOrgId: string | null | undefined,
+): Promise<void> {
+  const id = (linkedOrgId ?? "").trim();
+  if (!id) return;
+  const map = await getLinkedOrgProfilesBatch([id]);
+  const profile = map[id];
+  if (!profile) return;
+  fields.organizationImageUrl = pickPartyOrganizationImageUrl({
+    organizationImageUrl: fields.organizationImageUrl,
+    logoUrl: profile.logoUrl,
+    avatarUrl: profile.avatarUrl,
+  });
+  if (!fields.organizationAvatarSeed) {
+    fields.organizationAvatarSeed =
+      nStr(profile.avatarSeed) ?? nStr(profile.orgAvatarSeed);
+  }
+  if (!fields.organizationName) {
+    fields.organizationName = nStr(profile.organizationName);
+  }
 }
 
 function pickClientDisplayName(
@@ -2342,11 +2367,8 @@ export function useTripDetail({
       return (await getSignedAvatarUrl(value)) ?? null;
     };
 
-    setClientAvatarUri(null);
-    setSupplierAvatarUri(null);
-    setClientPartyAvatarFields(null);
-    setSupplierPartyAvatarFields(null);
-    // Do not wipe party names seeded by the bundle RPC while resolving avatars.
+    // Keep last faces until the next resolve lands — wiping here blanked
+    // integrated supplier logos (Ajio) down to initials.
     if (!bundleActive) {
       setClientPartyRes(null);
       setSupplierPartyRes(null);
@@ -2363,9 +2385,16 @@ export function useTripDetail({
           const fields = emptyTripPartyAvatarFields();
           fields.avatarUrl = nStr(client?.avatar_url);
           fields.avatarSeed = nStr(client?.avatar_seed);
-          fields.organizationImageUrl = nStr(linked?.logo_url);
+          fields.organizationImageUrl = pickPartyOrganizationImageUrl({
+            logoUrl: nStr(linked?.logo_url),
+            avatarUrl: nStr(client?.avatar_url),
+          });
+          await hydrateLinkedOrgAvatarFields(
+            fields,
+            nStr(linked?.id) ?? nStr(client?.linked_organization_id),
+          );
           const rawAvatar =
-            nStr(client?.avatar_url) ?? nStr(linked?.logo_url);
+            fields.organizationImageUrl ?? fields.avatarUrl;
           const uri = await resolvePartyAvatarUri(rawAvatar);
           if (!cancelled) {
             setClientPartyAvatarFields(fields);
@@ -2395,10 +2424,21 @@ export function useTripDetail({
           const fields = emptyTripPartyAvatarFields();
           fields.avatarUrl = nStr(supplier?.avatar_url);
           fields.avatarSeed = nStr(supplier?.avatar_seed);
-          fields.organizationImageUrl = nStr(linked?.logo_url);
+          fields.organizationImageUrl = pickPartyOrganizationImageUrl({
+            logoUrl: nStr(linked?.logo_url),
+            avatarUrl: nStr(supplier?.avatar_url),
+          });
           fields.organizationName = nStr(linked?.name);
+          await hydrateLinkedOrgAvatarFields(
+            fields,
+            nStr(linked?.id) ??
+              nStr(
+                (supplier as { linked_organization_id?: string | null } | null)
+                  ?.linked_organization_id,
+              ),
+          );
           const rawAvatar =
-            nStr(supplier?.avatar_url) ?? nStr(linked?.logo_url);
+            fields.organizationImageUrl ?? fields.avatarUrl;
           const uri = await resolvePartyAvatarUri(rawAvatar);
           if (!cancelled) {
             setSupplierPartyAvatarFields(fields);
@@ -2418,7 +2458,11 @@ export function useTripDetail({
           if (details.client.linked_organization_id) {
             const linked = await getLinkedOrgProfile(details.client.linked_organization_id);
             if (!cancelled && linked.profile) {
-              fields.organizationImageUrl = nStr(linked.profile.avatarUrl);
+              fields.organizationImageUrl = pickPartyOrganizationImageUrl({
+                organizationImageUrl: fields.organizationImageUrl,
+                logoUrl: linked.profile.logoUrl,
+                avatarUrl: linked.profile.avatarUrl,
+              });
               fields.organizationAvatarSeed = nStr(linked.profile.avatarSeed);
             }
           }
@@ -2436,8 +2480,11 @@ export function useTripDetail({
             if (!fields.organizationImageUrl && client.linked_organization_id) {
               const linked = await getLinkedOrgProfile(client.linked_organization_id);
               if (!cancelled && linked.profile) {
-                if (!fields.organizationImageUrl)
-                  fields.organizationImageUrl = nStr(linked.profile.avatarUrl);
+                fields.organizationImageUrl = pickPartyOrganizationImageUrl({
+                  organizationImageUrl: fields.organizationImageUrl,
+                  logoUrl: linked.profile.logoUrl,
+                  avatarUrl: linked.profile.avatarUrl,
+                });
                 if (!fields.organizationAvatarSeed)
                   fields.organizationAvatarSeed = nStr(linked.profile.avatarSeed);
               }
@@ -2449,7 +2496,13 @@ export function useTripDetail({
             }
           }
         }
-        const uri = await resolvePartyAvatarUri(rawAvatar || null);
+        await hydrateLinkedOrgAvatarFields(
+          fields,
+          nStr(details.client?.linked_organization_id),
+        );
+        const uri = await resolvePartyAvatarUri(
+          fields.organizationImageUrl ?? (rawAvatar || null),
+        );
         if (!cancelled) {
           setClientPartyAvatarFields(fields);
           setClientAvatarUri(uri);
@@ -2483,7 +2536,11 @@ export function useTripDetail({
               details.supplier.linked_organization_id,
             );
             if (!cancelled && linked.profile) {
-              fields.organizationImageUrl = nStr(linked.profile.avatarUrl);
+              fields.organizationImageUrl = pickPartyOrganizationImageUrl({
+                organizationImageUrl: fields.organizationImageUrl,
+                logoUrl: linked.profile.logoUrl,
+                avatarUrl: linked.profile.avatarUrl,
+              });
               fields.organizationAvatarSeed = nStr(linked.profile.avatarSeed);
               linkedOrgName = nStr(linked.profile.organizationName);
               fields.organizationName = linkedOrgName;
@@ -2507,8 +2564,11 @@ export function useTripDetail({
             if (supplier.linked_organization_id) {
               const linked = await getLinkedOrgProfileForSupplier(supplier.linked_organization_id);
               if (!cancelled && linked.profile) {
-                if (!fields.organizationImageUrl)
-                  fields.organizationImageUrl = nStr(linked.profile.avatarUrl);
+                fields.organizationImageUrl = pickPartyOrganizationImageUrl({
+                  organizationImageUrl: fields.organizationImageUrl,
+                  logoUrl: linked.profile.logoUrl,
+                  avatarUrl: linked.profile.avatarUrl,
+                });
                 if (!fields.organizationAvatarSeed)
                   fields.organizationAvatarSeed = nStr(linked.profile.avatarSeed);
                 if (!fields.organizationName) {
@@ -2529,7 +2589,13 @@ export function useTripDetail({
           const { supplier } = await getSupplierById(viewerOrgId, trip.supplier_id);
           if (!cancelled && supplier?.avatar_url) rawAvatar = supplier.avatar_url;
         }
-        const uri = await resolvePartyAvatarUri(rawAvatar || null);
+        await hydrateLinkedOrgAvatarFields(
+          fields,
+          nStr(details.supplier?.linked_organization_id),
+        );
+        const uri = await resolvePartyAvatarUri(
+          fields.organizationImageUrl ?? (rawAvatar || null),
+        );
         if (!cancelled) {
           setSupplierPartyAvatarFields(fields);
           setSupplierAvatarUri(uri);

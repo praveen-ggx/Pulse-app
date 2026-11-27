@@ -17,6 +17,11 @@ export type AggregateDriverPhoneLookupOptions = {
   driverAssignOrgId: string | null;
   /** When set, this trip's current driver is never treated as "already on a trip". */
   currentDriverPhone?: string | null;
+  /**
+   * When the trip already has a driver and we have not resolved their phone yet,
+   * do not show a busy block (avoids false locks while trip-phone RPC loads).
+   */
+  tripDriverId?: string | null;
   enabled?: boolean;
 };
 
@@ -26,6 +31,7 @@ export function useAggregateDriverPhoneLookup({
   organizationId,
   driverAssignOrgId,
   currentDriverPhone = null,
+  tripDriverId = null,
   enabled = true,
 }: AggregateDriverPhoneLookupOptions) {
   const last10 = normalizeIndianMobileLast10(phone);
@@ -47,6 +53,22 @@ export function useAggregateDriverPhoneLookup({
     ? `${last10}|${tripId}|${organizationId}|${driverAssignOrgId ?? ""}`
     : "";
 
+  const awaitingCurrentPhone =
+    Boolean((tripDriverId ?? "").trim()) &&
+    !(currentDriverPhone ?? "").trim();
+
+  const applyBusyState = useCallback(
+    (isBusy: boolean, label: string | null) => {
+      const editingCurrent = isSameDriverPhone(last10, currentDriverPhone);
+      // Fail open while the assigned phone is still loading — otherwise Change Driver
+      // falsely blocks the same person on a zombie/other-org trip label.
+      const blocked = isBusy && !editingCurrent && !awaitingCurrentPhone;
+      setInTrip(blocked);
+      setBusyTripLabel(blocked ? label : null);
+    },
+    [awaitingCurrentPhone, currentDriverPhone, last10],
+  );
+
   useEffect(() => {
     if (!enabled || !phoneComplete) {
       fetchedKeyRef.current = null;
@@ -60,12 +82,13 @@ export function useAggregateDriverPhoneLookup({
     }
 
     if (fetchedKeyRef.current === lookupKey) {
+      applyBusyState(busyRef.current.isBusy, busyRef.current.label);
       return;
     }
 
     const requestId = ++requestRef.current;
     const editingCurrent = isSameDriverPhone(last10, currentDriverPhone);
-    if (!editingCurrent) setLoading(true);
+    if (!editingCurrent && !awaitingCurrentPhone) setLoading(true);
     setLookupError(null);
     setSelectedUserId(null);
 
@@ -78,11 +101,13 @@ export function useAggregateDriverPhoneLookup({
           driverAssignOrgId
             ? getDriverAvailabilityByPhoneGlobal(last10, {
                 excludeTripId: tripId,
-                anyOpenTripBlocks: true,
+                // Only hard-block when the driver is mid-trip — not parked on assigned/draft.
+                anyOpenTripBlocks: false,
                 requireAuthoritativeRpc: true,
               })
             : getDriverAvailabilityByPhone(orgForDriver, last10, {
                 excludeTripId: tripId,
+                anyOpenTripBlocks: false,
               }),
         ]);
         if (requestId !== requestRef.current) return;
@@ -100,8 +125,7 @@ export function useAggregateDriverPhoneLookup({
         if (availabilityError) {
           setLookupError(availabilityError.message);
           busyRef.current = { isBusy: false, label: null };
-          setInTrip(false);
-          setBusyTripLabel(null);
+          applyBusyState(false, null);
           fetchedKeyRef.current = lookupKey;
           return;
         }
@@ -110,9 +134,7 @@ export function useAggregateDriverPhoneLookup({
           isBusy: Boolean(result.isBusy),
           label: result.ongoingTripLabel ?? null,
         };
-        const editingCurrent = isSameDriverPhone(last10, currentDriverPhone);
-        setInTrip(Boolean(result.isBusy) && !editingCurrent);
-        setBusyTripLabel(editingCurrent ? null : result.ongoingTripLabel ?? null);
+        applyBusyState(busyRef.current.isBusy, busyRef.current.label);
         fetchedKeyRef.current = lookupKey;
       } catch (err) {
         if (requestId !== requestRef.current) return;
@@ -120,8 +142,7 @@ export function useAggregateDriverPhoneLookup({
           err instanceof Error ? err.message : "Could not verify driver availability.",
         );
         busyRef.current = { isBusy: false, label: null };
-        setInTrip(false);
-        setBusyTripLabel(null);
+        applyBusyState(false, null);
       } finally {
         if (requestId === requestRef.current) {
           setLoading(false);
@@ -133,6 +154,8 @@ export function useAggregateDriverPhoneLookup({
       requestRef.current += 1;
     };
   }, [
+    applyBusyState,
+    awaitingCurrentPhone,
     currentDriverPhone,
     driverAssignOrgId,
     enabled,
@@ -145,10 +168,8 @@ export function useAggregateDriverPhoneLookup({
 
   useEffect(() => {
     if (!enabled || !phoneComplete) return;
-    const editingCurrent = isSameDriverPhone(last10, currentDriverPhone);
-    setInTrip(busyRef.current.isBusy && !editingCurrent);
-    setBusyTripLabel(editingCurrent ? null : busyRef.current.label);
-  }, [currentDriverPhone, enabled, last10, phoneComplete]);
+    applyBusyState(busyRef.current.isBusy, busyRef.current.label);
+  }, [applyBusyState, enabled, phoneComplete]);
 
   const applyMatch = useCallback((match: ExistingDriverMatch) => {
     setSelectedUserId(match.user_id ?? null);

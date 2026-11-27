@@ -43,8 +43,9 @@ function SettlementLaneCard({
   accentColor,
   onPress,
   infoNote,
+  action,
   layout = "mobile",
-}: SettlementLaneProps & { layout?: ProvisionFinanceLayout }) {
+}: SettlementLaneProps & { layout?: ProvisionFinanceLayout; action?: ReactNode }) {
   const isDesktop = layout === "desktop";
   const isSettled = dueAmount <= 0;
   const dueColor = isSettled ? Theme.textMuted : accentColor;
@@ -145,6 +146,13 @@ function SettlementLaneCard({
           ) : null}
         </View>
       </View>
+      {action ? (
+        <View
+          style={[styles.cardActions, isDesktop && styles.cardActionsDesktop]}
+        >
+          {action}
+        </View>
+      ) : null}
       {infoNote ? (
         <View style={styles.infoNoteRow}>
           <Text style={styles.infoNoteText} numberOfLines={1}>
@@ -209,15 +217,13 @@ export interface TripPayableReceivableSummaryCardProps {
 }
 
 function LaneActionFooter({
-  action,
   hint,
   isDesktop,
 }: {
-  action?: ReactNode;
   hint?: ReactNode;
   isDesktop: boolean;
 }) {
-  if (!action) return null;
+  if (!hint) return null;
   return (
     <View
       style={[
@@ -228,22 +234,12 @@ function LaneActionFooter({
     >
       <View
         style={[
-          styles.laneActionBtnSlot,
-          !isDesktop && styles.laneActionBtnSlotMobile,
+          styles.laneActionHintSlot,
+          isDesktop && styles.laneActionHintSlotDesktop,
         ]}
       >
-        {action}
+        {hint}
       </View>
-      {hint ? (
-        <View
-          style={[
-            styles.laneActionHintSlot,
-            isDesktop && styles.laneActionHintSlotDesktop,
-          ]}
-        >
-          {hint}
-        </View>
-      ) : null}
     </View>
   );
 }
@@ -281,13 +277,15 @@ export const TripPayableReceivableSummaryCard = memo(
                 accentColor={Theme.primary}
                 onPress={props.onPressReceivable}
                 layout={layout}
+                action={props.receivableAction}
               />
             </View>
-            <LaneActionFooter
-              action={props.receivableAction}
-              hint={props.receivableActionHint}
-              isDesktop={isDesktop}
-            />
+            {props.receivableActionHint ? (
+              <LaneActionFooter
+                hint={props.receivableActionHint}
+                isDesktop={isDesktop}
+              />
+            ) : null}
           </View>
         ) : null}
         {showPayable ? (
@@ -314,13 +312,15 @@ export const TripPayableReceivableSummaryCard = memo(
                 accentColor="#0f766e"
                 onPress={props.onPressPayable}
                 layout={layout}
+                action={props.payableAction}
               />
             </View>
-            <LaneActionFooter
-              action={props.payableAction}
-              hint={props.payableActionHint}
-              isDesktop={isDesktop}
-            />
+            {props.payableActionHint ? (
+              <LaneActionFooter
+                hint={props.payableActionHint}
+                isDesktop={isDesktop}
+              />
+            ) : null}
           </View>
         ) : null}
       </View>
@@ -376,12 +376,12 @@ const styles = StyleSheet.create({
   },
   laneActionBtnSlot: {
     width: "100%",
-    minHeight: 38,
+    minHeight: 26,
     justifyContent: "center",
-    alignItems: "stretch",
+    alignItems: "flex-end",
   },
   laneActionBtnSlotMobile: {
-    minHeight: 44,
+    minHeight: 26,
   },
   laneActionHintSlot: {
     width: "100%",
@@ -423,6 +423,18 @@ const styles = StyleSheet.create({
   },
   cardHeadDesktop: {
     gap: 10,
+  },
+  cardActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    gap: 6,
+    paddingTop: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: "#e6edf5",
+  },
+  cardActionsDesktop: {
+    paddingTop: 6,
   },
   cardHeadText: {
     flex: 1,

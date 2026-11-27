@@ -207,8 +207,12 @@ function mapDcoSelfWorkspace(row: {
 const ENSURE_DCO_WORKSPACE_UNAVAILABLE =
   "DCO shipper book is not enabled on this environment yet. Point the app at preprod, or wait for the production migration. You can still save an offline shipper with name and phone.";
 
+const ENSURE_INDIE_SELF_WORKSPACE_UNAVAILABLE =
+  "Self-Managed trip workspace is not enabled on this environment yet. Point the app at preprod, or wait for the migration.";
+
 /** Session cache: once PostgREST 404s the RPC, do not re-hit the network this boot. */
 let ensureDcoWorkspaceMissing = false;
+let ensureIndieSelfWorkspaceMissing = false;
 
 /**
  * Approved DCO: create/return the caller-owned Self workspace used for clients.
@@ -246,6 +250,53 @@ export async function ensureDcoWorkspace(): Promise<{
     return {
       error: new Error(
         "Could not open a DCO Self workspace. A staffed fleet organization is not reused as Self.",
+      ),
+      organization: null,
+    };
+  }
+  return { error: null, organization };
+}
+
+/**
+ * Independent DRIVER: create/return the caller-owned Self tip workspace.
+ * Server RPC is the only writer (mirrors ensure_dco_workspace).
+ */
+export async function ensureIndieSelfWorkspace(): Promise<{
+  error: Error | null;
+  organization: CurrentOrganization | null;
+}> {
+  if (ensureIndieSelfWorkspaceMissing) {
+    return {
+      error: new Error(ENSURE_INDIE_SELF_WORKSPACE_UNAVAILABLE),
+      organization: null,
+    };
+  }
+  const { data, error } = await supabase().rpc("ensure_indie_self_workspace" as never);
+  if (error) {
+    const message = error.message ?? "";
+    if (isMissingRpcError(error) || error.code === "42702" || /ambiguous/i.test(message)) {
+      ensureIndieSelfWorkspaceMissing = true;
+      return {
+        error: new Error(ENSURE_INDIE_SELF_WORKSPACE_UNAVAILABLE),
+        organization: null,
+      };
+    }
+    if (/indie_workspace_denied/i.test(message)) {
+      return {
+        error: new Error(
+          "Self-Managed trips are for independent drivers. Leave any active fleet seat, then try again.",
+        ),
+        organization: null,
+      };
+    }
+    return { error: new Error(message), organization: null };
+  }
+  const row = Array.isArray(data) ? data[0] : data;
+  const organization = mapDcoSelfWorkspace(row);
+  if (!organization) {
+    return {
+      error: new Error(
+        "Could not open your Self-Managed trip workspace. A staffed fleet organization is not reused.",
       ),
       organization: null,
     };

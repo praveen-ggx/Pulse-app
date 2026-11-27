@@ -50,8 +50,15 @@ export function isStageRevokeChatMessage(
   if (ep && typeof ep === "object" && !Array.isArray(ep)) {
     if ((ep as { stage_revoke?: unknown }).stage_revoke === true) return true;
   }
+  // Unified trip-room action_card mirrors keep the body in metadata.body.
+  const body =
+    m && typeof m.body === "string" ? String(m.body).trim() : "";
   const content = String(message.content ?? "").trim();
-  return /^stage revoked\b/i.test(content) || /\bstepped back to\b/i.test(content);
+  const haystack = `${content}\n${body}`;
+  return (
+    /^stage revoked\b/i.test(haystack) ||
+    /\bstepped back to\b/i.test(haystack)
+  );
 }
 
 export function parseStageRevokeDisplay(message: Pick<TripMessageRow, "content" | "metadata">): {
@@ -78,13 +85,17 @@ export function parseStageRevokeDisplay(message: Pick<TripMessageRow, "content" 
     (typeof ep?.changed_by_name === "string" && ep.changed_by_name.trim()) ||
     null;
 
-  const content = String(message.content ?? "").trim();
+  const bodyFromMeta =
+    m && typeof m.body === "string" ? String(m.body).trim() : "";
+  const content = (String(message.content ?? "").trim() || bodyFromMeta).trim();
   let title = content;
   if (toLabel) {
     const who = driverName || "Driver";
     title = `${who} stepped back to ${toLabel}`;
   } else if (/^stage revoked\b/i.test(content)) {
     title = content.replace(/^stage revoked\s*[—\-:]?\s*/i, "Stepped back — ");
+  } else if (/\bstepped back to\b/i.test(bodyFromMeta) && !/\bstepped back to\b/i.test(title)) {
+    title = bodyFromMeta;
   }
 
   return { title, reason, toLabel, driverName };

@@ -29,7 +29,16 @@ import {
   tripDateYmdToIso,
   type DriverMemoBillExtras,
 } from "@/features/drivers/utils/driverMemoBill.util";
-import { ensureDcoWorkspace } from "@/features/organization/services/organization.service";
+import { getMyDriverOperatingMode } from "@/features/driver/services/driverOperatingMode.service";
+import {
+  canManageDcoSelfBook,
+  canManageIndieBook,
+} from "@/features/drivers/domain/driverOperatingMode";
+import {
+  ensureDcoWorkspace,
+  ensureIndieSelfWorkspace,
+  getOrganizationsForUser,
+} from "@/features/organization/services/organization.service";
 import { supabase } from "@/lib/supabase";
 import * as tripsService from "@/features/trips/services/trips.service";
 import type { TripRow } from "@/features/trips/services/trips.service";
@@ -87,19 +96,19 @@ function mapOfflineTripCreateError(
   const msg = String(error?.message ?? "").trim();
   if (/dco_not_employee_driver/i.test(msg)) {
     return new Error(
-      "Could not save this offline tip. Accounting tips are not fleet assignments — try again.",
+      "Could not save this trip. These records are not fleet assignments — try again.",
     );
   }
   if (/trips_dco_consistency_check/i.test(msg)) {
     return new Error(
       book === "dco_self"
         ? "Could not save this Self tip. Your DCO payee profile is required — open Wallet again and retry."
-        : "Could not save this offline tip. Retry without a DCO operating mode conflict.",
+        : "Could not save this Self-Managed trip. Retry without a DCO operating mode conflict.",
     );
   }
   if (/driver_indie_denied|driver_indie_party_denied/i.test(msg)) {
     return new Error(
-      "Could not open this tip on your receivables book. Check you are signed in as an independent driver.",
+      "Could not open this Self-Managed trip on your receivables book. Check you are signed in as an independent driver.",
     );
   }
   return error ?? new Error("Could not create the trip.");
@@ -131,7 +140,37 @@ async function resolveCallerDcoPayeeId(
   return { id, error: null };
 }
 
-/** Indie tips need a drivers row + org for the insert (FLEET, never DCO). */
+/**
+ * Self tip (independent DRIVER book) inserts as FLEET (never DCO operating_mode).
+ * Prefer a real drivers row, but org alone is enough — driver_id may be null.
+ * Phone-assignment stubs (tracking_only) are never used as driver_id.
+ */
+async function resolveIndieWorkspaceOrgId(): Promise<{
+  organizationId: string | null;
+  error: Error | null;
+}> {
+  const listed = await getOrganizationsForUser();
+  if (!listed.error) {
+    const id = String(listed.organizations[0]?.id ?? "").trim();
+    if (id) return { organizationId: id, error: null };
+  }
+
+  const ensured = await ensureIndieSelfWorkspace();
+  if (!ensured.error && ensured.organization?.id) {
+    return { organizationId: String(ensured.organization.id), error: null };
+  }
+
+  return {
+    organizationId: null,
+    error:
+      ensured.error ??
+      listed.error ??
+      new Error(
+        "Could not open your Self-Managed trip workspace. Open Wallet and try again.",
+      ),
+  };
+}
+
 async function resolveIndieTripActor(input: {
   userId: string;
   driverId: string | null;
@@ -147,38 +186,65 @@ async function resolveIndieTripActor(input: {
     return { driverId: preferredDriver, organizationId: preferredOrg, error: null };
   }
 
+  // Best-effort: link roster rows by phone before concluding there is no profile.
+  await driversService.syncLinkedDriverRowsForCurrentUser().catch(() => undefined);
+
   const linked = await driversService.getLinkedDriversForCurrentUser(input.userId);
   if (linked.error) {
     return { driverId: null, organizationId: null, error: linked.error };
   }
-  const rows = (linked.drivers ?? []).filter((d) => d.tracking_only !== true);
+  const all = linked.drivers ?? [];
+  const roster = all.filter((d) => d.tracking_only !== true);
   const preferred =
     (preferredDriver
-      ? rows.find((d) => String(d.id) === preferredDriver)
+      ? roster.find((d) => String(d.id) === preferredDriver)
       : null) ??
-    rows.find((d) => !d.left_at) ??
-    rows[0] ??
+    roster.find((d) => !d.left_at) ??
+    roster[0] ??
     null;
-  const driverId = preferred ? String(preferred.id) : preferredDriver;
-  const organizationId =
+
+  let driverId = preferred ? String(preferred.id) : preferredDriver;
+  let organizationId =
     preferredOrg ||
     (preferred ? String(preferred.organization_id ?? "").trim() || null : null);
 
-  if (!driverId) {
-    return {
-      driverId: null,
-      organizationId: null,
-      error: new Error("Could not find your driver profile for offline tips."),
-    };
-  }
+  // tracking_only stubs: use only for workspace org, never as driver_id.
   if (!organizationId) {
-    return {
-      driverId,
-      organizationId: null,
-      error: new Error("Could not find your trip workspace for offline tips."),
-    };
+    const stub =
+      all.find((d) => !d.left_at) ?? all.find((d) => d.tracking_only === true) ?? all[0] ?? null;
+    organizationId = stub
+      ? String(stub.organization_id ?? "").trim() || null
+      : null;
   }
+
+  if (!organizationId) {
+    const workspace = await resolveIndieWorkspaceOrgId();
+    if (workspace.error || !workspace.organizationId) {
+      return {
+        driverId: null,
+        organizationId: null,
+        error:
+          workspace.error ??
+          new Error(
+            "Could not open your Self-Managed trip workspace. Open Wallet and try again.",
+          ),
+      };
+    }
+    organizationId = workspace.organizationId;
+  }
+
   return { driverId, organizationId, error: null };
+}
+
+/** Self-Reported book follows server operating mode — never treat a DCO Self tip as indie offline. */
+async function resolveSelfTipBook(
+  preferred: OfflinePaymentTripBook,
+): Promise<OfflinePaymentTripBook> {
+  const { mode, error } = await getMyDriverOperatingMode();
+  if (error || !mode) return preferred;
+  if (canManageDcoSelfBook(mode)) return "dco_self";
+  if (canManageIndieBook(mode)) return "driver_indie";
+  return preferred;
 }
 
 function partyTagNotes(input: {
@@ -231,7 +297,9 @@ export async function createDriverOfflinePaymentTrip(
     dropLon: input.dropLon ?? null,
   };
 
-  if (input.book === "dco_self") {
+  const book = await resolveSelfTipBook(input.book);
+
+  if (book === "dco_self") {
     return createDcoSelfOfflineTrip({
       userId,
       partyName,
@@ -403,9 +471,10 @@ async function createIndieOfflineTrip(input: {
     driverId: input.driverId,
     organizationId: input.organizationId,
   });
-  if (actor.error || !actor.driverId || !actor.organizationId) {
+  if (actor.error || !actor.organizationId) {
     return {
-      error: actor.error ?? new Error("Could not find your trip workspace."),
+      error:
+        actor.error ?? new Error("Could not open your Self-Managed trip workspace."),
       tripId: null,
       receivableId: null,
     };
@@ -461,8 +530,10 @@ async function createIndieOfflineTrip(input: {
   );
   if (
     created.error &&
-    /dco_not_employee_driver/i.test(created.error.message) &&
-    tripPayload.driver_id
+    tripPayload.driver_id &&
+    /dco_not_employee_driver|driver_not_in_org|drivers_organization|fk_trips_driver/i.test(
+      created.error.message,
+    )
   ) {
     created = await tripsService.createTrip(actor.organizationId, input.userId, {
       ...tripPayload,
@@ -609,7 +680,7 @@ export async function updateDriverSelfAccountingTrip(input: {
     .maybeSingle();
 
   if (error) return { error: new Error(error.message) };
-  if (!data?.id) return { error: new Error("Could not update this Self tip.") };
+  if (!data?.id) return { error: new Error("Could not update this trip.") };
   return { error: null, linkedMemoSynced };
 }
 
@@ -631,7 +702,7 @@ export async function saveDriverSelfMemoBill(input: {
     .is("deleted_at", null)
     .maybeSingle();
   if (existingError) return { error: new Error(existingError.message) };
-  if (!existing?.id) return { error: new Error("Could not find this Self tip.") };
+  if (!existing?.id) return { error: new Error("Could not find this trip.") };
 
   const { pickupDate, atIso } = resolveTipTimestamps(
     input.extras.issuedAt ??

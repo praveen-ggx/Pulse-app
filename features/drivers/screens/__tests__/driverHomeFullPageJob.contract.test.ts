@@ -1,14 +1,11 @@
 import fs from "fs";
 import path from "path";
-import {
-  getDriverTripExperience,
-  isCommerceDriverTrip,
-} from "@/features/trips/domain/driverTripExperience";
 
 /**
- * Production Home keeps map+sheet for STANDARD_FTL and uses full-page only
- * for Commerce (`is_commerce` / execution_plan_id). PR #161 must not treat
- * every active mission as a full-page job.
+ * Driver Home: every active / accepted mission (STANDARD_FTL and Commerce)
+ * runs as a full-page job card. The map opens on demand via "View map";
+ * the map shell is only for pre-accept assignment, OTP claim and feedback.
+ * (Owner decision 2026-11-27, replaces the Commerce-only gate from b2f204000.)
  */
 describe("Driver Home full-page job contract", () => {
   const src = fs.readFileSync(
@@ -16,19 +13,18 @@ describe("Driver Home full-page job contract", () => {
     "utf8",
   );
 
-  it("gates full-page home jobs with isCommerceDriverTrip", () => {
-    expect(src).toMatch(/import\s*\{\s*isCommerceDriverTrip\s*\}/);
-    expect(src).toMatch(/activeMission && isCommerceDriverTrip\(activeMission\)/);
-    expect(src).toMatch(/isCommerceDriverTrip\(effectiveFirstIncoming\)/);
+  it("promotes any active mission to the full-page job surface", () => {
+    expect(src).toMatch(/const fullPageJobTrip =\s*activeMission\s*\?\s*activeMission/);
+    expect(src).not.toMatch(/activeMission && isCommerceDriverTrip\(activeMission\)/);
   });
 
-  it("does not promote every FTL activeMission to a full-page job", () => {
-    expect(src).not.toMatch(/full-page job flow \(FTL \+ commerce\)/);
+  it("keeps the map shell off while a full-page job owns Home", () => {
+    expect(src).toMatch(/const shouldShowMap = Boolean\(\s*!fullPageJobTrip &&/);
+    expect(src).toMatch(/!shouldShowMap && !fullPageJobOnHome && Boolean\(driver\)/);
   });
 
-  it("FTL stays STANDARD_FTL; Commerce stays COMMERCE_MULTI_ORDER", () => {
-    expect(getDriverTripExperience({ source: "manual" } as never)).toBe("STANDARD_FTL");
-    expect(isCommerceDriverTrip({ is_commerce: false, execution_plan_id: null })).toBe(false);
-    expect(isCommerceDriverTrip({ is_commerce: true })).toBe(true);
+  it("renders the mission card as a page variant, not the map sheet", () => {
+    expect(src).toMatch(/variant: "page" as const/);
+    expect(src).toMatch(/fullPageJobOnHome \? \(/);
   });
 });

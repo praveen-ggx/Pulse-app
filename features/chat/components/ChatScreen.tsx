@@ -76,10 +76,8 @@ import {
   resolveTrailingMediaBurstSummary,
   tripChatMessageSenderKey,
 } from "@/features/chat/utils/chatMediaBurst.util";
-import { ChatAnimatedEmoji } from "@/features/chat/components/shared/ChatAnimatedEmoji";
 import { ChatListPreviewText } from "@/features/chat/components/shared/ChatListPreviewText";
 import { ChatMediaBurstRow } from "@/features/chat/components/shared/ChatMediaBurstRow";
-import { CHAT_DESKTOP_COMPOSER_EMOJIS } from "@/features/chat/utils/chatEmojiAnim.util";
 import {
   collectTrailingImagePreviews,
   imagePreviewFromTripMessage,
@@ -242,12 +240,10 @@ import {
   Briefcase,
   ChevronDown,
   ChevronRight,
-  FileType,
   MessageSquare,
   MoreVertical,
   Plus,
   Search,
-  Smile,
   Truck,
   User,
   Users,

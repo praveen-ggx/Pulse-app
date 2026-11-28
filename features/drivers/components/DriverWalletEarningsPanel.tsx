@@ -1986,11 +1986,14 @@ export const DriverWalletEarningsPanel = memo(function DriverWalletEarningsPanel
                                   </Pressable>
                                 ) : null}
                                 <Pressable
-                                  onPress={() =>
+                                  onPress={(event) => {
+                                    event.stopPropagation();
                                     router.push(
-                                      ROUTES.tripExpenseLauncher(String(line.id)) as Href,
-                                    )
-                                  }
+                                      ROUTES.driverTripExpense({
+                                        tripId: String(line.id),
+                                      }) as Href,
+                                    );
+                                  }}
                                   style={({ pressed }) => [
                                     styles.chip,
                                     styles.chipAdd,

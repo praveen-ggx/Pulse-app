@@ -714,9 +714,12 @@ export function DriverSelfLedgerPanel({
                         ) : null}
                       </View>
                       <TouchableOpacity
-                        onPress={() =>
-                          router.push(ROUTES.tripExpenseLauncher(trip.id) as Href)
-                        }
+                        onPress={(event) => {
+                          event.stopPropagation();
+                          router.push(
+                            ROUTES.driverTripExpense({ tripId: trip.id }) as Href,
+                          );
+                        }}
                         activeOpacity={0.88}
                         accessibilityRole="button"
                         accessibilityLabel={`Add expense for ${tripDisplay}`}

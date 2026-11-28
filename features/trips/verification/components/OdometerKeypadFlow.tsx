@@ -704,6 +704,8 @@ const local = StyleSheet.create({
     fontSize: 12,
     fontWeight: "800",
     color: Theme.buttonDarkText,
+  },
+  labelBlock: {
     alignItems: "center",
     gap: 2,
     paddingHorizontal: 8,

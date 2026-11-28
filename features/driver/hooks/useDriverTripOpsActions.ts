@@ -66,7 +66,7 @@ export function useDriverTripOpsActions({
       alertUnsupportedTrip("expense");
       return;
     }
-    router.push(ROUTES.tripOtherExpenseEntry(activeTripId) as never);
+    router.push(ROUTES.driverTripExpense({ tripId: activeTripId }) as never);
   }, [activeTripId, alertNoActiveTrip, alertUnsupportedTrip, caps.showExpense, router]);
 
   const openOdometer = useCallback(() => {

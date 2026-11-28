@@ -134,12 +134,6 @@ export function ChatMediaBurstRow({
         transform: [{ translateY: enterY }],
       }}
     >
-      {replyPreview ? (
-        <View style={{ paddingLeft: avatarSize + 6 }}>
-          <ChatReplyThreadStrip reply={replyPreview} />
-        </View>
-      ) : null}
-
       <View
         style={[
           styles.threadMsgRow,
@@ -160,6 +154,8 @@ export function ChatMediaBurstRow({
             </View>
           ) : null}
 
+          {replyPreview ? <ChatReplyThreadStrip reply={replyPreview} /> : null}
+
           <ChatThreadMediaStrip items={burst.imageItems} />
 
           {caption ? (
@@ -177,13 +173,14 @@ export function ChatMediaBurstRow({
         </View>
       </View>
 
-      {reactions && onReact ? (
+      {onReact ? (
         <ChatReactionsRow
           reactions={reactions}
           selfUserId={selfUserId}
           onToggle={onReact}
           avatarOffset={avatarSize + 6}
           variant={variant}
+          showAdd
         />
       ) : null}
     </Animated.View>

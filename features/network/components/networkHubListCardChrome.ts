@@ -91,6 +91,12 @@ export const networkHubListCardChromeStyles = StyleSheet.create({
     overflow: "hidden",
     ...cardShadow,
   },
+  cardMobileGridCompact: {
+    paddingHorizontal: 4,
+    paddingVertical: 6,
+    minHeight: 0,
+    justifyContent: "flex-start",
+  },
   cardDesktopPane: {
     paddingHorizontal: 14,
     paddingVertical: 12,

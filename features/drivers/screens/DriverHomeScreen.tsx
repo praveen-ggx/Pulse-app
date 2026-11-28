@@ -233,7 +233,7 @@ const DRIVER_MAP_MY_LOCATION_ZOOM = 15;
 /** User +/- / pin taps — still below blank-tile range. */
 const DRIVER_MAP_MAX_ZOOM = 16;
 
-const MAP_CONTROLS_BAR_HEIGHT = 32;
+const MAP_CONTROLS_BAR_HEIGHT = 36;
 const MAP_CONTROLS_BELOW_TOP = 6;
 
 function mapControlsTopInset(
@@ -8194,11 +8194,14 @@ const styles = withWebSafeShadows(
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    borderRadius: 999,
+    justifyContent: "center",
+    gap: 5,
+    height: MAP_CONTROLS_BAR_HEIGHT,
+    paddingHorizontal: 10,
+    paddingVertical: 0,
+    borderRadius: 10,
     borderWidth: StyleSheet.hairlineWidth,
-    minHeight: MAP_CONTROLS_BAR_HEIGHT,
+    flexShrink: 0,
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.08,
     shadowRadius: 3,
@@ -8206,9 +8209,9 @@ const styles = withWebSafeShadows(
   },
   mapTopPillLabel: {
     fontSize: 10,
-    fontWeight: "700",
-    letterSpacing: 0.1,
-    maxWidth: 72,
+    fontWeight: "600",
+    fontStyle: "italic",
+    letterSpacing: 0.2,
   },
   trackingInfoCardWrap: {
     position: "absolute",
@@ -8518,8 +8521,9 @@ const styles = withWebSafeShadows(
   mapTopRightGroup: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
+    gap: 6,
     flexShrink: 0,
+    height: MAP_CONTROLS_BAR_HEIGHT,
   },
   mapTopIconBtn: {
     width: MAP_CONTROLS_BAR_HEIGHT,

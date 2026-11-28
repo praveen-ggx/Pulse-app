@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import Layout from "@/constants/Layout";
 import Theme from "@/constants/Theme";
+import { partyPageChrome } from "@/features/party/components/partyProfilePageChrome";
 
 export type PartyFilterKindOption<K extends string> = {
   id: K;
@@ -48,7 +49,7 @@ type Props<K extends string> = {
   searchPlaceholder?: string;
 };
 
-const AVATAR = 28;
+const AVATAR = 32;
 
 export function PartyFilterSheet<K extends string>({
   visible,
@@ -233,12 +234,12 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: "center",
     padding: 24,
-    backgroundColor: "rgba(15,23,42,0.45)",
+    backgroundColor: Theme.overlayBackdrop,
   },
   backdropMobile: {
     flex: 1,
     justifyContent: "flex-end",
-    backgroundColor: "rgba(15,23,42,0.45)",
+    backgroundColor: Theme.overlayBackdrop,
   },
   panelDesktop: {
     width: "100%",
@@ -246,7 +247,7 @@ const styles = StyleSheet.create({
     maxHeight: "76%",
     alignSelf: "center",
     backgroundColor: Theme.cardWhite,
-    borderRadius: 16,
+    borderRadius: 18,
     paddingHorizontal: 14,
     paddingTop: 14,
     paddingBottom: 12,
@@ -281,15 +282,14 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   title: {
-    fontSize: 16,
-    fontWeight: "700",
+    ...partyPageChrome.sectionTitle,
+    fontSize: 11,
+    letterSpacing: 0.8,
     color: Theme.textPrimaryDark,
   },
   hint: {
-    marginTop: 1,
-    fontSize: 12,
-    lineHeight: 16,
-    color: Theme.textRouteCard,
+    ...partyPageChrome.hint,
+    marginTop: 3,
   },
   close: {
     width: Layout.minTouchTargetSize,
@@ -318,8 +318,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   kindCardOn: {
-    borderColor: Theme.primary,
-    backgroundColor: Theme.brandBlueSoft,
+    borderColor: Theme.analyticsHeroBg,
+    backgroundColor: Theme.fiscalTabActiveBg,
   },
   kindIcon: {
     width: 24,
@@ -330,15 +330,15 @@ const styles = StyleSheet.create({
     backgroundColor: Theme.cardWhite,
   },
   kindIconOn: {
-    backgroundColor: Theme.primary,
+    backgroundColor: Theme.analyticsHeroBg,
   },
   kindLabel: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: Theme.textPrimaryDark,
+    ...partyPageChrome.pillText,
+    fontSize: 10,
+    textTransform: "uppercase",
   },
   kindLabelOn: {
-    color: Theme.primary,
+    color: Theme.analyticsHeroBg,
   },
   search: {
     marginTop: 10,
@@ -359,8 +359,8 @@ const styles = StyleSheet.create({
   searchInput: {
     flex: 1,
     minWidth: 0,
-    fontSize: 13,
-    color: Theme.textPrimaryDark,
+    ...partyPageChrome.value,
+    fontStyle: "italic",
     paddingVertical: 6,
     ...Platform.select({
       web: { outlineStyle: "none" } as object,
@@ -385,21 +385,18 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
   },
   choice: {
+    ...partyPageChrome.card,
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: 10,
     minHeight: Layout.minTouchTargetSize,
-    paddingHorizontal: 8,
+    paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: Theme.borderLight,
-    backgroundColor: Theme.cardWhite,
   },
   choiceOn: {
-    borderColor: Theme.primary,
-    backgroundColor: Theme.brandBlueSoft,
+    borderColor: Theme.analyticsHeroBg,
+    backgroundColor: Theme.fiscalTabActiveBg,
   },
   copy: {
     flex: 1,
@@ -407,32 +404,27 @@ const styles = StyleSheet.create({
     gap: 1,
   },
   name: {
+    ...partyPageChrome.name,
     fontSize: 13,
-    fontWeight: "700",
-    color: Theme.textPrimaryDark,
+    lineHeight: 16,
   },
   meta: {
-    fontSize: 11,
-    color: Theme.textRouteCard,
+    ...partyPageChrome.hint,
   },
   allMark: {
+    ...partyPageChrome.iconWrap,
     width: AVATAR,
     height: AVATAR,
-    borderRadius: AVATAR / 2,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: Theme.primary,
   },
   allMarkText: {
-    fontSize: 10,
-    fontWeight: "800",
-    color: Theme.buttonPrimaryText,
+    ...partyPageChrome.pillText,
+    fontSize: 9,
+    color: Theme.brandBlueInk,
   },
   empty: {
+    ...partyPageChrome.empty,
     width: "100%",
     paddingVertical: 12,
     paddingHorizontal: 4,
-    fontSize: 12,
-    color: Theme.textRouteCard,
   },
 });

@@ -75,7 +75,7 @@ export function LiveRouteInfoCard({
 
   if (compact) {
     const toShort =
-      toLabel === "destination" ? "drop" : toLabel === "pickup" ? "pickup" : toLabel;
+      toLabel === "destination" ? "Drop" : toLabel === "pickup" ? "Pickup" : toLabel;
     return (
       <View style={styles.compactShell}>
         <LinearGradient
@@ -222,7 +222,7 @@ const styles = StyleSheet.create({
   compactShell: {
     flex: 1,
     minWidth: 0,
-    height: 32,
+    height: 36,
     borderRadius: 10,
     overflow: "hidden",
     borderWidth: StyleSheet.hairlineWidth,
@@ -238,65 +238,64 @@ const styles = StyleSheet.create({
   },
   compactGradient: {
     flex: 1,
-    height: 32,
-    paddingHorizontal: 8,
+    height: 36,
+    paddingHorizontal: 10,
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    gap: 8,
   },
   compactEyebrowRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 3,
-    flexShrink: 1,
-    minWidth: 0,
-    maxWidth: "38%",
+    gap: 4,
+    flexShrink: 0,
   },
   compactEyebrow: {
-    fontSize: 7,
-    fontWeight: "800",
-    letterSpacing: 0.5,
+    fontSize: 8,
+    fontWeight: "700",
+    letterSpacing: 0.6,
     color: MINT,
     flexShrink: 0,
   },
   compactTo: {
-    fontSize: 8,
-    fontWeight: "700",
-    color: "rgba(255,255,255,0.92)",
-    letterSpacing: -0.1,
-    flexShrink: 1,
-    minWidth: 0,
+    fontSize: 9,
+    fontWeight: "600",
+    fontStyle: "italic",
+    color: "rgba(255,255,255,0.94)",
+    letterSpacing: 0.1,
+    flexShrink: 0,
   },
   compactStats: {
     flex: 1,
     minWidth: 0,
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "flex-end",
-    gap: 4,
+    justifyContent: "flex-start",
+    gap: 8,
   },
   compactStat: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 2,
+    gap: 4,
     flexShrink: 1,
     minWidth: 0,
   },
   compactStatArrival: {
-    maxWidth: 52,
     flexShrink: 1,
+    minWidth: 0,
   },
   compactStatValue: {
-    fontSize: 9,
-    fontWeight: "800",
+    fontSize: 10,
+    fontWeight: "600",
+    fontStyle: "italic",
     color: "#fff",
-    letterSpacing: -0.2,
+    letterSpacing: -0.15,
     flexShrink: 1,
     minWidth: 0,
   },
   compactStatDiv: {
     width: StyleSheet.hairlineWidth,
-    height: 10,
+    height: 12,
     backgroundColor: "rgba(255,255,255,0.32)",
     flexShrink: 0,
   },

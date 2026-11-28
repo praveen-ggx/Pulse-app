@@ -371,7 +371,9 @@ export function ChatSlackPeopleStrip({
       ) : (
         <ScrollView
           horizontal
+          nestedScrollEnabled
           showsHorizontalScrollIndicator={false}
+          style={st.peopleStripScroll}
           contentContainerStyle={st.peopleStripContent}
           keyboardShouldPersistTaps="handled"
         >

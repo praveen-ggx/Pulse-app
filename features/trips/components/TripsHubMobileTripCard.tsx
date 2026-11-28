@@ -131,33 +131,18 @@ function HubLrChip({
     </>
   );
 
-  // Card body is a Pressable → <button> on web. Nested Pressable would be
-  // <button> inside <button> (hydration error). Use a View host on web.
+  // Card body is a Pressable → <button> on web. accessibilityRole="button"
+  // on a View still emits <button>, which hydrates nested. Stay a <div>.
   if (Platform.OS === "web") {
     return (
       <View
         style={[styles.lrChip, canEditLr && WEB_POINTER]}
-        accessibilityRole={canEditLr ? "button" : "text"}
         accessibilityLabel={label}
-        accessible
-        focusable={!!canEditLr}
+        accessible={false}
         // @ts-expect-error RN web DOM attrs
-        tabIndex={canEditLr ? 0 : undefined}
         onClick={(event: { stopPropagation?: () => void }) => {
           event?.stopPropagation?.();
           if (canEditLr) onPressLr?.();
-        }}
-        onKeyDown={(event: {
-          key?: string;
-          preventDefault?: () => void;
-          stopPropagation?: () => void;
-        }) => {
-          if (!canEditLr) return;
-          if (event.key === "Enter" || event.key === " ") {
-            event.preventDefault?.();
-            event.stopPropagation?.();
-            onPressLr?.();
-          }
         }}
       >
         {content}
@@ -641,10 +626,13 @@ export const TripsHubMobileTripCard = memo(function TripsHubMobileTripCard({
       secondaryLabel={secondaryLabel}
     />
   );
+  const lrChip = (
+    <HubLrChip lrLabel={lrLabel} canEditLr={canEditLr} onPressLr={onPressLr} />
+  );
   const bottomRef = (
     <View style={styles.refRow}>
       {refMeta}
-      <HubLrChip lrLabel={lrLabel} canEditLr={canEditLr} onPressLr={onPressLr} />
+      {lrChip}
     </View>
   );
 
@@ -936,7 +924,7 @@ export const TripsHubMobileTripCard = memo(function TripsHubMobileTripCard({
               {refMeta}
             </Pressable>
             <View style={styles.actionsSlotFooter}>{actions}</View>
-            <HubLrChip lrLabel={lrLabel} canEditLr={canEditLr} onPressLr={onPressLr} />
+            {lrChip}
           </View>
         ) : null}
       </View>

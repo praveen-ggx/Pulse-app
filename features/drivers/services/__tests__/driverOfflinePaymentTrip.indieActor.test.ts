@@ -193,25 +193,39 @@ describe("createDriverOfflinePaymentTrip — Self tip actor", () => {
     );
   });
 
-  it("uses existing membership org before ensure", async () => {
-    mockGetLinked.mockResolvedValue({ error: null, drivers: [] });
+  it("writes the trip on the Self-Managed workspace, not a fleet roster org", async () => {
+    mockGetLinked.mockResolvedValue({
+      error: null,
+      drivers: [
+        {
+          id: "fleet-driver",
+          organization_id: "fleet-org",
+          tracking_only: false,
+          left_at: null,
+        },
+      ],
+    });
     mockGetOrgs.mockResolvedValue({
       error: null,
-      organizations: [{ id: "org-owned", name: "Mine" }],
+      organizations: [{ id: "fleet-org", name: "Fleet" }],
+    });
+    mockEnsureIndie.mockResolvedValue({
+      error: null,
+      organization: { id: "indie-ws", name: "Self-Managed trip workspace" },
     });
 
     const result = await createDriverOfflinePaymentTrip({
       ...baseInput,
-      driverId: null,
-      organizationId: null,
+      driverId: "fleet-driver",
+      organizationId: "fleet-org",
     });
 
     expect(result.error).toBeNull();
-    expect(mockEnsureIndie).not.toHaveBeenCalled();
+    expect(mockEnsureIndie).toHaveBeenCalled();
     expect(mockCreateTrip).toHaveBeenCalledWith(
-      "org-owned",
+      "indie-ws",
       "user-1",
-      expect.objectContaining({ driver_id: null }),
+      expect.objectContaining({ driver_id: null, operating_mode: "FLEET" }),
     );
   });
 

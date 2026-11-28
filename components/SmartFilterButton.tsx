@@ -9,6 +9,7 @@ import type { LucideIcon } from "lucide-react-native";
 
 import { PartyFilterSheet, type PartyFilterChoice } from "@/components/PartyFilterSheet";
 import Theme from "@/constants/Theme";
+import { partyPageChrome } from "@/features/party/components/partyProfilePageChrome";
 
 export type SmartFilterKind<K extends string> = {
   id: K;
@@ -73,7 +74,7 @@ export function SmartFilterButton<K extends string>({
         <FontAwesome
           name="filter"
           size={11}
-          color={triggerActive ? Theme.primary : Theme.textRouteCard}
+          color={triggerActive ? Theme.analyticsHeroBg : Theme.textMutedDemo}
         />
         <Text
           style={[styles.triggerText, triggerActive && styles.triggerTextOn]}
@@ -84,7 +85,7 @@ export function SmartFilterButton<K extends string>({
         <FontAwesome
           name="chevron-down"
           size={9}
-          color={triggerActive ? Theme.primary : Theme.textRouteCard}
+          color={triggerActive ? Theme.analyticsHeroBg : Theme.textMutedDemo}
         />
       </Pressable>
       <PartyFilterSheet
@@ -116,28 +117,21 @@ export function SmartFilterButton<K extends string>({
 
 const styles = StyleSheet.create({
   trigger: {
+    ...partyPageChrome.ghostBtn,
     minHeight: 32,
     paddingHorizontal: 10,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: Theme.borderLight,
-    backgroundColor: Theme.cardWhite,
-    flexDirection: "row",
-    alignItems: "center",
+    borderRadius: 11,
     gap: 6,
   },
   triggerOn: {
-    borderColor: Theme.primary,
-    backgroundColor: Theme.brandBlueSoft,
+    borderColor: Theme.analyticsHeroBg,
+    backgroundColor: Theme.fiscalTabActiveBg,
   },
   triggerText: {
-    fontSize: 11,
-    fontWeight: "700",
-    letterSpacing: 0.4,
-    textTransform: "uppercase",
-    color: Theme.textRouteCard,
+    ...partyPageChrome.ghostBtnText,
+    fontSize: 10,
   },
   triggerTextOn: {
-    color: Theme.primary,
+    color: Theme.analyticsHeroBg,
   },
 });

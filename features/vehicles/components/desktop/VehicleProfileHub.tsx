@@ -4,6 +4,11 @@
  */
 import Theme from "@/constants/Theme";
 import Layout from "@/constants/Layout";
+import { partyPageChrome } from "@/features/party/components/partyProfilePageChrome";
+import {
+  PartyProfileCompactChrome,
+  vehicleToChromeModel,
+} from "@/features/party/components/PartyProfileCompactChrome";
 import { VehicleProfileDriversSection } from "@/features/vehicles/components/desktop/VehicleProfileDriversSection";
 import { VehicleProfileOverviewPanel } from "@/features/vehicles/components/desktop/VehicleProfileOverviewPanel";
 import { VehicleProfilePerformanceSection } from "@/features/vehicles/components/desktop/VehicleProfilePerformanceSection";
@@ -81,9 +86,13 @@ export function VehicleProfileHub({
 
   const pagePad = isPage
     ? isWide
-      ? Math.max(24, Math.min(32, Math.round(windowWidth * 0.02)))
+      ? Math.max(24, Math.min(40, Math.round(windowWidth * 0.028)))
       : Layout.screenPaddingHorizontal
     : 16;
+  const chromeModel = useMemo(
+    () => vehicleToChromeModel(vehicle, tripCount),
+    [vehicle, tripCount],
+  );
   const pageMaxWidth = isPage && isWide ? undefined : isPage ? 720 : 960;
   const pageFrameStyle = useMemo(
     () =>
@@ -175,6 +184,7 @@ export function VehicleProfileHub({
           accessibilityRole="tab"
           accessibilityState={{ selected: active }}
         >
+          <View style={[hub.sideNavAccent, active && hub.sideNavAccentActive]} />
           <Text style={[hub.sideNavText, active && hub.sideNavTextActive]}>{t.label}</Text>
         </Pressable>
       );
@@ -218,6 +228,13 @@ export function VehicleProfileHub({
 
   return (
     <View style={[hub.root, isPage && hub.rootPage]}>
+      {isPage ? (
+        <PartyProfileCompactChrome
+          model={chromeModel}
+          onBack={onBack}
+          horizontalInset={pagePad}
+        />
+      ) : (
       <View style={[hub.stickyHeader, isPage && hub.stickyHeaderPage]}>
         <View
           style={[
@@ -236,7 +253,7 @@ export function VehicleProfileHub({
               >
                 <FontAwesome
                   name="chevron-left"
-                  size={isPage ? 16 : 22}
+                  size={14}
                   color={Theme.textPrimaryDark}
                 />
               </Pressable>
@@ -261,6 +278,7 @@ export function VehicleProfileHub({
           ) : null}
         </View>
       </View>
+      )}
 
       {!(isPage && isWide) ? (
         <View style={[hub.tabBar, isPage && hub.tabBarPage, isPage && pageFrameStyle]}>
@@ -364,54 +382,33 @@ const hub = StyleSheet.create({
     minWidth: 0,
   },
   stickyTitle: {
-    fontSize: 16,
-    fontWeight: "900",
-    fontStyle: "italic",
-    color: Theme.textPrimaryDark,
+    ...partyPageChrome.name,
     textTransform: "uppercase",
-    letterSpacing: -0.6,
+    letterSpacing: 0.4,
     flexShrink: 1,
   },
   headerIdentity: { flexShrink: 1, minWidth: 120, justifyContent: "center", gap: 2 },
   headerEyebrow: {
-    fontSize: 10,
-    fontWeight: "800",
-    letterSpacing: 0.8,
-    textTransform: "uppercase",
-    color: Theme.textMuted,
+    ...partyPageChrome.label,
   },
   headerName: {
-    fontSize: 18,
-    fontWeight: "800",
+    ...partyPageChrome.name,
     color: Theme.brandBlueInk,
-    letterSpacing: -0.3,
   },
   iconBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 16,
-    backgroundColor: Theme.surfaceGray,
-    alignItems: "center",
-    justifyContent: "center",
+    ...partyPageChrome.iconWrap,
   },
   iconBtnPage: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
+    width: 32,
+    height: 32,
+    borderRadius: 10,
   },
   badge: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 999,
-    backgroundColor: Theme.surfaceGray,
-    borderWidth: 1,
-    borderColor: Theme.borderMedium,
+    ...partyPageChrome.pill,
   },
   badgeText: {
-    fontSize: 9,
-    fontWeight: "800",
-    color: Theme.textMuted,
-    letterSpacing: 0.5,
+    ...partyPageChrome.pillText,
+    color: Theme.textMutedDemo,
   },
   tabBar: {
     backgroundColor: Theme.cardWhite,
@@ -428,11 +425,7 @@ const hub = StyleSheet.create({
   },
   exploreShell: { width: "100%", gap: 8 },
   exploreEyebrow: {
-    fontSize: 10,
-    fontWeight: "800",
-    letterSpacing: 0.7,
-    textTransform: "uppercase",
-    color: Theme.textMuted,
+    ...partyPageChrome.label,
     paddingHorizontal: 2,
   },
   tabScrollContent: {
@@ -441,13 +434,8 @@ const hub = StyleSheet.create({
     gap: 8,
   },
   tabChip: {
+    ...partyPageChrome.pill,
     paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: Theme.borderInput,
-    backgroundColor: Theme.surfaceGray,
-    minHeight: 30,
     justifyContent: "center",
   },
   tabChipActive: {
@@ -455,22 +443,13 @@ const hub = StyleSheet.create({
     borderColor: Theme.textPrimaryDark,
   },
   tabChipText: {
-    fontSize: 9,
-    fontWeight: "700",
-    color: Theme.textRouteCard,
-    textTransform: "uppercase",
-    letterSpacing: 0.4,
+    ...partyPageChrome.pillText,
+    color: Theme.textMutedDemo,
   },
   tabChipTextActive: { color: Theme.textOnPrimary },
   tabChipPage: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: Theme.brandBlue,
-    backgroundColor: Theme.cardWhite,
-    minHeight: 34,
-    justifyContent: "center",
+    ...partyPageChrome.ghostBtn,
+    paddingHorizontal: 10,
   },
   tabChipPageActive: {
     backgroundColor: Theme.brandBlue,
@@ -481,9 +460,7 @@ const hub = StyleSheet.create({
     borderColor: Theme.brandBlue,
   },
   tabChipPageText: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: Theme.textRouteCard,
+    ...partyPageChrome.ghostBtnText,
   },
   tabChipPageTextActive: {
     color: Theme.buttonPrimaryText,
@@ -520,29 +497,35 @@ const hub = StyleSheet.create({
   sideNavItem: {
     flexDirection: "row",
     alignItems: "center",
-    minHeight: 42,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
+    gap: 10,
+    minHeight: 40,
+    paddingVertical: 8,
+    paddingRight: 10,
     borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "transparent",
   },
   sideNavItemHover: {
-    backgroundColor: Theme.brandBlueMist,
-    borderColor: Theme.brandBlue,
+    backgroundColor: Theme.surface,
   },
   sideNavItemActive: {
-    backgroundColor: Theme.brandBlueSoft,
-    borderColor: Theme.brandBlue,
+    backgroundColor: Theme.fiscalTabActiveBg,
+  },
+  sideNavAccent: {
+    width: 3,
+    alignSelf: "stretch",
+    borderRadius: 2,
+    backgroundColor: "transparent",
+  },
+  sideNavAccentActive: {
+    backgroundColor: Theme.analyticsHeroBg,
   },
   sideNavText: {
     flex: 1,
-    fontSize: 13,
-    fontWeight: "600",
+    fontSize: 12,
+    fontWeight: "700",
     color: Theme.textRouteCard,
   },
   sideNavTextActive: {
-    color: Theme.brandBlueInk,
+    color: Theme.analyticsHeroBg,
     fontWeight: "800",
   },
   scroll: { flex: 1 },
@@ -559,44 +542,29 @@ const hub = StyleSheet.create({
   },
   panelShell: { width: "100%" },
   panelShellPage: {
-    backgroundColor: Theme.cardWhite,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: Theme.brandBlue,
-    padding: 16,
+    ...partyPageChrome.card,
+    padding: 12,
   },
-  panelGap: { gap: 12 },
+  panelGap: { gap: 10 },
   headingBlock: { gap: 4 },
   heading: {
-    fontSize: 11,
-    fontWeight: "800",
-    color: Theme.brandBlueInk,
-    textTransform: "uppercase",
-    letterSpacing: 0.7,
+    ...partyPageChrome.sectionTitle,
   },
-  hint: { fontSize: 13, fontWeight: "600", color: Theme.textMuted },
+  hint: { ...partyPageChrome.hint },
   readOnlyCard: {
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: Theme.brandBlue,
+    ...partyPageChrome.card,
     backgroundColor: Theme.brandBlueMist,
-    padding: 14,
-    gap: 8,
+    padding: 12,
+    gap: 6,
   },
   readOnlyTitle: {
-    fontSize: 13,
-    fontWeight: "800",
-    color: Theme.brandBlueInk,
+    ...partyPageChrome.name,
   },
   readOnlyBody: {
-    fontSize: 12,
-    fontWeight: "600",
+    ...partyPageChrome.hint,
     color: Theme.textSecondary,
-    lineHeight: 20,
   },
   readOnlyHint: {
-    fontSize: 11,
-    fontWeight: "600",
-    color: Theme.textMuted,
+    ...partyPageChrome.hint,
   },
 });

@@ -1,4 +1,5 @@
 import Theme from "@/constants/Theme";
+import { partyPageChrome } from "@/features/party/components/partyProfilePageChrome";
 import {
   createClientContractAgreement,
   getClientContractAgreements,
@@ -511,7 +512,7 @@ export function ClientProfileAgreementSection({ organizationId, clientId, onChan
             <Text style={styles.cardTitle}>Upload agreement</Text>
             <Text style={styles.cardHint}>PDF or image of the signed agreement.</Text>
             <View style={styles.fileRow}>
-              <FontAwesome name="file-text-o" size={16} color={Theme.brandBlueInk} />
+              <FontAwesome name="file-text-o" size={16} color={Theme.textMutedDemo} />
               <Text style={styles.fileName} numberOfLines={1}>
                 {agreement?.signed_storage_path
                   ? fileLabel(agreement.signed_storage_path)
@@ -1025,10 +1026,7 @@ const styles = StyleSheet.create({
     flexShrink: 0,
     padding: 10,
     gap: 4,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: Theme.surfaceBorder,
-    backgroundColor: Theme.cardWhite,
+    ...partyPageChrome.card,
   },
   sideNavStack: { width: "100%" },
   sideNavMobile: {
@@ -1052,43 +1050,32 @@ const styles = StyleSheet.create({
   },
   navChip: {
     flexShrink: 0,
-    minHeight: 34,
-    paddingHorizontal: 12,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: Theme.borderInput,
-    backgroundColor: Theme.surface,
+    minHeight: 22,
+    paddingHorizontal: 8,
+    borderRadius: 11,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+    backgroundColor: Theme.screenBackground,
     justifyContent: "center",
   },
   navChipOn: {
-    backgroundColor: Theme.brandBlue,
-    borderColor: Theme.buttonPrimaryBorder,
-    borderWidth: Theme.buttonPrimaryBorderWidth,
+    backgroundColor: Theme.textPrimaryDark,
+    borderColor: Theme.textPrimaryDark,
   },
-  navChipText: { fontSize: 12, fontWeight: "700", color: Theme.textPrimaryDark },
-  navChipTextOn: { color: Theme.buttonPrimaryText },
-  sideLabel: {
-    fontSize: 10,
-    fontWeight: "800",
-    color: Theme.textMuted,
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
+  navChipText: partyPageChrome.pillText,
+  navChipTextOn: { ...partyPageChrome.pillText, color: Theme.textOnPrimary },
+  sideLabel: { ...partyPageChrome.label, paddingHorizontal: 8, paddingVertical: 4 },
   navItem: {
-    minHeight: 34,
+    minHeight: 28,
     paddingHorizontal: 10,
-    borderRadius: 8,
+    borderRadius: 11,
     justifyContent: "center",
   },
   navItemOn: {
-    backgroundColor: Theme.brandBlue,
-    borderWidth: Theme.buttonPrimaryBorderWidth,
-    borderColor: Theme.buttonPrimaryBorder,
+    backgroundColor: Theme.textPrimaryDark,
   },
-  navItemText: { fontSize: 12, fontWeight: "700", color: Theme.textPrimaryDark },
-  navItemTextOn: { color: Theme.buttonPrimaryText },
+  navItemText: partyPageChrome.pillText,
+  navItemTextOn: { ...partyPageChrome.pillText, color: Theme.textOnPrimary },
   panel: { flex: 1, minWidth: 0, gap: 8, overflow: "visible" },
   panelNarrow: {
     width: "100%",
@@ -1097,38 +1084,27 @@ const styles = StyleSheet.create({
     alignSelf: "stretch",
   },
   card: {
-    padding: 18,
-    gap: 12,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: Theme.surfaceBorder,
-    backgroundColor: Theme.cardWhite,
+    padding: 14,
+    gap: 10,
+    ...partyPageChrome.card,
   },
-  cardTitle: { fontSize: 14, fontWeight: "800", color: Theme.textPrimaryDark },
-  cardHint: { fontSize: 12, fontWeight: "500", color: Theme.textMuted },
+  cardTitle: partyPageChrome.name,
+  cardHint: partyPageChrome.hint,
   fileRow: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 36 },
   fileName: { flex: 1, minWidth: 0, fontSize: 13, fontWeight: "600", color: Theme.textPrimaryDark },
   actionRow: { flexDirection: "row", gap: 8 },
   pair: { flexDirection: "row", gap: 8 },
   pairStack: { flexDirection: "column", gap: 8, width: "100%" },
   field: { flex: 1, minWidth: 0, gap: 4, position: "relative" },
-  fieldLabel: {
-    fontSize: 10,
-    fontWeight: "700",
-    color: Theme.textRouteCard,
-    textTransform: "uppercase",
-    letterSpacing: 0.4,
-  },
+  fieldLabel: partyPageChrome.label,
   input: {
-    height: 34,
+    height: 32,
     paddingHorizontal: 10,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: Theme.borderInput,
-    backgroundColor: Theme.surface,
-    fontSize: 13,
-    fontWeight: "600",
-    color: Theme.textPrimaryDark,
+    borderRadius: 11,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+    backgroundColor: Theme.surfaceForm,
+    ...partyPageChrome.value,
   },
   select: {
     height: 34,

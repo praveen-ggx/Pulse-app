@@ -17,6 +17,9 @@ export type BulkPodTripRow = {
   route: string;
   vehicle: string;
   lrLabel: string;
+  /** First lorry-receipt file on the trip, for the compact preview. */
+  lrStoragePath: string | null;
+  lrFileName: string | null;
 };
 
 export function tripNeedsHardCopyPod(
@@ -97,6 +100,12 @@ export function listBulkPodTripsForParty(
       const pickup = String(trip.pickup_area ?? "").trim() || "—";
       const drop = String(trip.drop_location ?? "").trim() || "—";
       const lrs = (summary.hardCopyPod.lrNumbers ?? []).filter(Boolean);
+      const lrDoc = (summary.documents ?? []).find((doc) => {
+        const type = String(doc.document_type ?? "")
+          .toLowerCase()
+          .replace(/[\s-]+/g, "_");
+        return type === "lr" || type === "lorry" || type === "lorry_receipt";
+      });
       return {
         tripId: trip.id,
         tripNumber: tripNumber(summary),
@@ -104,6 +113,8 @@ export function listBulkPodTripsForParty(
         route: `${pickup} → ${drop}`,
         vehicle: String(trip.vehicle_display_number ?? "").trim() || "Pending",
         lrLabel: lrs.length > 0 ? lrs.join(", ") : "—",
+        lrStoragePath: lrDoc?.storage_path?.trim() || null,
+        lrFileName: lrDoc?.file_name?.trim() || null,
       };
     });
 }

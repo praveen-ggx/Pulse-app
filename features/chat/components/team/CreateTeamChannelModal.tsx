@@ -18,8 +18,8 @@ import { Hash, Lock, Search, Users, X } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import Theme from "@/constants/Theme";
-import { CHAT_ACCENT, CHAT_ACCENT_SOFT } from "@/features/chat/chatTheme";
 import { ChatPartyAvatar } from "@/features/chat/components/ChatPartyAvatar";
+import { partyPageChrome } from "@/features/party/components/partyProfilePageChrome";
 import type { TeamMemberCandidate } from "@/features/chat/services/teamChat.service";
 import type { TeamChannelVisibility } from "@/features/chat/services/teamChannel.service";
 import {
@@ -128,7 +128,7 @@ export function CreateTeamChannelModal({
         {
           paddingTop: isDesktop ? 0 : insets.top + 6,
           paddingBottom: Math.max(insets.bottom, 12) + (isDesktop ? 8 : 4),
-          maxHeight: isDesktop ? Math.min(720, width > 0 ? 720 : 720) : undefined,
+          maxHeight: isDesktop ? 580 : undefined,
         },
       ]}
     >
@@ -140,7 +140,7 @@ export function CreateTeamChannelModal({
           accessibilityLabel="Close"
           style={styles.iconBtn}
         >
-          <X size={18} color={Theme.textPrimary} strokeWidth={2.4} />
+          <X size={14} color={Theme.textPrimaryDark} strokeWidth={2.2} />
         </Pressable>
         <View style={styles.headerTextCol}>
           <Text style={styles.headerTitle}>Create a channel</Text>
@@ -156,7 +156,7 @@ export function CreateTeamChannelModal({
           accessibilityLabel="Create channel"
         >
           {creating ? (
-            <ActivityIndicator color="#fff" size="small" />
+            <ActivityIndicator color={Theme.textOnDark} size="small" />
           ) : (
             <Text style={styles.createBtnText}>Create</Text>
           )}
@@ -168,17 +168,18 @@ export function CreateTeamChannelModal({
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
+        <View style={styles.card}>
         <Text style={styles.label}>Name</Text>
         <View style={styles.nameRow}>
           <View style={styles.hashPlate}>
-            <Hash size={16} color={CHAT_ACCENT} strokeWidth={2.4} />
+            <Hash size={12} color={Theme.textPrimaryDark} strokeWidth={2.2} />
           </View>
           <TextInput
             style={styles.nameInput}
             value={name}
             onChangeText={setName}
             placeholder="e.g. plan-tracker"
-            placeholderTextColor={Theme.textSecondary}
+            placeholderTextColor={Theme.textMutedDemo}
             autoCapitalize="none"
             autoCorrect={false}
             autoFocus={isDesktop}
@@ -196,12 +197,12 @@ export function CreateTeamChannelModal({
           value={topic}
           onChangeText={setTopic}
           placeholder="What is this channel about? (optional)"
-          placeholderTextColor={Theme.textSecondary}
+          placeholderTextColor={Theme.textMutedDemo}
           maxLength={200}
         />
 
         <Text style={styles.label}>Visibility</Text>
-        <View style={[styles.visRow, isDesktop && styles.visRowDesktop]}>
+        <View style={styles.visRow}>
           <Pressable
             style={[
               styles.visCard,
@@ -216,9 +217,9 @@ export function CreateTeamChannelModal({
               ]}
             >
               <Hash
-                size={16}
-                color={visibility === "public" ? "#fff" : Theme.textSecondary}
-                strokeWidth={2.4}
+                size={12}
+                color={visibility === "public" ? Theme.textOnDark : Theme.textMutedDemo}
+                strokeWidth={2.2}
               />
             </View>
             <View style={styles.visTextCol}>
@@ -242,9 +243,9 @@ export function CreateTeamChannelModal({
               ]}
             >
               <Lock
-                size={16}
-                color={visibility === "private" ? "#fff" : Theme.textSecondary}
-                strokeWidth={2.4}
+                size={12}
+                color={visibility === "private" ? Theme.textOnDark : Theme.textMutedDemo}
+                strokeWidth={2.2}
               />
             </View>
             <View style={styles.visTextCol}>
@@ -255,21 +256,22 @@ export function CreateTeamChannelModal({
             </View>
           </Pressable>
         </View>
+        </View>
 
         <View style={styles.inviteHeader}>
-          <Users size={15} color={Theme.textSecondary} strokeWidth={2.2} />
+          <Users size={11} color={Theme.textMutedDemo} strokeWidth={2.2} />
           <Text style={styles.labelInline}>
             Add people{selected.size > 0 ? ` · ${selected.size}` : ""}
           </Text>
         </View>
         <View style={styles.searchRow}>
-          <Search size={15} color={Theme.textSecondary} strokeWidth={2.2} />
+          <Search size={12} color={Theme.textMutedDemo} strokeWidth={2.2} />
           <TextInput
             style={styles.searchInput}
             value={memberSearch}
             onChangeText={setMemberSearch}
             placeholder="Search teammates"
-            placeholderTextColor={Theme.textSecondary}
+            placeholderTextColor={Theme.textMutedDemo}
           />
         </View>
 
@@ -282,7 +284,7 @@ export function CreateTeamChannelModal({
                 style={[styles.memberRow, on && styles.memberRowOn]}
                 onPress={() => toggleMember(m.userId)}
               >
-                <ChatPartyAvatar identity={memberIdentity(m)} size={36} />
+                <ChatPartyAvatar identity={memberIdentity(m)} size={28} />
                 <View style={styles.memberText}>
                   <Text style={styles.memberName} numberOfLines={1}>
                     {m.fullName}
@@ -333,7 +335,7 @@ const styles = StyleSheet.create({
     backgroundColor: Theme.overlayBackdrop,
     alignItems: "center",
     justifyContent: "center",
-    padding: 24,
+    padding: 20,
   },
   sheet: {
     backgroundColor: Theme.screenBackground,
@@ -344,230 +346,197 @@ const styles = StyleSheet.create({
   },
   sheetDesktop: {
     width: "100%",
-    maxWidth: 520,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: Theme.surfaceBorder,
-    shadowColor: "#0F172A",
-    shadowOpacity: 0.18,
-    shadowRadius: 24,
-    shadowOffset: { width: 0, height: 12 },
-    elevation: 8,
+    maxWidth: 440,
+    borderRadius: 18,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
   },
   header: {
     flexDirection: "row",
     alignItems: "flex-start",
-    paddingHorizontal: 14,
-    paddingTop: 14,
-    paddingBottom: 12,
-    gap: 10,
+    paddingHorizontal: 12,
+    paddingTop: 10,
+    paddingBottom: 8,
+    gap: 8,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Theme.surfaceBorder,
-    backgroundColor: "#FFFFFF",
+    borderBottomColor: Theme.borderLight,
+    backgroundColor: Theme.screenBackground,
   },
   iconBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: Theme.surfaceGray,
+    ...partyPageChrome.iconWrap,
+    width: 28,
+    height: 28,
   },
   headerTextCol: { flex: 1, minWidth: 0, paddingTop: 2 },
   headerTitle: {
-    fontSize: 17,
-    fontWeight: "800",
-    color: Theme.textPrimary,
-    letterSpacing: -0.2,
+    ...partyPageChrome.name,
+    fontSize: 13,
+    fontWeight: "700",
   },
   headerSub: {
-    marginTop: 3,
-    fontSize: 12,
-    lineHeight: 16,
-    color: Theme.textSecondary,
+    ...partyPageChrome.hint,
+    marginTop: 2,
   },
   createBtn: {
-    minWidth: 76,
-    height: 36,
-    paddingHorizontal: 14,
-    borderRadius: 10,
-    backgroundColor: CHAT_ACCENT,
+    minWidth: 52,
+    height: 26,
+    paddingHorizontal: 10,
+    borderRadius: 11,
+    backgroundColor: Theme.textPrimaryDark,
     alignItems: "center",
     justifyContent: "center",
   },
   createDisabled: { opacity: 0.4 },
-  createBtnText: { color: "#fff", fontWeight: "700", fontSize: 14 },
-  body: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 28 },
+  createBtnText: { ...partyPageChrome.ghostBtnText, color: Theme.textOnDark },
+  body: { paddingHorizontal: 12, paddingTop: 12, paddingBottom: 24, gap: 8 },
+  card: {
+    ...partyPageChrome.card,
+    padding: 10,
+    gap: 6,
+  },
   label: {
-    fontSize: 11,
-    fontWeight: "800",
-    letterSpacing: 0.45,
-    textTransform: "uppercase",
-    color: Theme.textSecondary,
-    marginBottom: 8,
-    marginTop: 10,
+    ...partyPageChrome.sectionTitle,
+    marginBottom: 2,
+    marginTop: 4,
   },
-  labelInline: {
-    fontSize: 11,
-    fontWeight: "800",
-    letterSpacing: 0.45,
-    textTransform: "uppercase",
-    color: Theme.textSecondary,
-  },
+  labelInline: partyPageChrome.sectionTitle,
   nameRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    borderWidth: 1,
-    borderColor: Theme.surfaceBorder,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
     borderRadius: 12,
-    paddingLeft: 8,
-    paddingRight: 12,
-    backgroundColor: Theme.surface,
-    minHeight: 48,
+    paddingLeft: 6,
+    paddingRight: 10,
+    backgroundColor: Theme.surfaceForm,
+    minHeight: 32,
   },
   hashPlate: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    backgroundColor: CHAT_ACCENT_SOFT,
-    alignItems: "center",
-    justifyContent: "center",
+    ...partyPageChrome.iconWrap,
+    width: 24,
+    height: 24,
+    borderRadius: 8,
   },
   nameInput: {
     flex: 1,
-    fontSize: 16,
+    fontSize: 12,
     fontWeight: "600",
-    color: Theme.textPrimary,
-    paddingVertical: 12,
+    fontStyle: "italic",
+    color: Theme.textPrimaryDark,
+    paddingVertical: 6,
   },
   hint: {
-    marginTop: 6,
-    marginBottom: 4,
-    fontSize: 12,
-    color: Theme.textSecondary,
+    ...partyPageChrome.hint,
+    marginTop: 2,
+    marginBottom: 2,
   },
   topicInput: {
-    borderWidth: 1,
-    borderColor: Theme.surfaceBorder,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
     borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    fontSize: 15,
-    color: Theme.textPrimary,
-    backgroundColor: Theme.surface,
-    minHeight: 46,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    fontSize: 12,
+    fontWeight: "500",
+    color: Theme.textPrimaryDark,
+    backgroundColor: Theme.surfaceForm,
+    minHeight: 32,
   },
-  visRow: { gap: 8, marginBottom: 4 },
-  visRowDesktop: {
-    flexDirection: "row",
-    alignItems: "stretch",
-  },
+  visRow: { gap: 6, marginTop: 2 },
   visCard: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 10,
-    padding: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: Theme.surfaceBorder,
-    backgroundColor: Theme.surface,
-  },
-  visCardActive: {
-    borderColor: CHAT_ACCENT,
-    backgroundColor: CHAT_ACCENT_SOFT,
-  },
-  visIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    backgroundColor: Theme.surfaceGray,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  visIconActive: { backgroundColor: CHAT_ACCENT },
-  visTextCol: { flex: 1, minWidth: 0 },
-  visTitle: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: Theme.textPrimary,
-  },
-  visSub: {
-    marginTop: 2,
-    fontSize: 11,
-    lineHeight: 15,
-    color: Theme.textSecondary,
-  },
-  inviteHeader: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    marginTop: 16,
-    marginBottom: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 8,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+    backgroundColor: Theme.surfaceForm,
+  },
+  visCardActive: {
+    borderColor: Theme.textPrimaryDark,
+    backgroundColor: Theme.screenBackground,
+  },
+  visIcon: {
+    ...partyPageChrome.iconWrap,
+    width: 24,
+    height: 24,
+    borderRadius: 8,
+  },
+  visIconActive: { backgroundColor: Theme.textPrimaryDark, borderColor: Theme.textPrimaryDark },
+  visTextCol: { flex: 1, minWidth: 0 },
+  visTitle: partyPageChrome.name,
+  visSub: partyPageChrome.hint,
+  inviteHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginTop: 4,
+    marginBottom: 2,
   },
   searchRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
-    borderWidth: 1,
-    borderColor: Theme.surfaceBorder,
+    gap: 6,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
     borderRadius: 12,
-    paddingHorizontal: 12,
-    backgroundColor: Theme.surface,
-    marginBottom: 8,
-    minHeight: 42,
+    paddingHorizontal: 10,
+    backgroundColor: Theme.surfaceForm,
+    marginBottom: 6,
+    minHeight: 32,
   },
   searchInput: {
     flex: 1,
-    fontSize: 14,
-    color: Theme.textPrimary,
-    paddingVertical: 10,
+    fontSize: 12,
+    color: Theme.textPrimaryDark,
+    paddingVertical: 6,
   },
   memberList: {
-    borderWidth: 1,
-    borderColor: Theme.surfaceBorder,
-    borderRadius: 12,
-    overflow: "hidden",
-    backgroundColor: "#FFFFFF",
+    gap: 4,
   },
   memberRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Theme.surfaceBorder,
+    gap: 8,
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+    backgroundColor: Theme.screenBackground,
   },
-  memberRowOn: { backgroundColor: Theme.brandBlueWashSubtle },
+  memberRowOn: {
+    borderColor: Theme.textPrimaryDark,
+    backgroundColor: Theme.surfaceForm,
+  },
   memberText: { flex: 1, minWidth: 0 },
-  memberName: { fontSize: 14, fontWeight: "700", color: Theme.textPrimary },
-  memberRole: { marginTop: 1, fontSize: 11, color: Theme.textSecondary },
+  memberName: partyPageChrome.name,
+  memberRole: partyPageChrome.hint,
   check: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    borderWidth: 1.5,
-    borderColor: Theme.surfaceBorder,
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
     alignItems: "center",
     justifyContent: "center",
   },
   checkOn: {
-    backgroundColor: CHAT_ACCENT,
-    borderColor: CHAT_ACCENT,
+    backgroundColor: Theme.textPrimaryDark,
+    borderColor: Theme.textPrimaryDark,
   },
-  checkMark: { color: "#fff", fontSize: 12, fontWeight: "800" },
+  checkMark: { color: Theme.textOnDark, fontSize: 9, fontWeight: "700" },
   emptyMembers: {
-    padding: 16,
+    ...partyPageChrome.hint,
+    padding: 12,
     textAlign: "center",
-    color: Theme.textSecondary,
-    fontSize: 13,
   },
   error: {
-    marginTop: 14,
+    marginTop: 8,
+    ...partyPageChrome.hint,
     color: Theme.destructive,
-    fontSize: 13,
-    fontWeight: "600",
   },
 });

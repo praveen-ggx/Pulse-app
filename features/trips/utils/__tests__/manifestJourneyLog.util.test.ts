@@ -591,4 +591,20 @@ describe("manifest journey simulation flow", () => {
       }),
     ).toBeNull();
   });
+
+  it("adds driver stepped-back notes to Journey Log history", () => {
+    const logs = buildManifestJourneyLogs({
+      trip: {
+        ...trip,
+        notes:
+          "[UPDATE|transit|2026-11-28T05:01:00.000Z|Vasanth stepped back to En route — wrong drop]",
+      } as TripRow,
+      assignmentAuditRows: [],
+      driverDisplayName: "Vasanth",
+    });
+    const transit = logs.find((row) => row.stepKey === "in_transit");
+    expect(transit?.history?.some((line) => line.action.includes("stepped back to En route"))).toBe(
+      true,
+    );
+  });
 });

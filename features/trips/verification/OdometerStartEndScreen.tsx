@@ -194,7 +194,9 @@ export function OdometerStartEndScreen({ trip }: { trip: TripRow }) {
       attachment={{
         uri: activeOcr.photoUri,
         busy: saving || activeOcr.scanning,
-        onAttach: () => void activeOcr.handleCapture(),
+        onAttach: () => void activeOcr.handleCapture("camera"),
+        onCaptured: (uri) => void activeOcr.acceptPhoto(uri),
+        onPick: () => void activeOcr.handleCapture("library"),
         onRemove: activeOcr.clearPhoto,
       }}
       footer={

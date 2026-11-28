@@ -5,6 +5,7 @@
 import { supabase } from '@/lib/supabase';
 import type { TripRow } from '@/features/trips/services/trips.service';
 import { deriveTripStage, type TripStage } from '@/features/trips/domain';
+import { parseTripDriverUpdateNotes } from '@/lib/trips/parseTripDriverUpdateNotes.util';
 
 export type DriverFlowStepId = TripStage;
 

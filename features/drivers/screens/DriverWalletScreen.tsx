@@ -23,7 +23,9 @@ import {
   buildDriverPartyReceivables,
   preferPartyDisplayName,
   summarizeDriverPartyReceivables,
+  tripReceivablePartyName,
 } from '@/features/drivers/utils/driverPartyReceivables.util';
+import { selfManagedTripPnlFromTrip } from '@/features/drivers/utils/selfManagedTripReceipt.util';
 import {
   driverWalletTripRevenue,
   receivedAmountForTrip,
@@ -600,7 +602,10 @@ export default function DriverWalletScreen() {
           canManageIndieBook && !canManageDcoSelfBook
             ? 'Add Self-Managed trip'
             : 'Add trip',
-        onPress: () => setLogOfflineTripOpen(true),
+        onPress: () => {
+          setEditSelfTrip(null);
+          setLogOfflineTripOpen(true);
+        },
       });
     }
     return actions;
@@ -2792,6 +2797,87 @@ export default function DriverWalletScreen() {
     return map;
   }, [tripExpenses]);
 
+  const openSelfTripReceipt = useCallback(
+    (tripId: string) => {
+      const trip = trips.find((row) => String(row.id) === String(tripId));
+      if (!trip) {
+        router.push(`/driver-trip/${tripId}` as never);
+        return;
+      }
+      const received = Math.max(0, Math.round(Number(receivedByTripId[trip.id] ?? 0) || 0));
+      const expenses = Math.max(0, Math.round(Number(spentByTripId[trip.id] ?? 0) || 0));
+      const pnl = selfManagedTripPnlFromTrip(trip, received, expenses);
+      const partyName =
+        tripReceivablePartyName(trip) ||
+        String(trip.client_name ?? "").trim() ||
+        "Party";
+      const tripNo = getDriverTripDisplayNumber(trip, driverTripNumberById);
+      const from = String(trip.pickup_area ?? "").trim();
+      const to = String(trip.drop_location ?? "").trim();
+      const route = [from, to].filter(Boolean).join(" → ");
+      const due = pnl.due;
+      const kind = driverTripCardKindLabel(trip, isFleetDispatchedTrip(trip));
+
+      setLedgerReceiptPreview({
+        statusLabel: due > 0 ? "Due" : "Settled",
+        tags: kind ? [kind] : ["Self-Managed"],
+        title: due > 0 ? "Outstanding" : "Trip P&L",
+        amount: due > 0 ? due : pnl.received > 0 ? pnl.received : pnl.sales,
+        isIn: due <= 0 && pnl.received > 0,
+        partyAvatar: {
+          name: partyName,
+          entityType: "client",
+          initialsColorSeed: trip.client_id ?? trip.organization_id ?? trip.id,
+        },
+        financeSnapshot: {
+          sales: pnl.sales,
+          received: pnl.received,
+          expenses: pnl.expenses,
+          margin: pnl.margin,
+        },
+        details: buildDriverLedgerReceiptDetails({
+          paymentDateRaw: trip.completed_at ?? trip.pickup_date ?? trip.created_at,
+          partyName,
+          tripDisplay: tripNo,
+          route,
+          dateLabel: "Trip date",
+          category: kind || "Self-Managed",
+        }),
+        heroAnimation: false,
+        tripAction: {
+          label: "Log expense",
+          onPress: () => {
+            router.push(ROUTES.tripExpenseLauncher(trip.id) as never);
+          },
+        },
+        primaryAction:
+          due > 0
+            ? {
+                label: "Capture",
+                onPress: () => {
+                  router.push(
+                    ROUTES.driverCapturePayment({
+                      tripId: trip.id,
+                      due,
+                      lane: "shipper",
+                      partyName,
+                    }) as never,
+                  );
+                },
+              }
+            : undefined,
+      });
+    },
+    [
+      driverTripNumberById,
+      isFleetDispatchedTrip,
+      receivedByTripId,
+      router,
+      spentByTripId,
+      trips,
+    ],
+  );
+
   const walletTransactions = useMemo(
     () =>
       buildDriverWalletTransactions({
@@ -3196,7 +3282,7 @@ export default function DriverWalletScreen() {
 
       {(mainTab === 'earnings' && earningsSubTab === 'balance') || mainTab === 'fleet' ? (
         isDco ? (
-          <View style={[styles.ledgerSection, { paddingHorizontal: Layout.screenPaddingHorizontal }]}>
+          <View style={styles.ledgerSection}>
             {mainTab === 'fleet' ? (
             dcoFleetLinks.length > 0 ? (
               <View style={{ gap: 10, marginBottom: 18 }}>
@@ -3431,16 +3517,14 @@ export default function DriverWalletScreen() {
                 }
                 onDeleteTrip={canTagOfflineParty ? deleteSelfTip : undefined}
                 onMemoTrip={openSelfTipMemo}
-                onOpenTrip={(tripId) =>
-                  router.push(`/driver-trip/${tripId}` as never)
-                }
+                onOpenTrip={openSelfTripReceipt}
               />
             ) : null}
             </>
             )}
           </View>
         ) : (
-        <View style={[styles.ledgerSection, { paddingHorizontal: Layout.screenPaddingHorizontal }]}>
+        <View style={styles.ledgerSection}>
           {mainTab !== 'fleet' ? (
           <View style={[styles.walletCardWrap, { paddingHorizontal: 0, marginBottom: 16 }]}>
             <LinearGradient
@@ -3559,9 +3643,7 @@ export default function DriverWalletScreen() {
               }
               onDeleteTrip={canTagOfflineParty ? deleteSelfTip : undefined}
               onMemoTrip={openSelfTipMemo}
-              onOpenTrip={(tripId) =>
-                router.push(`/driver-trip/${tripId}` as never)
-              }
+              onOpenTrip={openSelfTripReceipt}
             />
           ) : null}
           </View>
@@ -4049,7 +4131,7 @@ export default function DriverWalletScreen() {
           isFleetDispatched={isFleetDispatchedTrip}
         />
       ) : (
-        <View style={[styles.ledgerSection, { paddingHorizontal: 12 }]}>
+        <View style={styles.ledgerSection}>
           <Text style={[styles.transactionHistoryTitle, { color: colors.text }]}>Transactions</Text>
           {filteredTxnSections.length === 0 ? (
             <View style={[styles.ledgerCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
@@ -4644,9 +4726,9 @@ const styles = StyleSheet.create({
     paddingTop: 0,
   },
   walletCard: {
-    borderRadius: 28,
-    paddingVertical: 26,
-    paddingHorizontal: 56,
+    borderRadius: 22,
+    paddingVertical: 16,
+    paddingHorizontal: 24,
     alignItems: 'center',
     position: 'relative',
     overflow: 'hidden',
@@ -4757,26 +4839,26 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   walletCardBalanceRupee: {
-    fontSize: 48,
-    fontWeight: '700',
+    fontSize: 34,
+    fontWeight: '600',
     fontStyle: 'italic',
-    lineHeight: 56,
+    lineHeight: 40,
     marginRight: -4,
     includeFontPadding: false,
     textAlignVertical: 'center',
   },
   walletCardBalanceNumber: {
     flexShrink: 1,
-    fontSize: 48,
-    fontWeight: '700',
+    fontSize: 34,
+    fontWeight: '600',
     fontStyle: 'italic',
-    lineHeight: 56,
+    lineHeight: 40,
     includeFontPadding: false,
     textAlignVertical: 'center',
   },
   walletCardBalanceNumberAndroid: {
-    fontSize: 42,
-    lineHeight: 50,
+    fontSize: 30,
+    lineHeight: 36,
     includeFontPadding: true,
     paddingLeft: 2,
     paddingRight: 8,
@@ -4998,6 +5080,7 @@ const styles = StyleSheet.create({
   },
   ledgerSection: {
     paddingTop: 12,
+    paddingHorizontal: Layout.screenPaddingHorizontal,
   },
   tripsListArea: {
     marginHorizontal: -Layout.screenPaddingHorizontal,

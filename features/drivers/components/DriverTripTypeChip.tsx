@@ -46,11 +46,11 @@ const styles = StyleSheet.create({
     textTransform: "uppercase",
   },
   self: {
-    backgroundColor: "rgba(251,191,36,0.16)",
-    borderColor: "rgba(245,158,11,0.35)",
+    backgroundColor: Theme.accentBrown,
+    borderColor: Theme.accentBrown,
   },
   selfText: {
-    color: Theme.warning,
+    color: Theme.buttonDarkText,
   },
   offline: {
     backgroundColor: Theme.surface,

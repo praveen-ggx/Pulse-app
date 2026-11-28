@@ -6,10 +6,13 @@ import {
   CHAT_TEXT_PRIMARY,
   CHAT_TEXT_SECONDARY,
 } from "@/features/chat/chatTheme";
-import { ChatDocumentThreadPreview } from "@/features/chat/components/ChatDocumentThreadPreview";
+import { ChatImage } from "@/features/chat/components/ChatImage";
 import { ChatPdfView } from "@/features/chat/components/shared/ChatPdfView";
-import { chatMediaCardWidth } from "@/features/chat/utils/chatMediaCardSize.util";
-import { resolveChatDocumentStorageUrl } from "@/features/chat/utils/resolveChatDocumentUrl.util";
+import {
+  CHAT_MEDIA_CARD_PREVIEW_H,
+  chatMediaCardWidth,
+} from "@/features/chat/utils/chatMediaCardSize.util";
+import * as chatDocumentUrl from "@/features/chat/utils/resolveChatDocumentUrl.util";
 import { useEffect, useState } from "react";
 import {
   documentExtensionAccent,
@@ -19,6 +22,7 @@ import { ExternalLink, FileSpreadsheet, FileText, Image as ImageIcon } from "luc
 import {
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -77,6 +81,72 @@ function isPdfDisplay(display: Pick<DocumentShareDisplay, "extension" | "mimeTyp
   return display.extension.toLowerCase() === "pdf" || /pdf/i.test(display.mimeType ?? "");
 }
 
+function isJsonDisplay(display: Pick<DocumentShareDisplay, "extension" | "mimeType" | "documentName">): boolean {
+  const ext = display.extension.toLowerCase();
+  if (ext === "json") return true;
+  if (/json/i.test(display.mimeType ?? "")) return true;
+  return /\.json$/i.test(display.documentName);
+}
+
+function prettyJson(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return raw;
+  try {
+    return JSON.stringify(JSON.parse(trimmed), null, 2);
+  } catch {
+    return raw;
+  }
+}
+
+/** First lines of a JSON file, so the card shows the output instead of a blank tile. */
+function JsonSnippet({ storagePath }: { storagePath: string }) {
+  const [text, setText] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    setText(null);
+    setFailed(false);
+    void (async () => {
+      const held = await chatDocumentUrl.tryChatDocumentBlobObjectUrl(storagePath);
+      if (!held) {
+        if (live) setFailed(true);
+        return;
+      }
+      try {
+        const raw = await fetch(held.url).then((res) => res.text());
+        if (live) setText(prettyJson(raw));
+      } catch {
+        if (live) setFailed(true);
+      } finally {
+        held.revoke();
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [storagePath]);
+
+  if (failed) return <FileTile extension="json" />;
+  if (!text) {
+    return (
+      <View style={[cardStyles.fill, cardStyles.fileTile]}>
+        <LoadingIndicator size="small" color={CHAT_ACCENT} />
+      </View>
+    );
+  }
+  return (
+    <ScrollView
+      style={cardStyles.fill}
+      contentContainerStyle={cardStyles.jsonPad}
+      nestedScrollEnabled
+      showsVerticalScrollIndicator
+    >
+      <Text style={cardStyles.jsonText}>{text}</Text>
+    </ScrollView>
+  );
+}
+
 /** First page of a PDF, rendered in-card (pdf.js). Falls back to a file tile. */
 function PdfFirstPage({
   storagePath,
@@ -94,7 +164,7 @@ function PdfFirstPage({
     setUrl(null);
     setRendered(false);
     setFailed(false);
-    void resolveChatDocumentStorageUrl(storagePath).then((u) => {
+    void chatDocumentUrl.resolveChatDocumentStorageUrl(storagePath).then((u) => {
       if (cancelled) return;
       if (u) setUrl(u);
       else setFailed(true);
@@ -143,8 +213,7 @@ function FileTile({ extension }: { extension: string }) {
   );
 }
 
-const CARD_MAX_W = 360;
-const PREVIEW_H = 190;
+const PREVIEW_H = CHAT_MEDIA_CARD_PREVIEW_H;
 
 /**
  * Slack-style document preview card, stacked top → bottom:
@@ -171,9 +240,14 @@ export function ChatSlackDocumentAttachment({
   style?: StyleProp<ViewStyle>;
 }) {
   const { width: viewportW } = useWindowDimensions();
-  const cardW = width ?? Math.min(chatMediaCardWidth(viewportW), CARD_MAX_W);
+  const cardW = width ?? chatMediaCardWidth(viewportW);
   const accent = documentExtensionAccent(display.extension);
-  const pdf = !display.isImage && isPdfDisplay(display);
+  const imageExt = ["png", "jpg", "jpeg", "gif", "webp", "heic", "heif", "bmp"].includes(
+    display.extension.toLowerCase(),
+  );
+  const showImage = Boolean(display.storagePath) && (display.isImage || imageExt);
+  const pdf = !showImage && isPdfDisplay(display);
+  const json = !showImage && !pdf && isJsonDisplay(display);
   const [pages, setPages] = useState<number | null>(null);
 
   const meta = [
@@ -190,7 +264,7 @@ export function ChatSlackDocumentAttachment({
       disabled={opening}
       style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
         cardStyles.card,
-        { width: cardW },
+        width != null ? { width } : { width: "100%", maxWidth: cardW },
         hovered && cardStyles.cardHovered,
         pressed && cardStyles.cardPressed,
         style,
@@ -227,16 +301,19 @@ export function ChatSlackDocumentAttachment({
       </View>
       <View style={cardStyles.previewFrame}>
         <View style={[cardStyles.preview, { height: previewHeight }]}>
-          {display.isImage && display.storagePath ? (
-            <View style={[cardStyles.fill, cardStyles.center]}>
-              <ChatDocumentThreadPreview
-                storagePath={display.storagePath}
-                maxWidth={cardW - 20}
-                maxHeight={previewHeight}
-              />
-            </View>
+          {showImage ? (
+            <ChatImage
+              storagePath={display.storagePath}
+              thumbnail
+              contentFit="cover"
+              displayWidth={cardW}
+              displayHeight={previewHeight}
+              style={cardStyles.previewImage}
+            />
           ) : pdf && display.storagePath ? (
             <PdfFirstPage storagePath={display.storagePath} onPages={setPages} />
+          ) : json && display.storagePath ? (
+            <JsonSnippet storagePath={display.storagePath} />
           ) : (
             <FileTile extension={display.extension} />
           )}
@@ -296,6 +373,10 @@ const cardStyles = StyleSheet.create({
     position: "relative",
     overflow: "hidden",
   },
+  previewImage: {
+    width: "100%",
+    height: "100%",
+  },
   fill: { ...StyleSheet.absoluteFillObject },
   center: { alignItems: "center", justifyContent: "center" },
   pdfSkeleton: {
@@ -314,6 +395,13 @@ const cardStyles = StyleSheet.create({
     gap: 8,
   },
   pdfLine: { height: 6, borderRadius: 3, backgroundColor: Theme.borderLight },
+  jsonPad: { padding: 8 },
+  jsonText: {
+    fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
+    fontSize: 10,
+    lineHeight: 14,
+    color: CHAT_TEXT_PRIMARY,
+  },
   fileTile: { alignItems: "center", justifyContent: "center", gap: 6 },
   fileTileExt: { fontSize: 11, fontWeight: "800", letterSpacing: 0.6 },
 });

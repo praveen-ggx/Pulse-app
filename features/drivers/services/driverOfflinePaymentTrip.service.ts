@@ -149,15 +149,17 @@ async function resolveIndieWorkspaceOrgId(): Promise<{
   organizationId: string | null;
   error: Error | null;
 }> {
+  // Caller-owned workspace, with an owner membership. A fleet org the driver
+  // is only rostered on cannot accept this insert (trips RLS).
+  const ensured = await ensureIndieSelfWorkspace();
+  if (!ensured.error && ensured.organization?.id) {
+    return { organizationId: String(ensured.organization.id), error: null };
+  }
+
   const listed = await getOrganizationsForUser();
   if (!listed.error) {
     const id = String(listed.organizations[0]?.id ?? "").trim();
     if (id) return { organizationId: id, error: null };
-  }
-
-  const ensured = await ensureIndieSelfWorkspace();
-  if (!ensured.error && ensured.organization?.id) {
-    return { organizationId: String(ensured.organization.id), error: null };
   }
 
   return {
@@ -180,60 +182,44 @@ async function resolveIndieTripActor(input: {
   organizationId: string | null;
   error: Error | null;
 }> {
+  const workspace = await resolveIndieWorkspaceOrgId();
+  if (workspace.error || !workspace.organizationId) {
+    return {
+      driverId: null,
+      organizationId: null,
+      error:
+        workspace.error ??
+        new Error(
+          "Could not open your Self-Managed trip workspace. Open Wallet and try again.",
+        ),
+    };
+  }
+
   const preferredDriver = String(input.driverId ?? "").trim() || null;
   const preferredOrg = String(input.organizationId ?? "").trim() || null;
-  if (preferredDriver && preferredOrg) {
-    return { driverId: preferredDriver, organizationId: preferredOrg, error: null };
+  // A fleet roster id is not a Self-Managed assignment. Keep it only when the
+  // row already belongs to this workspace.
+  if (preferredDriver && preferredOrg === workspace.organizationId) {
+    return {
+      driverId: preferredDriver,
+      organizationId: workspace.organizationId,
+      error: null,
+    };
   }
 
-  // Best-effort: link roster rows by phone before concluding there is no profile.
   await driversService.syncLinkedDriverRowsForCurrentUser().catch(() => undefined);
-
   const linked = await driversService.getLinkedDriversForCurrentUser(input.userId);
-  if (linked.error) {
-    return { driverId: null, organizationId: null, error: linked.error };
-  }
-  const all = linked.drivers ?? [];
-  const roster = all.filter((d) => d.tracking_only !== true);
-  const preferred =
-    (preferredDriver
-      ? roster.find((d) => String(d.id) === preferredDriver)
-      : null) ??
-    roster.find((d) => !d.left_at) ??
-    roster[0] ??
-    null;
+  const roster = (linked.drivers ?? []).filter((d) => d.tracking_only !== true && !d.left_at);
+  const onWorkspace =
+    roster.find(
+      (d) => String(d.organization_id ?? "").trim() === workspace.organizationId,
+    ) ?? null;
 
-  let driverId = preferred ? String(preferred.id) : preferredDriver;
-  let organizationId =
-    preferredOrg ||
-    (preferred ? String(preferred.organization_id ?? "").trim() || null : null);
-
-  // tracking_only stubs: use only for workspace org, never as driver_id.
-  if (!organizationId) {
-    const stub =
-      all.find((d) => !d.left_at) ?? all.find((d) => d.tracking_only === true) ?? all[0] ?? null;
-    organizationId = stub
-      ? String(stub.organization_id ?? "").trim() || null
-      : null;
-  }
-
-  if (!organizationId) {
-    const workspace = await resolveIndieWorkspaceOrgId();
-    if (workspace.error || !workspace.organizationId) {
-      return {
-        driverId: null,
-        organizationId: null,
-        error:
-          workspace.error ??
-          new Error(
-            "Could not open your Self-Managed trip workspace. Open Wallet and try again.",
-          ),
-      };
-    }
-    organizationId = workspace.organizationId;
-  }
-
-  return { driverId, organizationId, error: null };
+  return {
+    driverId: onWorkspace ? String(onWorkspace.id) : null,
+    organizationId: workspace.organizationId,
+    error: null,
+  };
 }
 
 /** Self-Reported book follows server operating mode — never treat a DCO Self tip as indie offline. */
@@ -637,16 +623,22 @@ export async function updateDriverSelfAccountingTrip(input: {
     .from("trips")
     .select("notes")
     .eq("id", tripId)
-    .or(`owner_user_id.eq.${uid},created_by_user_id.eq.${uid}`)
     .is("deleted_at", null)
     .maybeSingle();
   if (existingError) return { error: new Error(existingError.message) };
+  if (!existing) return { error: new Error("Could not find this trip to update.") };
 
   const { pickupDate, atIso } = resolveTipTimestamps(input.tripDate);
-  let notes = partyTagNotes({ tagId, partyName, yieldAmount });
-  const priorMemo = parseMemoBillFromNotes(
-    (existing as { notes?: string | null } | null)?.notes,
+  const priorNotes = (existing as { notes?: string | null }).notes;
+  let notes = applySelfAccountingMarkerToNotes(
+    applyDcoPartyTagToNotes(priorNotes, {
+      id: tagId,
+      name: partyName,
+      billed: yieldAmount,
+      entered: true,
+    }),
   );
+  const priorMemo = parseMemoBillFromNotes(priorNotes);
   let linkedMemoSynced = false;
   if (priorMemo) {
     // Omnichannel: tip date/party/yield stay the memo bill source of truth.
@@ -674,7 +666,6 @@ export async function updateDriverSelfAccountingTrip(input: {
       notes,
     })
     .eq("id", tripId)
-    .or(`owner_user_id.eq.${uid},created_by_user_id.eq.${uid}`)
     .is("deleted_at", null)
     .select("id")
     .maybeSingle();

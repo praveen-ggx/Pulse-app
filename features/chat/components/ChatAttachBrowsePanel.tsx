@@ -6,15 +6,11 @@
  * current step. Data is cached per org/party via TanStack Query so moving
  * back and forth through the breadcrumb is instant.
  */
+import { PartyAvatar } from "@/components/PartyAvatar";
 import Theme from "@/constants/Theme";
-import {
-  CHAT_ACCENT,
-  CHAT_SURFACE,
-  CHAT_TEXT_MUTED,
-  CHAT_TEXT_PRIMARY,
-  CHAT_TEXT_SECONDARY,
-} from "@/features/chat/chatTheme";
-import { SLACK_TYPE } from "@/features/chat/components/mobile/chatSlackMobile.styles";
+import { CHAT_TEXT_MUTED } from "@/features/chat/chatTheme";
+import { partyPageChrome } from "@/features/party/components/partyProfilePageChrome";
+import { useLinkedOrgProfileMap } from "@/lib/useLinkedOrgProfileMap";
 import {
   listChatHubParties,
   listChatHubRecentTrips,
@@ -113,7 +109,7 @@ function SearchField({
 }) {
   return (
     <View style={styles.searchWrap}>
-      <Search size={14} color={CHAT_TEXT_MUTED} strokeWidth={2.2} />
+      <Search size={12} color={Theme.textMutedDemo} strokeWidth={2.2} />
       <TextInput
         style={styles.searchInput}
         value={value}
@@ -206,10 +202,18 @@ export function AttachPartyList({
   const active = needle ? [] : filtered.filter((p) => p.recentTripCount > 0);
   const rest = needle ? filtered : filtered.filter((p) => p.recentTripCount === 0);
   const noun = kind === "client" ? "clients" : "suppliers";
+  const linkedClients = kind === "client" ? all : [];
+  const linkedSuppliers = kind === "supplier" ? all : [];
+  const linkedOrgMap = useLinkedOrgProfileMap(
+    linkedClients.map((p) => ({ linked_organization_id: p.linkedOrganizationId })),
+    linkedSuppliers.map((p) => ({ linked_organization_id: p.linkedOrganizationId })),
+  );
 
   const renderRow = (p: ChatHubParty) => {
-    const tone = partyTone(p.name);
     const ago = relativeAgo(p.lastTripAt);
+    const linked = p.linkedOrganizationId
+      ? linkedOrgMap[p.linkedOrganizationId]
+      : undefined;
     return (
       <Pressable
         key={p.id}
@@ -218,9 +222,18 @@ export function AttachPartyList({
         accessibilityRole="button"
         accessibilityLabel={`${p.name}, show trips`}
       >
-        <View style={[styles.avatar, { backgroundColor: tone.bg }]}>
-          <Text style={[styles.avatarText, { color: tone.fg }]}>{partyInitials(p.name)}</Text>
-        </View>
+        <PartyAvatar
+          name={p.name}
+          initialsColorSeed={p.id}
+          avatarUrl={p.avatarUrl}
+          avatarSeed={p.avatarSeed}
+          organizationImageUrl={linked?.avatarUrl ?? linked?.logoUrl ?? null}
+          organizationAvatarSeed={linked?.avatarSeed ?? null}
+          entityType={kind}
+          isIntegrated={p.isIntegrated}
+          size={28}
+          shape="rounded"
+        />
         <View style={styles.flexCol}>
           <Text style={styles.rowTitle} numberOfLines={1}>
             {p.name}
@@ -236,7 +249,7 @@ export function AttachPartyList({
             <Text style={styles.countBadgeText}>{p.recentTripCount}</Text>
           </View>
         ) : null}
-        <ChevronRight size={16} color={CHAT_TEXT_MUTED} strokeWidth={2.2} />
+        <ChevronRight size={12} color={Theme.textMutedDemo} strokeWidth={2.2} />
       </Pressable>
     );
   };
@@ -418,7 +431,7 @@ function AttachTripCard({
             <Text style={styles.dateMonth}>{MONTHS[d.getMonth()]}</Text>
           </>
         ) : (
-          <Truck size={16} color={CHAT_ACCENT} strokeWidth={2.2} />
+          <Truck size={12} color={Theme.textMutedDemo} strokeWidth={2.2} />
         )}
       </View>
       <View style={styles.flexCol}>
@@ -444,192 +457,166 @@ function AttachTripCard({
           </Text>
         ) : null}
       </View>
-      <ChevronRight size={16} color={CHAT_TEXT_MUTED} strokeWidth={2.2} />
+      <ChevronRight size={12} color={Theme.textMutedDemo} strokeWidth={2.2} />
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   fill: { flex: 1, minHeight: 0 },
-  flexCol: { flex: 1, minWidth: 0, gap: 2 },
+  flexCol: { flex: 1, minWidth: 0, gap: 1 },
   pressed: { opacity: 0.85 },
   searchWrap: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
-    marginHorizontal: 16,
+    gap: 6,
+    marginHorizontal: 12,
     marginBottom: 8,
-    paddingHorizontal: 12,
-    height: 40,
+    paddingHorizontal: 10,
+    height: 32,
     borderRadius: 12,
-    backgroundColor: Theme.surfaceGray,
+    backgroundColor: Theme.surfaceForm,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
   },
   searchInput: {
     flex: 1,
     minWidth: 0,
-    height: 40,
-    fontSize: SLACK_TYPE.searchInput - 1,
-    color: CHAT_TEXT_PRIMARY,
+    height: 32,
+    fontSize: 12,
+    fontWeight: "500",
+    color: Theme.textPrimaryDark,
   },
   listContent: {
     paddingHorizontal: 12,
-    paddingBottom: 16,
+    paddingBottom: 12,
     gap: 6,
   },
   groupLabel: {
-    marginTop: 8,
+    ...partyPageChrome.sectionTitle,
+    marginTop: 6,
     marginBottom: 2,
-    marginHorizontal: 6,
-    fontSize: SLACK_TYPE.peopleSection,
-    fontWeight: "800",
-    color: CHAT_TEXT_MUTED,
-    letterSpacing: 0.7,
-    textTransform: "uppercase",
+    marginHorizontal: 4,
   },
   partyRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
-    minHeight: 56,
-    paddingVertical: 10,
-    paddingHorizontal: 10,
-    borderRadius: 12,
-    backgroundColor: CHAT_SURFACE,
+    gap: 8,
+    minHeight: 44,
+    paddingVertical: 8,
+    paddingHorizontal: 8,
+    borderRadius: 14,
+    backgroundColor: Theme.screenBackground,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: Theme.surfaceBorder,
+    borderColor: Theme.borderLight,
   },
   avatar: {
-    width: 38,
-    height: 38,
-    borderRadius: 11,
+    width: 28,
+    height: 28,
+    borderRadius: 8,
     alignItems: "center",
     justifyContent: "center",
   },
-  avatarText: { fontSize: 13, fontWeight: "800" },
+  avatarText: { fontSize: 10, fontWeight: "700" },
   countBadge: {
-    minWidth: 24,
-    height: 22,
-    paddingHorizontal: 7,
-    borderRadius: 999,
+    ...partyPageChrome.pill,
+    minWidth: 22,
+    height: 18,
+    paddingHorizontal: 6,
     alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: Theme.accentGoldMuted,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: Theme.accentGoldBorder,
   },
-  countBadgeText: { fontSize: 11, fontWeight: "800", color: Theme.textPrimaryDark },
+  countBadgeText: partyPageChrome.pillText,
   rowTitle: {
     flexShrink: 1,
-    fontSize: SLACK_TYPE.msgName,
-    fontWeight: "700",
-    color: CHAT_TEXT_PRIMARY,
-    letterSpacing: -0.1,
+    ...partyPageChrome.name,
   },
   rowMeta: {
     flexShrink: 1,
-    fontSize: SLACK_TYPE.listPreview,
-    fontWeight: "500",
-    color: CHAT_TEXT_SECONDARY,
+    ...partyPageChrome.hint,
   },
   stageRow: {
     flexDirection: "row",
-    gap: 6,
-    marginHorizontal: 16,
+    gap: 4,
+    marginHorizontal: 12,
     marginBottom: 8,
     flexWrap: "wrap",
   },
   stageTab: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    height: 30,
-    paddingHorizontal: 10,
-    borderRadius: 999,
-    backgroundColor: CHAT_SURFACE,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: Theme.surfaceBorder,
+    ...partyPageChrome.ghostBtn,
+    height: 22,
+    paddingHorizontal: 8,
   },
   stageTabOn: {
     backgroundColor: Theme.textPrimaryDark,
     borderColor: Theme.textPrimaryDark,
   },
-  stageTabText: { fontSize: 12, fontWeight: "700", color: CHAT_TEXT_SECONDARY },
-  stageTabCount: { fontSize: 11, fontWeight: "800", color: CHAT_TEXT_MUTED },
+  stageTabText: { ...partyPageChrome.ghostBtnText, color: Theme.textMutedDemo },
+  stageTabCount: { ...partyPageChrome.ghostBtnText, color: Theme.textMutedDemo },
   stageTabTextOn: { color: Theme.textOnDark },
   tripCard: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
-    padding: 10,
-    borderRadius: 12,
-    backgroundColor: CHAT_SURFACE,
+    gap: 8,
+    padding: 8,
+    borderRadius: 14,
+    backgroundColor: Theme.screenBackground,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: Theme.surfaceBorder,
+    borderColor: Theme.borderLight,
   },
   dateBlock: {
-    width: 44,
-    height: 46,
-    borderRadius: 10,
-    backgroundColor: Theme.brandBlueMist,
+    width: 32,
+    height: 36,
+    borderRadius: 8,
+    backgroundColor: Theme.surfaceForm,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
     alignItems: "center",
     justifyContent: "center",
   },
-  dateDay: { fontSize: 16, fontWeight: "800", color: Theme.brandBlueInk, lineHeight: 18 },
+  dateDay: { fontSize: 12, fontWeight: "700", color: Theme.textPrimaryDark, lineHeight: 14 },
   dateMonth: {
-    fontSize: 10,
-    fontWeight: "700",
-    color: Theme.brandBlueInk,
-    textTransform: "uppercase",
-    letterSpacing: 0.4,
+    ...partyPageChrome.label,
+    color: Theme.textMutedDemo,
   },
-  tripTitleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  tripTitleRow: { flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" },
   statusChip: {
+    ...partyPageChrome.pill,
     maxWidth: 110,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 999,
   },
-  statusChipText: { fontSize: 10, fontWeight: "800", letterSpacing: 0.2 },
+  statusChipText: partyPageChrome.pillText,
   routeRow: { flexDirection: "row", alignItems: "center", gap: 4 },
-  tripMeta: {
-    fontSize: 11,
-    fontWeight: "600",
-    color: CHAT_TEXT_MUTED,
-  },
+  tripMeta: partyPageChrome.empty,
   skeletonWrap: { gap: 6 },
   skeletonRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
-    padding: 10,
-    borderRadius: 12,
+    gap: 8,
+    padding: 8,
+    borderRadius: 14,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: Theme.surfaceBorder,
+    borderColor: Theme.borderLight,
   },
   skeletonAvatar: {
-    width: 38,
-    height: 38,
-    borderRadius: 11,
+    width: 28,
+    height: 28,
+    borderRadius: 8,
     backgroundColor: Theme.surfaceGray,
   },
-  skeletonLine: { height: 10, borderRadius: 5, backgroundColor: Theme.surfaceGray },
-  stateBox: { alignItems: "center", paddingVertical: 28, gap: 10 },
+  skeletonLine: { height: 8, borderRadius: 4, backgroundColor: Theme.surfaceGray },
+  stateBox: { alignItems: "center", paddingVertical: 20, gap: 8 },
   emptyText: {
-    fontSize: SLACK_TYPE.listPreview,
-    color: CHAT_TEXT_MUTED,
+    ...partyPageChrome.hint,
     textAlign: "center",
   },
   errorText: {
-    fontSize: SLACK_TYPE.listPreview,
+    ...partyPageChrome.hint,
     color: Theme.destructive,
     textAlign: "center",
     paddingHorizontal: 16,
   },
   retryBtn: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 999,
-    backgroundColor: Theme.surfaceGray,
+    ...partyPageChrome.ghostBtn,
+    paddingHorizontal: 10,
   },
-  retryText: { fontSize: 12, fontWeight: "700", color: CHAT_TEXT_PRIMARY },
+  retryText: partyPageChrome.ghostBtnText,
 });

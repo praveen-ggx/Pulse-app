@@ -17,6 +17,8 @@ import type {
 } from "../types/chat.types";
 import { isFeedbackRatedFromMessage } from "../utils/driverChatTripChrome.util";
 import { parseFeedbackRequestMetadata } from "../utils/feedbackRequestMeta";
+import { imagePreviewFromTripMessage } from "../utils/conversationImagePreview.util";
+import type { ConversationImagePreview } from "../utils/conversationImagePreview.util";
 import { isMissionDebriefPreviewText } from "../utils/missionDebrief.util";
 import {
   extractTagsFromRatingComment,
@@ -1109,6 +1111,7 @@ export async function syncNetworkConversationsWithCache(
 export {
   getOrCreateNetworkConversation,
   sendNetworkMessage,
+  unsendNetworkMessage,
 } from "./networkConversation.service";
 
 export async function getNetworkMessagesByConversation(
@@ -1464,6 +1467,33 @@ async function fetchDriverInboxPreviewMessages(
   }
 
   return byConv;
+}
+
+/** Newest image per trip conversation, for the ON TRIP inbox thumbnail. */
+export async function listLatestTripImagePreviews(
+  conversationIds: string[],
+): Promise<Record<string, ConversationImagePreview>> {
+  const ids = [...new Set(conversationIds.map((id) => id.trim()).filter(Boolean))];
+  if (ids.length === 0) return {};
+  const { data, error } = await supabase()
+    .from("trip_messages")
+    .select("id,conversation_id,message_type,metadata,content,created_at,is_deleted")
+    .in("conversation_id", ids)
+    .in("message_type", DRIVER_INBOX_PREVIEW_MEDIA_TYPES)
+    .eq("is_deleted", false)
+    .order("created_at", { ascending: false })
+    .limit(Math.min(ids.length * 4, 200));
+  if (error) return {};
+
+  const out: Record<string, ConversationImagePreview> = {};
+  for (const row of (data ?? []) as TripMessageRow[]) {
+    const conversationId = String(row.conversation_id ?? "");
+    if (!conversationId || out[conversationId]) continue;
+    const preview = imagePreviewFromTripMessage(row);
+    if (!preview) continue;
+    out[conversationId] = preview;
+  }
+  return out;
 }
 
 /**

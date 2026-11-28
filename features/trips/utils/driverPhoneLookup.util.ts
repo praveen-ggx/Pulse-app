@@ -9,6 +9,19 @@ export function normalizeIndianMobileLast10(raw: string): string {
   return digits.length >= 10 ? digits.slice(-10) : digits;
 }
 
+/**
+ * Digits only while typing a 10-digit mobile.
+ * Does not strip a leading 91/0 on every keystroke — that made backspace
+ * and full-number replace snap the field back.
+ */
+export function mobileDigitsFromTyping(raw: string): string {
+  const digits = (raw || "").replace(/\D/g, "");
+  if (digits.length <= 10) return digits;
+  if (digits.startsWith("91")) return digits.slice(2, 12);
+  if (digits.startsWith("0")) return digits.slice(1, 11);
+  return digits.slice(0, 10);
+}
+
 /** True when this platform driver is an active asset row in the caller's fleet roster. */
 export function isDriverMatchInOrgFleet(
   match: ExistingDriverMatch,

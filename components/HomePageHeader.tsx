@@ -2,29 +2,25 @@
  * Home / Network / Trips top bar — profile, invitations, notifications (compact).
  * Icons match the desktop top nav. Invites and notifications follow RBAC.
  */
+import { UserAvatar } from "@/components/Avatar";
 import { NotificationBellIcon } from "@/components/NotificationBellIcon";
 import { WEB_TOP_NAV_ICON } from "@/components/demo/webTopNavIcon.tokens";
 import Layout from "@/constants/Layout";
 import Theme from "@/constants/Theme";
 import Typography from "@/constants/Typography";
 import { useOrganization } from "@/contexts/OrganizationContext";
-import {
-  DEFAULT_USER_2D_AVATAR_SEED,
-  getUser2DAvatarUriForSeed,
-} from "@/constants/UserAvatars";
+import { DEFAULT_USER_2D_AVATAR_SEED } from "@/constants/UserAvatars";
 import { useAuth } from "@/contexts/AuthContext";
 import { useDemoTabBarVisibilityProgressOptional } from "@/contexts/DemoTabBarScrollContext";
 import {
   useAccessibleNotificationCount,
   useRegistryNotificationAccess,
 } from "@/lib/alertRegistry/useRegistryNotificationAccess";
-import { getSignedAvatarUrl } from "@/lib/avatarUpload";
 import { ROUTES } from "@/lib/routes";
 import { ChevronLeft, Inbox } from "lucide-react-native";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import {
-  Image,
   Pressable,
   StyleSheet,
   Text,
@@ -112,37 +108,6 @@ export function TopNavProfileButton({
 }) {
   const router = useRouter();
   const { profile, user } = useAuth();
-  const [profileAvatarUri, setProfileAvatarUri] = useState<string | null>(null);
-
-  useEffect(() => {
-    let mounted = true;
-    const resolveAvatar = async () => {
-      if (!profile) {
-        if (mounted) setProfileAvatarUri(null);
-        return;
-      }
-      if (profile.avatar_url?.startsWith("http")) {
-        if (mounted) setProfileAvatarUri(profile.avatar_url);
-        return;
-      }
-      if (profile.avatar_url?.trim()) {
-        const signed = await getSignedAvatarUrl(profile.avatar_url.trim());
-        if (mounted) setProfileAvatarUri(signed);
-        return;
-      }
-      if (profile.avatar_seed?.trim()) {
-        if (mounted)
-          setProfileAvatarUri(getUser2DAvatarUriForSeed(profile.avatar_seed.trim()));
-        return;
-      }
-      if (mounted)
-        setProfileAvatarUri(getUser2DAvatarUriForSeed(DEFAULT_USER_2D_AVATAR_SEED));
-    };
-    void resolveAvatar();
-    return () => {
-      mounted = false;
-    };
-  }, [profile]);
 
   const profileDisplayName = (
     profile?.full_name ??
@@ -150,17 +115,6 @@ export function TopNavProfileButton({
     user?.email?.split("@")[0] ??
     "User"
   ).trim();
-
-  const initials = useMemo(
-    () =>
-      profileDisplayName
-        .split(/\s+/)
-        .filter(Boolean)
-        .slice(0, 2)
-        .map((part) => part[0]?.toUpperCase())
-        .join("") || "US",
-    [profileDisplayName],
-  );
 
   const handleProfile = () => {
     if (onPress) {
@@ -182,13 +136,14 @@ export function TopNavProfileButton({
       accessibilityLabel="Open profile"
       hitSlop={6}
     >
-      {profileAvatarUri ? (
-        <Image source={{ uri: profileAvatarUri }} style={styles.avatarImage} />
-      ) : (
-        <View style={styles.avatarFallback}>
-          <Text style={[styles.avatarInitials, { fontSize: Math.round(size * 0.32) }]}>{initials}</Text>
-        </View>
-      )}
+      <UserAvatar
+        name={profileDisplayName}
+        avatarUrl={profile?.avatar_url ?? null}
+        avatarSeed={profile?.avatar_seed ?? DEFAULT_USER_2D_AVATAR_SEED}
+        context="personal"
+        size={size}
+        showBorder={false}
+      />
     </Pressable>
   );
 }

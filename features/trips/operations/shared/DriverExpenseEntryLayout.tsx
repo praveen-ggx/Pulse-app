@@ -72,6 +72,8 @@ type Props = {
   /** Column heading above the amount control. Defaults to "Amount". */
   amountLabel?: string;
   amountSlot?: ReactNode;
+  /** Category / payment block rendered before amount. */
+  classifySlot?: ReactNode;
   children: ReactNode;
 };
 
@@ -195,17 +197,16 @@ export function DriverExpenseEntryLayout({
                   </View>
                 </View>
               ) : null}
+              {classifySlot}
               {amountSlot ? (
                 <View style={styles.topCard}>
-                  {amountSlot ? (
-                    <View style={styles.amountCol}>
-                      <View style={styles.colLabelRow}>
-                        <Feather name="credit-card" size={10} color={Theme.textMuted} />
-                        <Text style={styles.colLabel}>{amountLabel}</Text>
-                      </View>
-                      <View style={styles.amountBody}>{amountSlot}</View>
+                  <View style={styles.amountCol}>
+                    <View style={styles.colLabelRow}>
+                      <Feather name="credit-card" size={10} color={Theme.textMuted} />
+                      <Text style={styles.colLabel}>{amountLabel}</Text>
                     </View>
-                  ) : null}
+                    <View style={styles.amountBody}>{amountSlot}</View>
+                  </View>
                 </View>
               ) : null}
 
@@ -284,6 +285,10 @@ export function DriverExpenseFieldLabel({ children }: { children: string }) {
 
 export function DriverExpenseFieldDivider() {
   return <View style={styles.fieldDivider} />;
+}
+
+export function DriverExpenseFieldRow({ children }: { children: ReactNode }) {
+  return <View style={styles.fieldRow}>{children}</View>;
 }
 
 export function DriverExpenseTextInput(
@@ -523,6 +528,13 @@ const styles = StyleSheet.create({
   fieldDivider: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: Theme.driverEmeraldBorderSoft,
+  },
+  fieldRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "flex-start",
+    gap: 8,
+    width: "100%",
   },
   fieldLabel: {
     ...Typography.headerTitle,

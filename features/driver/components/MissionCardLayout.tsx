@@ -3,6 +3,7 @@
  * view. Hero chrome matches JobRequestCard (flush edges, shared sheet pads)
  * so assign → active → complete stay visually aligned.
  */
+import { FinanceTxnTypography } from '@/constants/FinanceTxnTypography';
 import Theme from '@/constants/Theme';
 import { PartyAvatar } from '@/components/PartyAvatar';
 import {
@@ -18,6 +19,7 @@ import {
   summarizePlanRows,
   type MissionPlanStop,
 } from '@/features/driver/components/missionPlanRows';
+import { splitMissionPlaceHero } from '@/features/driver/utils/missionPlaceHero.util';
 import {
   AlertTriangle,
   ChevronRight,
@@ -25,10 +27,30 @@ import {
   Navigation,
   Pencil,
   Route,
+  Tag,
   Wallet,
 } from 'lucide-react-native';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+
+function isBlankFact(value?: string | null): boolean {
+  const t = String(value ?? "").trim();
+  return !t || t === "—" || t === "-";
+}
+
+function shortPlace(raw: string): string {
+  const t = raw.trim();
+  if (isBlankFact(t)) return "";
+  const parts = t.split(/[·,]/).map((part) => part.trim()).filter(Boolean);
+  if (parts.length <= 1) return t;
+  return parts[parts.length - 1] ?? t;
+}
+
+function formatKmFact(km: number | null | undefined): string | null {
+  if (km == null || !Number.isFinite(km) || km < 0) return null;
+  if (km < 10) return `${km.toFixed(1)} km`;
+  return `${Math.round(km)} km`;
+}
 
 export interface MissionCardLayoutProps {
   title: string;
@@ -116,44 +138,55 @@ export function MissionCardLayout({
   ).trim();
   const assignerSecondary = (assignedBy?.lineSecondary || "").trim();
   const needsPartyTag = billToNeedsTag || !billToName;
-  /** Tagged receivable wins; otherwise real shipper / assigned-by org. */
-  const shipperName = billToName || assignerPrimary || "Tag party";
-  const shipperAvatarName =
-    assignerPrimary || billToName || assignedBy?.orgName || "Party";
   const sameShipperAndBillTo =
     !!billToName &&
     !!assignerPrimary &&
     billToName.localeCompare(assignerPrimary, undefined, {
       sensitivity: "accent",
     }) === 0;
-  const shipperKicker = billToName
-    ? "Bill to"
-    : assignerPrimary
-      ? "Assigned by"
-      : "Shipper";
-  const shipperMeta = billToName
-    ? assignerPrimary && !sameShipperAndBillTo
-      ? `Assigned by ${assignerPrimary}`
-      : assignerSecondary || "Tap to change"
-    : assignerPrimary
-      ? assignerSecondary || "Tap to tag · set yield"
-      : "Select party · set yield";
-
+  const showShipperCell = Boolean(assignerPrimary) && !sameShipperAndBillTo;
+  const billToDisplay = billToName || "Tag party";
+  const billToKicker = billToName ? "Bill to" : "Party";
+  const billToMeta = needsPartyTag
+    ? "Select party · set yield"
+    : showShipperCell
+      ? "Tap to change"
+      : assignerSecondary || "Tap to change";
   const destinationHeading =
-    target === 'pickup' ? 'PICKUP AT' : target === 'drop' ? 'DELIVER TO' : null;
+    target === "pickup" ? "Pickup" : target === "drop" ? "Deliver to" : null;
   const showPlan = (planStops?.length ?? 0) > 1;
   const planRows = showPlan
     ? summarizePlanRows(missionPlanRows(pickupLabel, dropLabel, planStops))
     : [];
-  const routeLabel = [pickupLabel, dropLabel]
+  const focusPlace = target === 'pickup' ? pickupLabel : dropLabel;
+  const focusHero = splitMissionPlaceHero(focusPlace);
+  const fromHero = splitMissionPlaceHero(pickupLabel);
+  const toHero = splitMissionPlaceHero(dropLabel);
+  const fromShort = fromHero.city || shortPlace(pickupLabel);
+  const toShort = toHero.city || shortPlace(dropLabel);
+  const routeLabel = [fromShort || pickupLabel, toShort || dropLabel]
     .map((part) => part.trim())
-    .filter((part) => part && part !== '—')
+    .filter((part) => !isBlankFact(part))
     .join(' → ');
+  const destinationCity = focusHero.city || (focusHero.address && !/^\d{6}$/.test(focusHero.address) ? focusHero.address : '');
+  const destinationAddress =
+    focusHero.city && focusHero.address
+      ? focusHero.address
+      : !focusHero.city && focusHero.address
+        ? focusHero.address
+        : null;
   const destinationLabel = showPlan
     ? planRows.length > 0
-    : routeLabel || pickupLabel || dropLabel || null;
+    : destinationCity || destinationAddress || routeLabel || null;
   const tripRef = tripIdLabel?.trim() || null;
   const tripDate = tripDateLabel?.trim() || null;
+
+  const remainingText = formatKmFact(remainingKm);
+  const totalText = formatKmFact(routeTotalKm);
+  const hasEta = !isBlankFact(etaLabel);
+  const hasDistanceCaption = !isBlankFact(distanceLabel);
+  const showEtaTag = hasEta;
+  const showDistanceTag = Boolean(remainingText || (hasDistanceCaption && distanceLabel !== totalText));
 
   const progressFraction =
     remainingKm != null && routeTotalKm != null && routeTotalKm > 0
@@ -161,10 +194,14 @@ export function MissionCardLayout({
       : null;
 
   const caption =
-    dwellLabel ??
-    [distanceLabel, etaLabel !== '—' ? `${etaLabel} remaining` : null]
+    dwellLabel?.trim() ||
+    [
+      remainingText ? `${remainingText} remaining` : null,
+      hasEta ? `ETA ${etaLabel}` : null,
+      !remainingText && hasDistanceCaption ? distanceLabel : null,
+    ]
       .filter(Boolean)
-      .join(' • ');
+      .join(' · ');
 
   return (
     <>
@@ -185,74 +222,70 @@ export function MissionCardLayout({
           ) : null}
         </View>
 
-        <View style={styles.tagRow}>
-          {etaLabel !== '—' ? (
-            <View style={[styles.tag, styles.tagEta]}>
-              <Text style={styles.tagEtaText} numberOfLines={1}>
-                ETA {etaLabel}
-              </Text>
-            </View>
-          ) : null}
-          {distanceLabel ? (
-            <View style={[styles.tag, styles.tagMuted]}>
-              <Text style={styles.tagMutedText} numberOfLines={1}>
-                {distanceLabel}
-              </Text>
-            </View>
-          ) : null}
-          {!showCommercialStack ? (
-            <View style={[styles.tag, styles.tagWarn]}>
-              <Text style={styles.tagWarnText} numberOfLines={1}>
-                {earnings}
-              </Text>
-            </View>
-          ) : null}
-        </View>
+        {showEtaTag || showDistanceTag || !showCommercialStack ? (
+          <View style={styles.tagRow}>
+            {showEtaTag ? (
+              <View style={[styles.tag, styles.tagEta]}>
+                <Text style={styles.tagEtaText} numberOfLines={1}>
+                  ETA {etaLabel}
+                </Text>
+              </View>
+            ) : null}
+            {remainingText ? (
+              <View style={[styles.tag, styles.tagMuted]}>
+                <Text style={styles.tagMutedText} numberOfLines={1}>
+                  {remainingText} left
+                </Text>
+              </View>
+            ) : showDistanceTag ? (
+              <View style={[styles.tag, styles.tagMuted]}>
+                <Text style={styles.tagMutedText} numberOfLines={1}>
+                  {distanceLabel}
+                </Text>
+              </View>
+            ) : null}
+            {!showCommercialStack ? (
+              <View style={[styles.tag, styles.tagWarn]}>
+                <Text style={styles.tagWarnText} numberOfLines={1}>
+                  {earnings}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
 
         {showCommercialStack ? (
           <View style={styles.commercialCard}>
-            {/* Shipper / assigned-by leads the row with real org avatar */}
             {onBillToPress ? (
               <Pressable
                 onPress={onBillToPress}
-                hitSlop={6}
                 accessibilityRole="button"
                 accessibilityLabel={
                   billToName
-                    ? `Bill to ${shipperName}. ${
-                        assignerPrimary && !sameShipperAndBillTo
-                          ? `Assigned by ${assignerPrimary}. `
+                    ? `Bill to ${billToDisplay}. ${
+                        showShipperCell
+                          ? `Shipper ${assignerPrimary}. `
                           : ""
                       }Tap to change`
                     : assignerPrimary
                       ? `Assigned by ${assignerPrimary}. Tap to tag party and set yield`
                       : "Tag party and set yield"
                 }
-                style={styles.commercialShipper}
+                style={styles.commercialPartyCell}
               >
                 <View
                   style={[
-                    styles.commercialAvatarRing,
-                    needsPartyTag && styles.commercialAvatarRingWarn,
+                    styles.commercialGlyph,
+                    needsPartyTag && styles.commercialGlyphWarn,
                   ]}
                 >
-                  <PartyAvatar
-                    name={shipperAvatarName}
-                    initialsColorSeed={
-                      assignedBy?.orgId ||
-                      assignedBy?.orgAvatarSeed ||
-                      shipperAvatarName
-                    }
-                    organizationImageUrl={assignedBy?.orgLogoUrl}
-                    organizationAvatarSeed={assignedBy?.orgAvatarSeed}
-                    avatarUrl={assignedBy?.orgAvatarUrl}
-                    entityType="client"
-                    size={HERO_SIDE_ICON_SIZE}
-                    shape="rounded"
-                    style={styles.commercialAvatar}
+                  <Tag
+                    size={15}
+                    color={needsPartyTag ? Theme.accentBrown : FLOW_EMERALD}
+                    strokeWidth={2.4}
                   />
                 </View>
-                <View style={styles.commercialShipperCopy}>
+                <View style={styles.commercialPartyCopy}>
                   <Text
                     style={[
                       styles.commercialKicker,
@@ -260,7 +293,7 @@ export function MissionCardLayout({
                     ]}
                     numberOfLines={1}
                   >
-                    {shipperKicker}
+                    {billToKicker}
                   </Text>
                   <Text
                     style={[
@@ -269,28 +302,67 @@ export function MissionCardLayout({
                     ]}
                     numberOfLines={1}
                   >
-                    {shipperName}
+                    {billToDisplay}
                   </Text>
                   <Text style={styles.commercialMeta} numberOfLines={1}>
-                    {shipperMeta}
+                    {billToMeta}
                   </Text>
                 </View>
                 <ChevronRight
                   size={14}
-                  color={needsPartyTag ? Theme.warning : Theme.textMuted}
+                  color={needsPartyTag ? Theme.accentBrown : Theme.textMuted}
                   strokeWidth={2.4}
                 />
               </Pressable>
             ) : null}
 
-            {onBillToPress && (onEarningsPress || earnings) ? (
+            {onBillToPress && showShipperCell ? (
               <View style={styles.commercialColDivider} />
+            ) : null}
+
+            {showShipperCell ? (
+              <View
+                style={styles.commercialPartyCell}
+                accessibilityRole="text"
+                accessibilityLabel={`Shipper ${assignerPrimary}`}
+              >
+                <PartyAvatar
+                  name={assignerPrimary || assignedBy?.orgName || "Shipper"}
+                  initialsColorSeed={
+                    assignedBy?.orgId ||
+                    assignedBy?.orgAvatarSeed ||
+                    assignerPrimary
+                  }
+                  organizationImageUrl={assignedBy?.orgLogoUrl}
+                  organizationAvatarSeed={assignedBy?.orgAvatarSeed}
+                  avatarUrl={assignedBy?.orgAvatarUrl}
+                  entityType="client"
+                  size={32}
+                  shape="rounded"
+                />
+                <View style={styles.commercialPartyCopy}>
+                  <Text style={styles.commercialShipperKicker} numberOfLines={1}>
+                    Shipper
+                  </Text>
+                  <Text style={styles.commercialParty} numberOfLines={1}>
+                    {assignerPrimary}
+                  </Text>
+                  <Text style={styles.commercialMeta} numberOfLines={1}>
+                    {assignedBy?.kindLabel || assignerSecondary || "Assigned by"}
+                  </Text>
+                </View>
+              </View>
+            ) : null}
+
+            {onBillToPress || showShipperCell ? (
+              onEarningsPress || earnings ? (
+                <View style={styles.commercialColDivider} />
+              ) : null
             ) : null}
 
             {onEarningsPress ? (
               <Pressable
                 onPress={onEarningsPress}
-                hitSlop={6}
                 accessibilityRole="button"
                 accessibilityLabel={`${earningsLabel} ${earnings}. Tap to update`}
                 style={styles.commercialYield}
@@ -441,35 +513,54 @@ export function MissionCardLayout({
                 </>
               ) : (
                 <>
-                  <Text
-                    style={[styles.destinationLabel, { color: Theme.textPrimaryDark }]}
-                    numberOfLines={2}
-                  >
-                    {typeof destinationLabel === 'string' ? destinationLabel : routeLabel}
-                  </Text>
+                  {destinationHeading ? (
+                    <Text style={styles.destinationHeading} numberOfLines={1}>
+                      {destinationHeading}
+                    </Text>
+                  ) : null}
+                  {destinationCity ? (
+                    <Text
+                      style={[styles.destinationLabel, { color: Theme.textPrimaryDark }]}
+                      numberOfLines={2}
+                    >
+                      {destinationCity}
+                    </Text>
+                  ) : null}
+                  {destinationAddress ? (
+                    <Text
+                      style={[styles.destinationAddress, { color: Theme.textMuted }]}
+                      numberOfLines={2}
+                    >
+                      {destinationAddress}
+                    </Text>
+                  ) : null}
+                  {!destinationCity && !destinationAddress && typeof destinationLabel === 'string' ? (
+                    <Text
+                      style={[styles.destinationLabel, { color: Theme.textPrimaryDark }]}
+                      numberOfLines={2}
+                    >
+                      {destinationLabel}
+                    </Text>
+                  ) : null}
+                  {!isBlankFact(routeLabel) && routeLabel !== destinationCity && routeLabel !== destinationLabel ? (
+                    <Text style={styles.routeLine} numberOfLines={2}>
+                      {routeLabel}
+                    </Text>
+                  ) : !isBlankFact(pickupLabel) && target === 'drop' ? (
+                    <Text style={styles.routeLine} numberOfLines={2}>
+                      From {fromShort || pickupLabel}
+                    </Text>
+                  ) : null}
                   <View style={styles.routeMetaRow}>
                     {tripRef ? (
-                      <Text
-                        style={[styles.destinationHeading, { color: Theme.textMuted, marginTop: 0 }]}
-                        numberOfLines={1}
-                      >
+                      <Text style={styles.tripRef} numberOfLines={1}>
                         {tripRef}
-                      </Text>
-                    ) : destinationHeading ? (
-                      <Text
-                        style={[styles.destinationHeading, { color: Theme.textMuted, marginTop: 0 }]}
-                        numberOfLines={1}
-                      >
-                        {destinationHeading}
                       </Text>
                     ) : (
                       <View style={styles.routeMetaSpacer} />
                     )}
                     {tripDate ? (
-                      <Text
-                        style={[styles.routeDate, { color: Theme.textMuted }]}
-                        numberOfLines={1}
-                      >
+                      <Text style={styles.routeDate} numberOfLines={1}>
                         {tripDate}
                       </Text>
                     ) : null}
@@ -548,24 +639,44 @@ export function MissionCardLayout({
           </View>
         ) : null}
 
-        {showVehicleRow ? (
-          <View style={styles.metaRow}>
-            <Text
-              style={[styles.metaSubValue, { color: Theme.textMuted }]}
-              numberOfLines={1}
-            >
-              {vehicleNumber}
-            </Text>
-          </View>
-        ) : null}
+        {(() => {
+          const facts = [
+            remainingText ? { key: "left", label: "Left", value: remainingText } : null,
+            totalText ? { key: "trip", label: "Trip", value: totalText } : null,
+            hasEta ? { key: "eta", label: "ETA", value: etaLabel } : null,
+            showVehicleRow
+              ? { key: "vehicle", label: "Vehicle", value: String(vehicleNumber).trim() }
+              : null,
+          ].filter(
+            (row): row is { key: string; label: string; value: string } => row != null,
+          );
+          if (facts.length === 0) return null;
+          return (
+            <View style={styles.factsRow}>
+              {facts.map((fact, idx) => (
+                <View
+                  key={fact.key}
+                  style={[styles.factCell, idx > 0 && styles.factCellBorder]}
+                >
+                  <Text style={styles.factLabel} numberOfLines={1}>
+                    {fact.label}
+                  </Text>
+                  <Text style={styles.factValue} numberOfLines={1}>
+                    {fact.value}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          );
+        })()}
 
         {guidanceMessage ? (
           <View
-            style={[styles.guidanceBanner, { backgroundColor: Theme.accentGoldMuted }]}
+            style={[styles.guidanceBanner, { backgroundColor: Theme.accentBrown }]}
           >
-            <AlertTriangle size={12} color={Theme.accentGold} strokeWidth={2.2} />
+            <AlertTriangle size={12} color={Theme.buttonDarkText} strokeWidth={2.2} />
             <Text
-              style={[styles.guidanceText, { color: Theme.accentGoldPressed }]}
+              style={[styles.guidanceText, { color: Theme.buttonDarkText }]}
               numberOfLines={2}
             >
               {guidanceMessage}
@@ -679,133 +790,106 @@ const styles = StyleSheet.create({
   },
   commercialCard: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'stretch',
     minWidth: 0,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
+    minHeight: 56,
     borderRadius: 14,
-    backgroundColor: Theme.driverJobNoteBg,
+    backgroundColor: Theme.surface,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: Theme.driverJobCardBorder,
-    gap: 8,
+    borderColor: Theme.borderLight,
+    overflow: 'hidden',
   },
   commercialYield: {
-    flexShrink: 0,
-    maxWidth: '36%',
-    minWidth: 76,
+    minWidth: 96,
+    maxWidth: 120,
     justifyContent: 'center',
-    alignItems: 'flex-end',
+    alignItems: 'center',
     gap: 2,
-    paddingLeft: 2,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    backgroundColor: Theme.driverEmeraldMuted,
   },
   commercialColDivider: {
     width: StyleSheet.hairlineWidth,
-    height: HERO_SIDE_ICON_SIZE + 4,
-    backgroundColor: Theme.driverJobCardBorder,
-    alignSelf: 'center',
+    alignSelf: 'stretch',
+    backgroundColor: Theme.borderLight,
     flexShrink: 0,
   },
-  commercialShipper: {
+  commercialPartyCell: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
     minWidth: 0,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
   },
-  commercialAvatarRing: {
-    width: HERO_SIDE_ICON_SIZE + 4,
-    height: HERO_SIDE_ICON_SIZE + 4,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
+  commercialGlyph: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
     backgroundColor: Theme.driverEmeraldMuted,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: Theme.driverEmeraldBorderSoft,
-  },
-  commercialAvatarRingWarn: {
-    backgroundColor: 'rgba(255,247,237,0.95)',
-    borderColor: 'rgba(245,158,11,0.45)',
-  },
-  commercialAvatar: {
+    alignItems: 'center',
+    justifyContent: 'center',
     flexShrink: 0,
   },
-  commercialShipperCopy: {
+  commercialGlyphWarn: {
+    backgroundColor: Theme.accentBrownMuted,
+    borderColor: Theme.accentBrownBorder,
+  },
+  commercialPartyCopy: {
     flex: 1,
     minWidth: 0,
     justifyContent: 'center',
     gap: 1,
   },
   commercialKicker: {
-    fontSize: 8,
-    fontWeight: '800',
-    letterSpacing: 0.55,
+    ...FinanceTxnTypography.fieldLabel,
     color: FLOW_EMERALD,
-    textTransform: 'uppercase',
-    lineHeight: 10,
+  },
+  commercialShipperKicker: {
+    ...FinanceTxnTypography.fieldLabel,
+    color: Theme.textSecondary,
   },
   commercialKickerWarn: {
-    color: Theme.warning,
+    color: Theme.accentBrown,
   },
   commercialMeta: {
-    fontSize: 10,
-    fontWeight: '600',
-    color: Theme.textMuted,
-    letterSpacing: -0.1,
-    lineHeight: 13,
+    ...FinanceTxnTypography.dateLine,
+    textTransform: 'none',
+    letterSpacing: 0.2,
+    marginTop: 1,
   },
   commercialValueRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'flex-end',
+    justifyContent: 'center',
     gap: 4,
     minWidth: 0,
   },
   commercialValue: {
     flexShrink: 1,
-    fontSize: 16,
-    fontWeight: '800',
+    fontSize: 15,
+    fontWeight: '600',
+    fontStyle: 'italic',
     color: Theme.textPrimaryDark,
-    letterSpacing: -0.3,
-    lineHeight: 20,
-    textAlign: 'right',
+    letterSpacing: -0.2,
+    lineHeight: 18,
+    textAlign: 'center',
   },
   commercialParty: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: Theme.textPrimaryDark,
-    letterSpacing: -0.15,
-    lineHeight: 18,
+    ...FinanceTxnTypography.partyTitle,
+    textTransform: 'none',
   },
   commercialPartyWarn: {
-    color: Theme.warning,
+    color: Theme.accentBrown,
   },
   commercialLabel: {
-    fontSize: 9,
-    fontWeight: '800',
-    letterSpacing: 0.5,
+    ...FinanceTxnTypography.fieldLabel,
     color: FLOW_EMERALD,
-    textTransform: 'uppercase',
-    textAlign: 'right',
-  },
-  heroEarningsBlock: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    minWidth: 0,
-  },
-  heroEarningsBlockFull: {
-    flex: 1,
-  },
-  heroIconWrap: {
-    width: HERO_SIDE_ICON_SIZE,
-    height: HERO_SIDE_ICON_SIZE,
-    borderRadius: 10,
-    backgroundColor: Theme.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: Theme.driverEmeraldBorderSoft,
-    alignItems: 'center',
+    textAlign: 'center',
     justifyContent: 'center',
     flexShrink: 0,
   },
@@ -950,24 +1034,68 @@ const styles = StyleSheet.create({
     flexShrink: 0,
     fontSize: 12,
     fontWeight: '600',
+    ...FinanceTxnTypography.fieldLabel,
+    marginTop: 0,
+    flexShrink: 1,
+    minWidth: 0,
   },
-  navigateChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 12,
-    backgroundColor: Theme.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(4,120,87,0.35)',
+  destinationLabel: {
+    flexShrink: 1,
+    minWidth: 0,
+    fontSize: 18,
+    fontWeight: '600',
+    fontStyle: 'italic',
+    letterSpacing: -0.3,
+    lineHeight: 22,
+  },
+  destinationAddress: {
+    ...FinanceTxnTypography.dateLine,
+    textTransform: 'none',
+    letterSpacing: 0.15,
+    marginTop: 2,
+    lineHeight: 16,
+  },
+  routeLine: {
+    ...FinanceTxnTypography.dateLine,
+    textTransform: 'none',
+    letterSpacing: 0.15,
+  },
+  tripRef: {
+    ...FinanceTxnTypography.tripId,
+  },
+  routeDate: {
+    ...FinanceTxnTypography.dateLine,
     flexShrink: 0,
-    minHeight: 36,
   },
-  mapChip: {
-    backgroundColor: Theme.driverEmeraldMuted,
-    borderColor: Theme.driverEmeraldBorderSoft,
+  factsRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+    backgroundColor: Theme.surfaceLight,
+    overflow: 'hidden',
+  },
+  factCell: {
+    flex: 1,
+    minWidth: 0,
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    gap: 2,
+  },
+  factCellBorder: {
+    borderLeftWidth: StyleSheet.hairlineWidth,
+    borderLeftColor: Theme.borderLight,
+  },
+  factLabel: {
+    ...FinanceTxnTypography.fieldLabel,
+  },
+  factValue: {
+    fontSize: 13,
+    fontWeight: '600',
+    fontStyle: 'italic',
+    color: Theme.textPrimaryDark,
+    letterSpacing: -0.15,
   },
   navigateChipText: {
     fontSize: 11,

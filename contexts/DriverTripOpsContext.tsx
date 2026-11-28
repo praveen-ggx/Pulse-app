@@ -142,7 +142,7 @@ export function DriverTripOpsProvider({
       return;
     }
     // Always attach to the active / context trip while delivery is incomplete.
-    router.push(ROUTES.tripOtherExpenseEntry(targetTrip.id) as never);
+    router.push(ROUTES.driverTripExpense({ tripId: targetTrip.id }) as never);
   }, [alertNoActiveTrip, router, targetTrip?.id]);
 
   const openExpense = openTripExpense;

@@ -232,7 +232,7 @@ export function OdometerEntryShell({
               ) : (
                 <Feather name="camera" size={14} color={Theme.textOnPrimary} />
               )}
-              <Text style={styles.captureText}>
+              <Text style={styles.captureText} numberOfLines={1}>
                 {attachment.busy ? (scanActive ? "Scanning…" : "Working…") : "Click Photo"}
               </Text>
             </Pressable>
@@ -244,7 +244,9 @@ export function OdometerEntryShell({
               accessibilityLabel={hasAttachment ? "Replace odometer photo" : "Attach photo"}
             >
               <Feather name="image" size={14} color={Theme.textOnPrimary} />
-              <Text style={styles.captureText}>Attach Photo</Text>
+              <Text style={styles.captureText} numberOfLines={1}>
+                Attach Photo
+              </Text>
             </Pressable>
           </View>
         </View>
@@ -328,10 +330,15 @@ const styles = StyleSheet.create({
     backgroundColor: Theme.driverEmeraldWash,
   },
   viewfinder: {
+    alignSelf: "stretch",
+    width: "100%",
     backgroundColor: Theme.odometerViewfinder,
     paddingHorizontal: 12,
     paddingBottom: 12,
     gap: 8,
+  },
+  backBtn: {
+    flexDirection: "row",
     alignItems: "center",
     alignSelf: "flex-start",
     gap: 4,
@@ -346,6 +353,7 @@ const styles = StyleSheet.create({
   frame: {
     flex: 1,
     minHeight: 120,
+    alignSelf: "stretch",
     marginHorizontal: 8,
     alignItems: "center",
     justifyContent: "center",
@@ -391,6 +399,9 @@ const styles = StyleSheet.create({
   captureRow: {
     flexDirection: "row",
     alignItems: "center",
+    alignSelf: "stretch",
+    width: "100%",
+    flexShrink: 0,
     gap: 8,
   },
   captureBtn: {
@@ -400,15 +411,19 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
-    minHeight: 36,
+    minHeight: 40,
     paddingHorizontal: 10,
-    borderRadius: 12,
+    borderRadius: 999,
     backgroundColor: "rgba(255,255,255,0.12)",
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1,
     borderColor: "rgba(255,255,255,0.22)",
   },
   captureBtnDisabled: {
     opacity: 0.55,
+  },
+  captureText: {
+    flexShrink: 1,
+    color: Theme.textOnPrimary,
     fontSize: 12,
     fontWeight: "800",
   },

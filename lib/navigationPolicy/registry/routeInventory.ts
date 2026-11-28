@@ -35,6 +35,7 @@ export const ROUTE_INVENTORY: readonly RouteInventoryEntry[] = [
   { file: 'app/(driver)/receivable/[partyId].tsx', samplePath: '/(driver)/receivable/samp-partyId' },
   { file: 'app/(driver)/add-client.tsx', samplePath: '/(driver)/add-client' },
   { file: 'app/(driver)/capture-payment.tsx', samplePath: '/(driver)/capture-payment' },
+  { file: 'app/(driver)/trip-expense.tsx', samplePath: '/(driver)/trip-expense' },
   { file: 'app/(modals)/add-client.tsx', samplePath: '/add-client' },
   { file: 'app/(modals)/add-driver.tsx', samplePath: '/add-driver' },
   { file: 'app/(modals)/add-supplier.tsx', samplePath: '/add-supplier' },

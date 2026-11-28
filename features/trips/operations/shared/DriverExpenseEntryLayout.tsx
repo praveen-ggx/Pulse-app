@@ -95,6 +95,7 @@ export function DriverExpenseEntryLayout({
   attachment,
   amountLabel = "Amount",
   amountSlot,
+  classifySlot,
   children,
 }: Props) {
   const insets = useSafeAreaInsets();

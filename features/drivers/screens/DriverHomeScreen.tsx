@@ -5592,7 +5592,9 @@ export default function DriverRadarScreen() {
                     collapsed: false,
                   })}
               onExpense={() => {
-                router.push(ROUTES.tripOtherExpenseEntry(activeMission.id) as Href);
+                router.push(
+                  ROUTES.driverTripExpense({ tripId: activeMission.id }) as Href,
+                );
               }}
             />
           </>
@@ -5651,7 +5653,9 @@ export default function DriverRadarScreen() {
                   })}
               onExpense={() => {
                 router.push(
-                  ROUTES.tripOtherExpenseEntry(effectiveFirstIncoming.id) as Href,
+                  ROUTES.driverTripExpense({
+                    tripId: effectiveFirstIncoming.id,
+                  }) as Href,
                 );
               }}
             />

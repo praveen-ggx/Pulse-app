@@ -2847,7 +2847,7 @@ export default function DriverWalletScreen() {
         tripAction: {
           label: "Log expense",
           onPress: () => {
-            router.push(ROUTES.tripExpenseLauncher(trip.id) as never);
+            router.push(ROUTES.driverTripExpense({ tripId: trip.id }) as never);
           },
         },
         primaryAction:

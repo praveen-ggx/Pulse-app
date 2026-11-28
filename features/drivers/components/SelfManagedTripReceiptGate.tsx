@@ -119,7 +119,7 @@ export function SelfManagedTripReceiptGate({
     };
     const openExpense = () => {
       setOverlayOpen(false);
-      router.push(ROUTES.tripExpenseLauncher(id) as Href);
+      router.push(ROUTES.driverTripExpense({ tripId: id }) as Href);
     };
 
     setReceipt({

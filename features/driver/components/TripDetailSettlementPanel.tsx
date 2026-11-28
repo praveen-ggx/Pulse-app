@@ -109,7 +109,7 @@ export function TripDetailSettlementPanel({
   const isExchangeReceivable = !!exchangeQuery.data;
 
   const openAddExpense = useCallback(() => {
-    router.push(ROUTES.tripOtherExpenseEntry(trip.id) as Href);
+    router.push(ROUTES.driverTripExpense({ tripId: trip.id }) as Href);
   }, [router, trip.id]);
   const costEvents = summaryQuery.data?.costEvents ?? [];
   const totalExpensesInr = useMemo(

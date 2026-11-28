@@ -76,6 +76,32 @@ export function parseDriverExpenseKindParam(
   return "other";
 }
 
+/** Expo Router location that stays in the driver tab tree (same as Capture). */
+export function driverTripExpenseLocation(opts: {
+  tripId: string;
+  entryId?: string;
+  kind?: DriverExpenseFormKind;
+  category?: TripOtherExpenseCategory;
+}): { pathname: "/(driver)/trip-expense"; params: Record<string, string> } {
+  const params: Record<string, string> = { tripId: opts.tripId };
+  if (opts.entryId?.trim()) params.entryId = opts.entryId.trim();
+  if (opts.kind && opts.kind !== "other") params.kind = opts.kind;
+  if (opts.category?.trim()) params.category = opts.category.trim();
+  return { pathname: "/(driver)/trip-expense", params };
+}
+
+export function pushDriverTripExpense(
+  router: Router,
+  tripId: string,
+  opts?: {
+    kind?: DriverExpenseFormKind;
+    category?: TripOtherExpenseCategory;
+    entryId?: string;
+  },
+): void {
+  router.push(driverTripExpenseLocation({ tripId, ...opts }) as never);
+}
+
 /** New driver expense entries — single route with optional kind/category query. */
 export function driverExpenseEntryHref(
   tripId: string,
@@ -110,19 +136,17 @@ export function navigateDriverExpenseCategory(
 ): void {
   if (next === "fuel") {
     if (currentForm !== "fuel") {
-      router.replace(ROUTES.driverTripExpense({ tripId, kind: "fuel" }) as never);
+      router.replace(driverTripExpenseLocation({ tripId, kind: "fuel" }) as never);
     }
     return;
   }
   if (next === "toll") {
     if (currentForm !== "toll") {
-      router.replace(ROUTES.driverTripExpense({ tripId, kind: "toll" }) as never);
+      router.replace(driverTripExpenseLocation({ tripId, kind: "toll" }) as never);
     }
     return;
   }
   if (currentForm !== "other") {
-    router.replace(
-      ROUTES.driverTripExpense({ tripId, category: next }) as never,
-    );
+    router.replace(driverTripExpenseLocation({ tripId, category: next }) as never);
   }
 }

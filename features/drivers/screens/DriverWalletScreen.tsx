@@ -109,6 +109,7 @@ import { buildDriverInviteSalaryLines } from '@/features/drivers/utils/driverInv
 import { usePreventScreenCapture } from '@/lib/usePreventScreenCapture';
 import { useLayoutInsets } from '@/lib/layoutInsets';
 import { ROUTES } from '@/lib/routes';
+import { pushDriverTripExpense } from '@/features/trips/operations/shared/driverExpenseCategoryNav.util';
 import * as driversService from '@/features/drivers/services/drivers.service';
 import * as salaryRequestsService from '@/features/drivers/services/salaryRequests.service';
 import * as tripsService from '@/features/trips/services/trips.service';
@@ -303,8 +304,8 @@ export default function DriverWalletScreen() {
 
   /** Top-level: Earnings | Fleet | Transactions. */
   const [mainTab, setMainTab] = useState<'earnings' | 'fleet' | 'cash'>('earnings');
-  /** Under Earnings: Balance = Direct book; Sales = revenue details. */
-  const [earningsSubTab, setEarningsSubTab] = useState<'balance' | 'sales'>('balance');
+  /** Under Earnings: Sales first, then Balance (Direct book). */
+  const [earningsSubTab, setEarningsSubTab] = useState<'balance' | 'sales'>('sales');
   const walletParams = useLocalSearchParams<{ tab?: string }>();
   useEffect(() => {
     const tab = typeof walletParams.tab === 'string' ? walletParams.tab : walletParams.tab?.[0];
@@ -2847,7 +2848,7 @@ export default function DriverWalletScreen() {
         tripAction: {
           label: "Log expense",
           onPress: () => {
-            router.push(ROUTES.driverTripExpense({ tripId: trip.id }) as never);
+            pushDriverTripExpense(router, trip.id);
           },
         },
         primaryAction:
@@ -3250,17 +3251,17 @@ export default function DriverWalletScreen() {
         <View>
           <View style={[hubChrome.tabHeaderRow, styles.walletUnderlineTabRow]}>
             <HubMobileUnderlineTab
+              label="Sales"
+              isActive={earningsSubTab === 'sales'}
+              onPress={() => setEarningsSubTab('sales')}
+              accentColor={colors.emerald}
+            />
+            <HubMobileUnderlineTab
               label="Balance"
               isActive={earningsSubTab === 'balance'}
               onPress={() => setEarningsSubTab('balance')}
               accentColor={colors.emerald}
               accessibilityLabel={`${walletBookLabel} balance`}
-            />
-            <HubMobileUnderlineTab
-              label="Sales"
-              isActive={earningsSubTab === 'sales'}
-              onPress={() => setEarningsSubTab('sales')}
-              accentColor={colors.emerald}
             />
           </View>
           <View style={hubChrome.tabDivider} />

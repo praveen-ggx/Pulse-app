@@ -19,7 +19,7 @@ export const LEDGER_RECEIPT = {
   typeTagBg: Theme.driverEmeraldMuted,
   typeTagBorder: Theme.driverEmeraldBorderSoft,
   typeTagText: Theme.driverEmeraldDark,
-  primaryBtn: Theme.primary,
-  primaryBtnText: Theme.textOnPrimary,
+  primaryBtn: Theme.actionBtnInk,
+  primaryBtnText: Theme.buttonDarkText,
   shadow: Theme.shadow,
 } as const;

@@ -99,28 +99,53 @@ const webStyles = StyleSheet.create({
     paddingHorizontal: 20,
     minHeight: 64,
     width: '100%',
+    gap: 8,
+  },
+  heroShellCompact: {
+    minHeight: 48,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    gap: 6,
   },
   heroPrefix: {
     fontSize: 28,
     fontWeight: '400',
     color: Theme.textPrimary,
-    marginRight: 4,
+    marginRight: 0,
+    flexShrink: 0,
+  },
+  heroPrefixCompact: {
+    fontSize: 20,
+    lineHeight: 24,
   },
   heroSuffix: {
     fontSize: 20,
     fontWeight: '400',
     color: Theme.textSecondary,
-    marginLeft: 4,
+    marginLeft: 0,
+    flexShrink: 0,
+  },
+  heroSuffixCompact: {
+    fontSize: 16,
   },
   heroInput: {
-    flex: 1,
+    flexGrow: 0,
+    flexShrink: 1,
     fontSize: 36,
     fontWeight: '300',
     color: Theme.textPrimaryDark,
     paddingVertical: 12,
     textAlign: 'center',
     letterSpacing: -1,
-    minWidth: 0,
+    minWidth: 48,
+    maxWidth: '70%',
+  },
+  heroInputCompact: {
+    fontSize: 26,
+    lineHeight: 30,
+    paddingVertical: 8,
+    minWidth: 36,
+    letterSpacing: -0.5,
   },
   // shared
   prefix: {
@@ -339,10 +364,21 @@ export function SmartInput({
     }
 
     if (variant === 'hero') {
+      const compactHero = density === 'compact';
       return (
         <View style={webStyles.heroWrap}>
-          <View style={[webStyles.heroShell, !!errorMessage && webStyles.shellError]}>
-            {showPrefix ? <Text style={webStyles.heroPrefix}>{triggerPrefix}</Text> : null}
+          <View
+            style={[
+              webStyles.heroShell,
+              compactHero && webStyles.heroShellCompact,
+              !!errorMessage && webStyles.shellError,
+            ]}
+          >
+            {showPrefix ? (
+              <Text style={[webStyles.heroPrefix, compactHero && webStyles.heroPrefixCompact]}>
+                {triggerPrefix}
+              </Text>
+            ) : null}
             <TextInput
               value={webValue}
               onChangeText={handleWebChange}
@@ -350,11 +386,19 @@ export function SmartInput({
               inputMode="decimal"
               placeholder={placeholder ?? '0'}
               placeholderTextColor={Theme.placeholder}
-              style={[webStyles.heroInput, webOutline]}
+              style={[
+                webStyles.heroInput,
+                compactHero && webStyles.heroInputCompact,
+                webOutline,
+              ]}
               editable={!disabled}
               accessibilityLabel={label}
             />
-            {showSuffix ? <Text style={webStyles.heroSuffix}>{triggerSuffix}</Text> : null}
+            {showSuffix ? (
+              <Text style={[webStyles.heroSuffix, compactHero && webStyles.heroSuffixCompact]}>
+                {triggerSuffix}
+              </Text>
+            ) : null}
           </View>
           {errorMessage ? <Text style={webStyles.error}>{errorMessage}</Text> : null}
         </View>

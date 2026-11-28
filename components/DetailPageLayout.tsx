@@ -19,49 +19,74 @@ interface DetailPageLayoutProps {
   fab?: ReactNode;
   /** Optional right-side header action (e.g. profile icon). */
   rightAction?: ReactNode;
+  /** Sits between back and title (e.g. party avatar). */
+  titleLeading?: ReactNode;
   /** Default centered. Left matches client-style party headers. */
   titleAlign?: 'center' | 'left';
   /** Pull-to-refresh. */
   onRefresh?: () => void | Promise<void>;
   refreshing?: boolean;
+  /** Fixed bottom dock (primary action). Stays above the home indicator. */
+  footer?: ReactNode;
+  /** Tighter page padding for compact phone forms. */
+  compact?: boolean;
 }
 
-export function DetailPageLayout({ title, onBack, children, titleSubline, fab, rightAction, onRefresh, refreshing = false, titleAlign = 'center' }: DetailPageLayoutProps) {
+export function DetailPageLayout({ title, onBack, children, titleSubline, fab, rightAction, titleLeading, onRefresh, refreshing = false, titleAlign = 'center', footer, compact = false }: DetailPageLayoutProps) {
   const insets = useSafeAreaInsets();
 
   return (
-    <View style={[styles.container, { paddingBottom: insets.bottom }]}>
+    <View style={[styles.container, !footer && { paddingBottom: insets.bottom }]}>
       <View
         style={[
           styles.header,
+          compact && styles.headerCompact,
           {
-            paddingTop: insets.top + Layout.headerPaddingBelowInset,
+            paddingTop: insets.top + (compact ? Layout.driverHeaderTopOffset : Layout.headerPaddingBelowInset),
             backgroundColor: Theme.screenBackground,
           },
         ]}
       >
         <TouchableOpacity
-          style={styles.backBtn}
+          style={[styles.backBtn, compact && styles.backBtnCompact]}
           onPress={onBack}
           accessibilityLabel="Back"
           hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
           activeOpacity={0.7}
         >
-          <FontAwesome name="arrow-left" size={20} color={Theme.textPrimaryDark} />
+          <FontAwesome name="arrow-left" size={compact ? 16 : 18} color={Theme.textPrimaryDark} />
         </TouchableOpacity>
-        <View style={[styles.titleWrap, titleAlign === 'left' && styles.titleWrapLeft]}>
-          <Text style={[styles.title, titleAlign === 'left' && styles.titleLeft]} numberOfLines={1}>{title}</Text>
-          {titleSubline != null ? (
-            <View style={[styles.titleSubline, titleAlign === 'left' && styles.titleSublineLeft]}>
-              {titleSubline}
-            </View>
-          ) : null}
+        <View
+          style={[
+            styles.identityCluster,
+            titleAlign === 'left' && styles.identityClusterLeft,
+          ]}
+        >
+          {titleLeading ? <View style={styles.titleLeading}>{titleLeading}</View> : null}
+          <View style={[styles.titleWrap, titleAlign === 'left' && styles.titleWrapLeft]}>
+            <Text style={[styles.title, titleAlign === 'left' && styles.titleLeft]} numberOfLines={1}>{title}</Text>
+            {titleSubline != null ? (
+              <View style={[styles.titleSubline, titleAlign === 'left' && styles.titleSublineLeft]}>
+                {titleSubline}
+              </View>
+            ) : null}
+          </View>
         </View>
-        {rightAction != null ? rightAction : <View style={styles.backBtn} />}
+        {rightAction != null ? (
+          rightAction
+        ) : titleAlign === 'center' ? (
+          <View style={[styles.backBtn, compact && styles.backBtnCompact]} />
+        ) : null}
       </View>
       <ScrollView
         style={styles.scroll}
-        contentContainerStyle={[styles.scrollContent, { paddingBottom: 32 + insets.bottom }]}
+        contentContainerStyle={[
+          styles.scrollContent,
+          compact && styles.scrollContentCompact,
+          {
+            paddingBottom: footer ? 12 : (compact ? 16 : 32) + insets.bottom,
+          },
+        ]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         refreshControl={
@@ -76,6 +101,17 @@ export function DetailPageLayout({ title, onBack, children, titleSubline, fab, r
       >
         {children}
       </ScrollView>
+      {footer ? (
+        <View
+          style={[
+            styles.footerDock,
+            compact && styles.footerDockCompact,
+            { paddingBottom: Math.max(insets.bottom, 10) + 8 },
+          ]}
+        >
+          {footer}
+        </View>
+      ) : null}
       {fab}
     </View>
   );
@@ -119,23 +155,49 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 16,
     paddingBottom: 12,
+    gap: 10,
     borderBottomWidth: 1,
     borderBottomColor: Theme.borderLight,
     zIndex: 10,
     elevation: 2,
   },
+  headerCompact: {
+    paddingHorizontal: Layout.driverHeaderHorizontalPadding,
+    paddingBottom: Layout.driverHeaderBottomPadding,
+  },
   backBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     backgroundColor: Theme.surfaceLight,
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
+  },
+  backBtnCompact: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+  },
+  identityCluster: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  identityClusterLeft: {
+    justifyContent: 'flex-start',
+    gap: 10,
+  },
+  titleLeading: {
+    flexShrink: 0,
   },
   titleWrap: {
     flex: 1,
     marginHorizontal: 8,
     minWidth: 0,
+    justifyContent: 'center',
   },
   title: {
     fontSize: 14,
@@ -151,9 +213,14 @@ const styles = StyleSheet.create({
   },
   titleWrapLeft: {
     alignItems: 'flex-start',
+    marginLeft: 0,
+    marginRight: 0,
   },
   titleLeft: {
     textAlign: 'left',
+    fontSize: 14,
+    fontWeight: '700',
+    letterSpacing: 0.2,
   },
   titleSubline: {
     marginTop: 2,
@@ -163,8 +230,30 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     alignSelf: 'stretch',
   },
-  scroll: { flex: 1 },
+  scroll: { flex: 1, minHeight: 0 },
   scrollContent: { padding: 16 },
+  scrollContentCompact: {
+    paddingHorizontal: 12,
+    paddingTop: 10,
+    paddingBottom: 24,
+    maxWidth: 430,
+    width: "100%",
+    alignSelf: "center",
+    gap: 0,
+  },
+  footerDock: {
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: Theme.borderLight,
+    backgroundColor: Theme.screenBackground,
+  },
+  footerDockCompact: {
+    paddingHorizontal: 12,
+    maxWidth: 430,
+    width: "100%",
+    alignSelf: "center",
+  },
   section: {
     marginBottom: 24,
   },

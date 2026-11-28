@@ -20,6 +20,7 @@ import {
 } from "@/features/drivers/utils/selfManagedTripReceipt.util";
 import * as tripsService from "@/features/trips/services/trips.service";
 import { ROUTES } from "@/lib/routes";
+import { pushDriverTripExpense } from "@/features/trips/operations/shared/driverExpenseCategoryNav.util";
 import { useFocusEffect } from "@react-navigation/native";
 import { type Href, useRouter } from "expo-router";
 import { type ReactNode, useCallback, useRef, useState } from "react";
@@ -119,7 +120,7 @@ export function SelfManagedTripReceiptGate({
     };
     const openExpense = () => {
       setOverlayOpen(false);
-      router.push(ROUTES.driverTripExpense({ tripId: id }) as Href);
+      pushDriverTripExpense(router, id);
     };
 
     setReceipt({

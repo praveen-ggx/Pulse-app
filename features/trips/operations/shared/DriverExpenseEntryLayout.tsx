@@ -18,6 +18,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { FinanceTxnTypography } from "@/constants/FinanceTxnTypography";
 import Layout from "@/constants/Layout";
 import Theme from "@/constants/Theme";
 import Typography from "@/constants/Typography";
@@ -93,7 +94,7 @@ export function DriverExpenseEntryLayout({
   onDismissBillScan,
   onReviewBillScan,
   attachment,
-  amountLabel = "Amount",
+  amountLabel = "",
   amountSlot,
   classifySlot,
   children,
@@ -202,10 +203,12 @@ export function DriverExpenseEntryLayout({
               {amountSlot ? (
                 <View style={styles.topCard}>
                   <View style={styles.amountCol}>
-                    <View style={styles.colLabelRow}>
-                      <Feather name="credit-card" size={10} color={Theme.textMuted} />
-                      <Text style={styles.colLabel}>{amountLabel}</Text>
-                    </View>
+                    {amountLabel.trim() ? (
+                      <View style={styles.colLabelRow}>
+                        <Feather name="credit-card" size={10} color={Theme.textMuted} />
+                        <Text style={styles.colLabel}>{amountLabel}</Text>
+                      </View>
+                    ) : null}
                     <View style={styles.amountBody}>{amountSlot}</View>
                   </View>
                 </View>
@@ -498,13 +501,7 @@ const styles = StyleSheet.create({
     height: 12,
   },
   colLabel: {
-    ...Typography.headerTitle,
-    fontSize: 9,
-    lineHeight: 12,
-    letterSpacing: 0.7,
-    fontWeight: "700",
-    textTransform: "uppercase",
-    color: Theme.textMuted,
+    ...FinanceTxnTypography.fieldLabel,
   },
   sectionCard: {
     backgroundColor: "#fff",
@@ -514,12 +511,7 @@ const styles = StyleSheet.create({
     ...cardShadow,
   },
   sectionTitle: {
-    ...Typography.headerTitle,
-    fontSize: 10,
-    letterSpacing: 0.7,
-    fontWeight: "700",
-    textTransform: "uppercase",
-    color: Theme.textMuted,
+    ...FinanceTxnTypography.fieldLabel,
   },
   sectionBody: {
     gap: 12,
@@ -538,12 +530,8 @@ const styles = StyleSheet.create({
     width: "100%",
   },
   fieldLabel: {
-    ...Typography.headerTitle,
-    fontSize: 10,
-    letterSpacing: 0.5,
+    ...FinanceTxnTypography.fieldLabel,
     marginBottom: 6,
-    fontWeight: "700",
-    color: Theme.textMuted,
   },
   input: {
     borderWidth: StyleSheet.hairlineWidth,

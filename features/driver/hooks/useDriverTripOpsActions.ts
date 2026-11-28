@@ -9,6 +9,7 @@ import {
 } from "@/features/driver/utils/driverActiveOpsTrip.util";
 import type { TripRow } from "@/features/trips/services/trips.service";
 import { ROUTES } from "@/lib/routes";
+import { pushDriverTripExpense } from "@/features/trips/operations/shared/driverExpenseCategoryNav.util";
 
 type Options = {
   trips: TripRow[];
@@ -66,7 +67,7 @@ export function useDriverTripOpsActions({
       alertUnsupportedTrip("expense");
       return;
     }
-    router.push(ROUTES.driverTripExpense({ tripId: activeTripId }) as never);
+    pushDriverTripExpense(router, activeTripId);
   }, [activeTripId, alertNoActiveTrip, alertUnsupportedTrip, caps.showExpense, router]);
 
   const openOdometer = useCallback(() => {

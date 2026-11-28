@@ -4,7 +4,7 @@
  */
 import { CenteredLoadingView } from "@/components/CenteredLoadingView";
 import { DetailPageLayout } from "@/components/DetailPageLayout";
-import { EntityAvatar } from "@/components/EntityAvatar";
+import { PartyAvatar } from "@/components/PartyAvatar";
 import { DriverCapturePaymentButton } from "@/features/drivers/components/DriverCapturePaymentButton";
 import { DriverTripTypeChip } from "@/features/drivers/components/DriverTripTypeChip";
 import { DriverCollectFromSheet } from "@/features/drivers/components/DriverCollectFromSheet";
@@ -416,15 +416,10 @@ export default function DriverPartyReceivableScreen() {
     <DetailPageLayout
       title={party?.name ?? "Receivable"}
       titleAlign="left"
-      titleSubline={
-        <Text style={styles.kicker}>{kicker}</Text>
-      }
-      onBack={onBack}
-      onRefresh={load}
-      refreshing={loading}
-      rightAction={
+      compact
+      titleLeading={
         <View style={styles.headerAvatar} accessibilityLabel={`${party?.name ?? "Party"} avatar`}>
-          <EntityAvatar
+          <PartyAvatar
             name={party?.name ?? "Party"}
             initialsColorSeed={party?.id ?? partyId}
             avatarUrl={avatar.avatarUrl}
@@ -433,11 +428,20 @@ export default function DriverPartyReceivableScreen() {
             organizationAvatarSeed={avatar.organizationAvatarSeed}
             entityType={entityType}
             isIntegrated={avatar.isIntegrated}
-            showIntegrationBadge={false}
-            size={40}
+            size={32}
+            shape="rounded"
           />
         </View>
       }
+      titleSubline={
+        <View style={styles.kickerRow}>
+          <View style={styles.kickerDot} />
+          <Text style={styles.kicker}>{kicker}</Text>
+        </View>
+      }
+      onBack={onBack}
+      onRefresh={load}
+      refreshing={loading}
     >
       <View style={styles.scorecard}>
         <LinearGradient
@@ -600,7 +604,7 @@ export default function DriverPartyReceivableScreen() {
                 >
                   <View style={styles.txnLeft}>
                     <View style={styles.rowAvatar}>
-                      <EntityAvatar
+                      <PartyAvatar
                         name={showParty ? partyName : party?.name ?? "Party"}
                         initialsColorSeed={line.trip.client_id ?? line.trip.organization_id ?? line.trip.id}
                         avatarUrl={rowAvatar.avatarUrl}
@@ -609,8 +613,8 @@ export default function DriverPartyReceivableScreen() {
                         organizationAvatarSeed={rowAvatar.organizationAvatarSeed}
                         entityType="client"
                         isIntegrated={rowAvatar.isIntegrated}
-                        showIntegrationBadge={false}
                         size={32}
+                        shape="rounded"
                       />
                     </View>
                     <View style={styles.missionCopy}>
@@ -645,47 +649,47 @@ export default function DriverPartyReceivableScreen() {
                     </Text>
                   </View>
                 </Pressable>
-                <View style={styles.statStrip}>
-                  <View style={styles.statCell}>
-                    <Text style={styles.statLabel}>Sales</Text>
-                    <Text style={styles.statValue}>{inr(line.billed)}</Text>
+                <View style={styles.statRow}>
+                  <View style={styles.statStrip}>
+                    <View style={styles.statCell}>
+                      <Text style={styles.statLabel}>Sales</Text>
+                      <Text style={styles.statValue}>{inr(line.billed)}</Text>
+                    </View>
+                    <View style={styles.statRule} />
+                    <View style={styles.statCell}>
+                      <Text style={styles.statLabel}>Received</Text>
+                      <Text style={[styles.statValue, { color: Theme.driverEmerald }]}>
+                        {inr(line.received)}
+                      </Text>
+                    </View>
+                    <View style={styles.statRule} />
+                    <View style={styles.statCell}>
+                      <Text style={styles.statLabel}>Due</Text>
+                      <Text
+                        style={[
+                          styles.statValue,
+                          { color: line.due > 0 ? Theme.negative : Theme.driverEmerald },
+                        ]}
+                      >
+                        {inr(line.due)}
+                      </Text>
+                    </View>
                   </View>
-                  <View style={styles.statRule} />
-                  <View style={styles.statCell}>
-                    <Text style={styles.statLabel}>Received</Text>
-                    <Text style={[styles.statValue, { color: Theme.driverEmerald }]}>
-                      {inr(line.received)}
-                    </Text>
-                  </View>
-                  <View style={styles.statRule} />
-                  <View style={styles.statCell}>
-                    <Text style={styles.statLabel}>Due</Text>
-                    <Text
-                      style={[
-                        styles.statValue,
-                        { color: line.due > 0 ? Theme.negative : Theme.driverEmerald },
+                  {needsTag ? (
+                    <Pressable
+                      onPress={() => setTagTrip(line.trip)}
+                      hitSlop={8}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Tag party for ${tripNo}`}
+                      style={({ pressed }) => [
+                        styles.tagBtn,
+                        { opacity: pressed ? 0.82 : 1 },
                       ]}
                     >
-                      {inr(line.due)}
-                    </Text>
-                  </View>
-                </View>
-                {needsTag ? (
-                  <Pressable
-                    onPress={() => setTagTrip(line.trip)}
-                    hitSlop={8}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Tag party for ${tripNo}`}
-                    style={({ pressed }) => [
-                      styles.tagBtn,
-                      { opacity: pressed ? 0.82 : 1 },
-                    ]}
-                  >
-                    <Tag size={12} color={Theme.driverEmerald} strokeWidth={2.4} />
-                    <Text style={styles.tagBtnText}>Tag</Text>
-                  </Pressable>
-                ) : canCapture ? (
-                  <View style={styles.captureWrap}>
+                      <Tag size={11} color={Theme.driverEmerald} strokeWidth={2.4} />
+                      <Text style={styles.tagBtnText}>Tag</Text>
+                    </Pressable>
+                  ) : canCapture ? (
                     <DriverCapturePaymentButton
                       tripId={line.trip.id}
                       due={line.due}
@@ -694,8 +698,8 @@ export default function DriverPartyReceivableScreen() {
                       compact
                       label="Capture"
                     />
-                  </View>
-                ) : null}
+                  ) : null}
+                </View>
               </View>
             );
           })
@@ -719,25 +723,33 @@ export default function DriverPartyReceivableScreen() {
 }
 
 const styles = StyleSheet.create({
-  kicker: {
-    fontSize: 10,
-    fontWeight: "700",
-    letterSpacing: 0.6,
-    ...FinanceTxnTypography.columnTitle,
-    height: 44,
+  kickerRow: {
+    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
+    gap: 6,
+    minWidth: 0,
+  },
+  kickerDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: Theme.driverEmerald,
+    flexShrink: 0,
+  },
+  kicker: {
+    ...FinanceTxnTypography.fieldLabel,
+    flexShrink: 1,
   },
   headerAvatar: {
-    width: 44,
-    height: 44,
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    overflow: "hidden",
+    backgroundColor: Theme.surfaceLight,
     alignItems: "center",
     justifyContent: "center",
   },
   scorecard: {
-    borderRadius: 18,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "rgba(255,255,255,0.08)",
     borderRadius: 16,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: Theme.borderLight,
@@ -746,18 +758,19 @@ const styles = StyleSheet.create({
     backgroundColor: Theme.cardWhite,
   },
   scoreHero: {
-    paddingHorizontal: 14,
+    width: "100%",
+    paddingHorizontal: 12,
     paddingTop: 12,
     paddingBottom: 12,
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 10,
+    alignItems: "stretch",
   },
   scoreHeroTop: {
+    width: "100%",
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: 10,
+    gap: 8,
+    marginBottom: 8,
   },
   scoreLabel: {
     fontSize: 9,
@@ -776,17 +789,21 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   scoreBilled: {
-    fontSize: 28,
+    fontSize: 26,
     fontWeight: "600",
     fontStyle: "italic",
     letterSpacing: -0.6,
     color: Theme.textOnDark,
-    lineHeight: 32,
+    lineHeight: 30,
     fontVariant: ["tabular-nums"],
   },
   scoreTrack: {
     marginTop: 10,
+    width: "100%",
     height: 4,
+    borderRadius: 999,
+    overflow: "hidden",
+    backgroundColor: "rgba(255,255,255,0.12)",
   },
   scoreFill: {
     height: "100%",
@@ -795,49 +812,50 @@ const styles = StyleSheet.create({
   },
   scoreGrid: {
     flexDirection: "row",
-    gap: 8,
-    padding: 10,
-    paddingTop: 0,
-    alignItems: "stretch",
+    gap: 6,
     padding: 8,
-    paddingTop: 4,
+    paddingTop: 8,
     alignItems: "stretch",
     backgroundColor: Theme.cardWhite,
   },
   scoreCell: {
     flex: 1,
     minWidth: 0,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "flex-start",
-    gap: 6,
+    flexDirection: "column",
+    alignItems: "flex-start",
+    justifyContent: "center",
+    gap: 4,
     paddingVertical: 8,
-    paddingHorizontal: 6,
+    paddingHorizontal: 8,
     borderRadius: 12,
-    minHeight: 48,
+    minHeight: 54,
     backgroundColor: Theme.surfaceLight,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: Theme.borderLight,
-    height: 32,
+  },
+  scoreCellIconWrap: {
+    position: "relative",
+    width: 22,
+    height: 22,
     alignItems: "center",
     justifyContent: "center",
   },
   scoreCellPulse: {
     ...StyleSheet.absoluteFillObject,
-    borderRadius: 16,
+    borderRadius: 11,
     borderWidth: 1.5,
   },
   scoreCellIcon: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: "transparent",
     borderWidth: 0,
   },
   scoreCellCopy: {
-    flex: 1,
+    width: "100%",
     minWidth: 0,
   },
   scoreGridLabel: {
@@ -848,17 +866,21 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   scoreAmt: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: "600",
     fontStyle: "italic",
     letterSpacing: -0.2,
     fontVariant: ["tabular-nums"],
   },
+  filterChipLabelActive: {
+    color: Theme.driverEmeraldDark,
+  },
   sectionHeader: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: 10,
+    flexWrap: "wrap",
+    gap: 8,
     marginBottom: 8,
     minHeight: 28,
   },
@@ -932,37 +954,28 @@ const styles = StyleSheet.create({
     borderColor: Theme.borderLight,
     overflow: "hidden",
   },
-  captureWrap: {
-    alignSelf: "flex-end",
-    marginTop: 2,
-    minWidth: 64,
-    paddingHorizontal: 12,
-    borderRadius: 8,
+  statRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
-    justifyContent: "center",
-    gap: 4,
-    backgroundColor: Theme.driverEmeraldMuted,
-    alignSelf: "flex-end",
+    gap: 8,
+    minWidth: 0,
   },
   tagBtn: {
-    height: 28,
-    minWidth: 64,
-    paddingHorizontal: 12,
-    borderRadius: 8,
+    height: 22,
+    minWidth: 0,
+    paddingHorizontal: 8,
+    borderRadius: 4,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 4,
     backgroundColor: Theme.driverEmeraldMuted,
-    alignSelf: "flex-end",
-    marginTop: 2,
+    flexShrink: 0,
   },
   tagBtnText: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: Theme.driverEmeraldDark,
-    ...FinanceTxnTypography.tripId,
+    fontSize: 9,
+    fontWeight: "500",
     color: Theme.driverEmeraldDark,
   },
   row: {
@@ -1006,6 +1019,9 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   statStrip: {
+    flexGrow: 1,
+    flexBasis: 200,
+    minWidth: 0,
     flexDirection: "row",
     alignItems: "stretch",
     borderRadius: 10,

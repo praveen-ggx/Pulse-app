@@ -9,7 +9,7 @@ import {
   type LucideIcon,
 } from "lucide-react-native";
 import { memo } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { PaymentModeLogo } from "@/components/ledger/paymentModeLogos";
 import { PaymentTypeLogo, PaymentTypeStripGlyph } from "@/components/ledger/paymentTypeLogos";
@@ -171,7 +171,7 @@ export type LedgerProtocolStripVariant = "desktop" | "compact";
 
 export const LEDGER_PROTOCOL_STRIP = {
   iconSlot: 30,
-  logo: { desktop: 22, compact: 22 },
+  logo: { desktop: 22, compact: 16 },
   tileHeight: { desktop: 60, compact: 58 },
 } as const;
 
@@ -185,7 +185,7 @@ type LedgerProtocolStripTileBaseProps = {
 
 function stripTileSize(variant: LedgerProtocolStripVariant) {
   return {
-    iconSlot: LEDGER_PROTOCOL_STRIP.iconSlot,
+    iconSlot: variant === "compact" ? 20 : LEDGER_PROTOCOL_STRIP.iconSlot,
     logo: LEDGER_PROTOCOL_STRIP.logo[variant],
     minHeight: LEDGER_PROTOCOL_STRIP.tileHeight[variant],
   };
@@ -217,7 +217,7 @@ export const LedgerProtocolStripModeTile = memo(function LedgerProtocolStripMode
         selected && {
           borderColor: mode.color,
           backgroundColor: mode.tint,
-          borderWidth: 2,
+          borderWidth: 1.5,
         },
         pressed && stripStyles.tilePressed,
       ]}
@@ -268,7 +268,7 @@ export const LedgerProtocolStripTypeTile = memo(function LedgerProtocolStripType
         selected && {
           borderColor: visual.color,
           backgroundColor: visual.tint,
-          borderWidth: 2,
+          borderWidth: 1.5,
         },
         pressed && stripStyles.tilePressed,
       ]}
@@ -304,17 +304,21 @@ const stripStyles = StyleSheet.create({
     paddingTop: 10,
     paddingBottom: 9,
     paddingHorizontal: 4,
+    ...Platform.select({
+      web: { outlineStyle: "none" as const, outlineWidth: 0 },
+      default: {},
+    }),
   },
   tileCompact: {
     flex: 1,
     alignSelf: "stretch",
     width: "100%",
     minWidth: 0,
-    borderRadius: 12,
-    gap: 5,
-    paddingTop: 9,
+    borderRadius: 10,
+    gap: 4,
+    paddingTop: 8,
     paddingBottom: 8,
-    paddingHorizontal: 3,
+    paddingHorizontal: 2,
   },
   tilePressed: {
     opacity: 0.9,
@@ -336,9 +340,10 @@ const stripStyles = StyleSheet.create({
     paddingHorizontal: 1,
   },
   labelCompact: {
-    fontSize: 10,
-    lineHeight: 12,
-    letterSpacing: 0.3,
+    fontSize: 9,
+    lineHeight: 11,
+    letterSpacing: 0.2,
+    paddingBottom: 1,
   },
   labelSelected: {
     fontWeight: "900",

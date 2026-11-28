@@ -171,6 +171,7 @@ import * as ExpoLocation from "expo-location";
 import { startForegroundPositionWatch } from "@/lib/safeForegroundPositionWatch";
 import { useRouter, type Href } from "expo-router";
 import { ROUTES } from "@/lib/routes";
+import { pushDriverTripExpense } from "@/features/trips/operations/shared/driverExpenseCategoryNav.util";
 import { openExternalNavigation } from "@/lib/mapsNavigation.util";
 import {
   Fragment,
@@ -5592,9 +5593,7 @@ export default function DriverRadarScreen() {
                     collapsed: false,
                   })}
               onExpense={() => {
-                router.push(
-                  ROUTES.driverTripExpense({ tripId: activeMission.id }) as Href,
-                );
+                pushDriverTripExpense(router, activeMission.id);
               }}
             />
           </>
@@ -5652,11 +5651,7 @@ export default function DriverRadarScreen() {
                     collapsed: false,
                   })}
               onExpense={() => {
-                router.push(
-                  ROUTES.driverTripExpense({
-                    tripId: effectiveFirstIncoming.id,
-                  }) as Href,
-                );
+                pushDriverTripExpense(router, effectiveFirstIncoming.id);
               }}
             />
           </>

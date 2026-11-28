@@ -68,6 +68,7 @@ export function DriverExpenseChipSelect<T extends string>({
   visualGroup = "generic",
   collapseAfterSelect = true,
   disabled = false,
+  inline = false,
 }: Props<T>) {
   // When collapse is on, start minimized so a pre-selected value (and remounts
   // after category nav) don't leave the full grid open.
@@ -336,6 +337,9 @@ const styles = StyleSheet.create({
   tilePressed: {
     opacity: 0.92,
     transform: [{ scale: 0.985 }],
+  },
+  disabled: {
+    opacity: 0.55,
   },
   tileText: {
     fontSize: 10,

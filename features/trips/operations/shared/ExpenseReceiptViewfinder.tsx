@@ -157,6 +157,7 @@ export function ExpenseReceiptViewfinder({
           onAttach();
         }}
         onUnavailable={onAttach}
+        onPick={onPick ?? onAttach}
       />
 
       <View style={styles.captureRow}>

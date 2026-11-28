@@ -33,8 +33,8 @@ import { buildExpenseEntryPartyPreview } from "../shared/expenseEntryPartyPrevie
 import type { TripOtherExpenseCategory } from "../types";
 import {
   DriverExpenseEntryLayout,
-  DriverExpenseFieldDivider,
   DriverExpenseFieldLabel,
+  DriverExpenseFieldRow,
   DriverExpenseSection,
   DriverExpenseTextInput,
 } from "../shared/DriverExpenseEntryLayout";
@@ -263,6 +263,43 @@ export function TollEntryScreen({
           onPick: () => void handleCapture("library"),
           onRemove: handleRemoveReceipt,
         }}
+        classifySlot={
+          <DriverExpenseSection title="Category & payment">
+            <DriverExpenseFieldRow>
+              <DriverExpenseCategorySwitch
+                tripId={trip.id}
+                formKind="toll"
+                otherCategory={otherCategory}
+                onOtherCategoryChange={() => {}}
+                onCategoryNavChange={onCategoryNavChange}
+                lockCategorySwitch={lockCategorySwitch}
+                lockKindSwitch={isEditing}
+                inline
+              />
+              <DriverExpenseChipSelect
+                label="Entry type"
+                options={[
+                  { value: "actual", label: "Actual" },
+                  { value: "estimated", label: "Estimated" },
+                ]}
+                value={isEstimated ? "estimated" : "actual"}
+                onChange={(v) => setIsEstimated(v === "estimated")}
+                columns={2}
+                visualGroup="toll_entry"
+                inline
+              />
+              <DriverExpenseChipSelect
+                label="Payment mode"
+                options={PAYMENT_MODE_OPTIONS}
+                value={paymentMode}
+                onChange={setPaymentMode}
+                columns={3}
+                visualGroup="payment_mode"
+                inline
+              />
+            </DriverExpenseFieldRow>
+          </DriverExpenseSection>
+        }
         amountSlot={
           <SmartInput
             type="currency"
@@ -280,39 +317,6 @@ export function TollEntryScreen({
           />
         }
       >
-        <DriverExpenseSection title="Category & payment">
-          <DriverExpenseCategorySwitch
-            tripId={trip.id}
-            formKind="toll"
-            otherCategory={otherCategory}
-            onOtherCategoryChange={() => {}}
-            onCategoryNavChange={onCategoryNavChange}
-            lockCategorySwitch={lockCategorySwitch}
-            lockKindSwitch={isEditing}
-          />
-          <DriverExpenseFieldDivider />
-          <DriverExpenseChipSelect
-            label="Entry type"
-            options={[
-              { value: "actual", label: "Actual" },
-              { value: "estimated", label: "Estimated" },
-            ]}
-            value={isEstimated ? "estimated" : "actual"}
-            onChange={(v) => setIsEstimated(v === "estimated")}
-            columns={2}
-            visualGroup="toll_entry"
-          />
-          <DriverExpenseFieldDivider />
-          <DriverExpenseChipSelect
-            label="Payment mode"
-            options={PAYMENT_MODE_OPTIONS}
-            value={paymentMode}
-            onChange={setPaymentMode}
-            columns={3}
-            visualGroup="payment_mode"
-          />
-        </DriverExpenseSection>
-
         <DriverExpenseSection title="Details">
           <View>
             <DriverExpenseFieldLabel>Plaza (optional)</DriverExpenseFieldLabel>

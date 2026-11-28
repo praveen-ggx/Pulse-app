@@ -53,7 +53,7 @@ export function DriverOpsEntryFooter({
       <Pressable
         style={[
           ops.saveBtn,
-          { backgroundColor: odometer ? Theme.odometerSaveFill : colors.emeraldDark },
+          { backgroundColor: odometer ? Theme.accentBrown : colors.emeraldDark },
           odometer && { flex: 0.62, borderRadius: 12 },
           disabled && { opacity: 0.5 },
         ]}

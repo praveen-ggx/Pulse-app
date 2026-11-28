@@ -21,6 +21,7 @@ import {
   inviteeSuggestedCompanyName,
 } from "@/features/connections/services/connectionRequests.service";
 import FontAwesome from "@expo/vector-icons/FontAwesome";
+import { BookUser } from "lucide-react-native";
 import { ThemedAlertModal } from "@/components/ThemedAlertModal";
 import { partyAddModalChromeStyles } from "@/components/PartyAddModalChrome";
 import { useEffect, useRef, useState } from "react";

@@ -27,6 +27,7 @@ import {
 } from "@/lib/queries/useDriverUiTripsQuery";
 import { usePendingOtpTripsQuery } from "@/lib/queries/usePendingOtpTripsQuery";
 import { ROUTES } from "@/lib/routes";
+import { pushDriverTripExpense } from "@/features/trips/operations/shared/driverExpenseCategoryNav.util";
 
 const DRIVER_ACCEPTED_TRIP_ID_KEY = "driver_accepted_trip_id";
 
@@ -142,7 +143,7 @@ export function DriverTripOpsProvider({
       return;
     }
     // Always attach to the active / context trip while delivery is incomplete.
-    router.push(ROUTES.driverTripExpense({ tripId: targetTrip.id }) as never);
+    pushDriverTripExpense(router, targetTrip.id);
   }, [alertNoActiveTrip, router, targetTrip?.id]);
 
   const openExpense = openTripExpense;

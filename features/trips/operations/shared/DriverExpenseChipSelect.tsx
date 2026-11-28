@@ -8,8 +8,8 @@ import {
 } from "react-native";
 import { ChevronDown, ChevronUp } from "lucide-react-native";
 
+import { FinanceTxnTypography } from "@/constants/FinanceTxnTypography";
 import Theme from "@/constants/Theme";
-import Typography from "@/constants/Typography";
 
 import {
   resolveDriverChipVisual,
@@ -120,15 +120,13 @@ export function DriverExpenseChipSelect<T extends string>({
   }, []);
 
   const tileWidth =
-    gridWidth > 0
+    gridWidth > 48
       ? Math.floor((gridWidth - GRID_GAP * (columns - 1)) / columns)
       : undefined;
 
   const selectedVisual = resolveVisual(selected);
   const SelectedIcon = selectedVisual?.Icon;
-  const showCollapsed =
-    collapseAfterSelect && selected != null && (disabled || !expanded);
-  const showGrid = !showCollapsed;
+  const showGrid = !collapseAfterSelect || (expanded && !disabled);
 
   const grid = (
     <View style={styles.grid} onLayout={onGridLayout}>
@@ -185,112 +183,149 @@ export function DriverExpenseChipSelect<T extends string>({
       style={({ pressed }) => [
         styles.summaryRow,
         inline && styles.summaryRowInline,
-        !showCollapsed && styles.summaryRowOpen,
+        showGrid && styles.summaryRowOpen,
         pressed && !disabled && styles.summaryPressed,
         disabled && styles.disabled,
       ]}
       accessibilityRole="button"
-      accessibilityLabel={`${label}: ${selected?.label ?? ""}. Change`}
+      accessibilityLabel={`${label}: ${selected?.label ?? "Choose"}. Change`}
       disabled={disabled}
     >
       {SelectedIcon ? (
-        <SelectedIcon size={15} color={Theme.textMuted} strokeWidth={2} />
+        <View
+          style={[
+            styles.summaryBadge,
+            { backgroundColor: selectedVisual?.tintBg ?? Theme.driverEmeraldMuted },
+          ]}
+        >
+          <SelectedIcon
+            size={16}
+            color={selectedVisual?.tint ?? Theme.driverEmeraldDark}
+            strokeWidth={2.2}
+          />
+        </View>
       ) : null}
-      <Text style={styles.summaryTitle} numberOfLines={1}>
-        {selected?.label ?? "—"}
-      </Text>
+      <View style={styles.summaryCopy}>
+        <Text style={styles.summaryKicker} numberOfLines={1}>
+          {selected?.label ? "Selected" : "Choose"}
+        </Text>
+        <Text style={styles.summaryTitle} numberOfLines={1}>
+          {selected?.label ?? "Tap to pick"}
+        </Text>
+      </View>
       {!disabled ? (
-        showCollapsed ? (
-          <ChevronDown size={14} color={Theme.textMuted} strokeWidth={2.2} />
-        ) : (
-          <ChevronUp size={14} color={Theme.textMuted} strokeWidth={2.2} />
-        )
+        <View style={styles.changePill}>
+          <Text style={styles.changePillText}>{showGrid ? "Close" : "Change"}</Text>
+          {showGrid ? (
+            <ChevronUp size={13} color={Theme.driverEmeraldDark} strokeWidth={2.4} />
+          ) : (
+            <ChevronDown size={13} color={Theme.driverEmeraldDark} strokeWidth={2.4} />
+          )}
+        </View>
       ) : null}
     </Pressable>
   );
 
-  if (inline) {
-    return (
-      <>
-        <View style={[styles.wrap, styles.wrapInline]}>
-          <Text style={styles.label} numberOfLines={1}>
-            {label}
-          </Text>
-          {hint ? <Text style={styles.hint}>{hint}</Text> : null}
-          {summary}
-        </View>
-        {showGrid ? <View style={styles.inlineExpandedGrid}>{grid}</View> : null}
-      </>
-    );
-  }
-
   return (
-    <View style={styles.wrap}>
+    <View style={[styles.wrap, inline ? styles.wrapInline : styles.wrapStack]}>
       <Text style={styles.label} numberOfLines={1}>
         {label}
       </Text>
       {hint ? <Text style={styles.hint}>{hint}</Text> : null}
-      {showCollapsed ? summary : grid}
+      {summary}
+      {showGrid ? (
+        <View style={inline ? styles.inlineExpandedGrid : styles.expandedGrid}>{grid}</View>
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   wrap: {
-    gap: 5,
+    gap: 6,
+  },
+  wrapStack: {
+    width: "100%",
+    alignSelf: "stretch",
   },
   wrapInline: {
     flex: 1,
-    minWidth: 0,
+    minWidth: 148,
     gap: 4,
   },
   label: {
-    ...Typography.headerTitle,
-    fontSize: 9,
-    letterSpacing: 0.55,
-    color: Theme.textMuted,
-    textTransform: "uppercase",
-    fontWeight: "700",
+    ...FinanceTxnTypography.fieldLabel,
   },
   hint: {
-    fontSize: 11,
-    fontWeight: "500",
-    color: Theme.textSecondary,
-    lineHeight: 15,
+    ...FinanceTxnTypography.dateLine,
+    textTransform: "none",
+    letterSpacing: 0.2,
     marginTop: -2,
   },
   summaryRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    minHeight: 40,
-    paddingHorizontal: 11,
+    minHeight: 42,
+    paddingHorizontal: 10,
     paddingVertical: 8,
-    borderRadius: 10,
+    borderRadius: 12,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "rgba(148,163,184,0.28)",
-    backgroundColor: Theme.surfaceGray,
+    borderColor: Theme.borderLight,
+    backgroundColor: Theme.cardWhite,
   },
   summaryRowInline: {
-    minHeight: 36,
+    minHeight: 42,
     paddingHorizontal: 8,
     paddingVertical: 6,
-    gap: 6,
+    gap: 8,
   },
   summaryRowOpen: {
     borderColor: Theme.driverEmerald,
     backgroundColor: Theme.driverEmeraldMuted,
   },
   summaryPressed: {
-    backgroundColor: "rgba(241,245,249,1)",
+    opacity: 0.94,
   },
-  summaryTitle: {
+  summaryBadge: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  summaryCopy: {
     flex: 1,
     minWidth: 0,
+    gap: 1,
+  },
+  summaryKicker: {
+    ...FinanceTxnTypography.fieldLabel,
+  },
+  summaryTitle: {
+    ...FinanceTxnTypography.partyTitle,
+    textTransform: "none",
     fontSize: 13,
-    fontWeight: "700",
-    color: Theme.textPrimaryDark,
-    letterSpacing: -0.1,
+    fontWeight: "600",
+  },
+  changePill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 2,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: Theme.surface,
+    flexShrink: 0,
+  },
+  changePillText: {
+    ...FinanceTxnTypography.tripId,
+    color: Theme.driverEmeraldDark,
+  },
+  expandedGrid: {
+    width: "100%",
+    paddingTop: 2,
   },
   grid: {
     flexDirection: "row",
@@ -343,11 +378,10 @@ const styles = StyleSheet.create({
   },
   tileText: {
     fontSize: 10,
-    fontWeight: "700",
+    fontWeight: "600",
     color: Theme.textPrimaryDark,
     textAlign: "center",
-    lineHeight: 12,
-    letterSpacing: -0.1,
+    lineHeight: 13,
     width: "100%",
   },
   tileTextActive: {

@@ -9,6 +9,7 @@ import {
   type DriverLedgerReceiptPreview,
 } from "@/features/drivers/components/DriverLedgerReceiptPreviewModal";
 import { ROUTES } from "@/lib/routes";
+import { pushDriverTripExpense } from "@/features/trips/operations/shared/driverExpenseCategoryNav.util";
 import {
   driverBodyPrimary,
   driverBodySecondary,
@@ -1987,12 +1988,8 @@ export const DriverWalletEarningsPanel = memo(function DriverWalletEarningsPanel
                                 ) : null}
                                 <Pressable
                                   onPress={(event) => {
-                                    event.stopPropagation();
-                                    router.push(
-                                      ROUTES.driverTripExpense({
-                                        tripId: String(line.id),
-                                      }) as Href,
-                                    );
+                                    event.stopPropagation?.();
+                                    pushDriverTripExpense(router, String(line.id));
                                   }}
                                   style={({ pressed }) => [
                                     styles.chip,
@@ -3252,29 +3249,31 @@ const styles = StyleSheet.create({
   },
   dayTripActions: {
     flexDirection: "row",
-    alignItems: "stretch",
-    alignSelf: "stretch",
-    gap: 6,
+    alignItems: "center",
+    justifyContent: "flex-start",
+    flexWrap: "wrap",
+    gap: 8,
   },
   chip: {
-    flex: 1,
-    minWidth: 0,
-    height: 26,
-    paddingHorizontal: 8,
-    borderRadius: 4,
+    flexGrow: 0,
+    flexShrink: 0,
+    height: 32,
+    paddingHorizontal: 12,
+    borderRadius: 10,
     borderWidth: 1,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 4,
+    gap: 5,
   },
   chipPrimary: {
     borderColor: Theme.actionBtnInk,
     backgroundColor: Theme.actionBtnInk,
   },
   chipPrimaryText: {
-    fontSize: 10,
-    fontWeight: "500",
+    fontSize: 11,
+    fontWeight: "600",
+    letterSpacing: 0.2,
     color: Theme.buttonDarkText,
   },
   chipGhost: {
@@ -3282,8 +3281,9 @@ const styles = StyleSheet.create({
     backgroundColor: Theme.cardWhite,
   },
   chipGhostText: {
-    fontSize: 10,
-    fontWeight: "500",
+    fontSize: 11,
+    fontWeight: "600",
+    letterSpacing: 0.2,
     color: Theme.actionBtnInk,
   },
   chipAdd: {
@@ -3291,8 +3291,9 @@ const styles = StyleSheet.create({
     backgroundColor: Theme.buttonPrimary,
   },
   chipAddText: {
-    fontSize: 10,
-    fontWeight: "500",
+    fontSize: 11,
+    fontWeight: "600",
+    letterSpacing: 0.2,
     color: Theme.buttonPrimaryText,
   },
   chipPressed: {

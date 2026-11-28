@@ -35,7 +35,10 @@ import {
   sortTagPartyOptions,
   tagPartyListDetail,
 } from "@/features/drivers/utils/driverPartyTagRecommend.util";
-import { DriverTagPartyDialogs } from "@/features/drivers/components/DriverTagPartyDialogs";
+import {
+  DriverTagPartyDialogs,
+  TagPartyStepPlan,
+} from "@/features/drivers/components/DriverTagPartyDialogs";
 import { showAppAlert } from "@/lib/appAlert";
 import { queryKeys } from "@/lib/queryKeys";
 import { useDriverOperatingModeQuery } from "@/lib/queries/useDriverOperatingModeQuery";
@@ -388,6 +391,7 @@ export function DriverCollectFromSheet({
           <View style={styles.handleWrap}>
             <View style={styles.handle} />
           </View>
+          <TagPartyStepPlan current={1} labels={["Party", "Amount", "Confirm"]} />
           <Text style={styles.kicker}>Tag party</Text>
           <Text style={styles.title}>Who do you bill?</Text>
           {fleetAssignerName ? (
@@ -422,7 +426,7 @@ export function DriverCollectFromSheet({
                   accessibilityLabel={`Tag ${fleetAssignerName} as party`}
                 >
                   {busyId === "assigner" ? (
-                    <ActivityIndicator size="small" color={Theme.buttonPrimaryText} />
+                    <ActivityIndicator size="small" color={Theme.buttonDarkText} />
                   ) : (
                     <Text style={styles.primaryBtnText} numberOfLines={1}>
                       Tag {fleetAssignerName} as party
@@ -439,7 +443,7 @@ export function DriverCollectFromSheet({
                   accessibilityLabel={`Mark as ${activeFleet.name} fleet trip`}
                 >
                   {busyId === "fleet" ? (
-                    <ActivityIndicator size="small" color={Theme.buttonPrimaryText} />
+                    <ActivityIndicator size="small" color={Theme.buttonDarkText} />
                   ) : (
                     <Text style={styles.primaryBtnText} numberOfLines={1}>
                       Mark as {activeFleet.name} fleet trip
@@ -514,7 +518,7 @@ export function DriverCollectFromSheet({
                   accessibilityRole="button"
                   accessibilityLabel="Add new party"
                 >
-                  <Plus size={16} color={Theme.buttonPrimaryText} strokeWidth={2.3} />
+                  <Plus size={16} color={Theme.buttonDarkText} strokeWidth={2.3} />
                   <Text style={styles.primaryBtnText}>Add new party</Text>
                 </TouchableOpacity>
               ) : null}
@@ -713,10 +717,10 @@ const styles = StyleSheet.create({
   },
   primaryBtn: {
     minHeight: 44,
-    borderRadius: 12,
-    backgroundColor: Theme.buttonPrimary,
-    borderWidth: Theme.buttonPrimaryBorderWidth,
-    borderColor: Theme.buttonPrimaryBorder,
+    borderRadius: 10,
+    backgroundColor: Theme.actionBtnInk,
+    borderWidth: 1,
+    borderColor: Theme.actionBtnInk,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -726,8 +730,7 @@ const styles = StyleSheet.create({
   primaryBtnText: {
     fontSize: 13,
     fontWeight: "600",
-    fontStyle: "italic",
-    color: Theme.buttonPrimaryText,
+    color: Theme.buttonDarkText,
   },
   closeBtn: {
     marginTop: 4,

@@ -73,7 +73,6 @@ import {
 import {
   DriverExpenseEntryLayout,
   DriverExpenseFieldLabel,
-  DriverExpenseFieldRow,
   DriverExpenseSection,
   DriverExpenseTextInput,
 } from "../shared/DriverExpenseEntryLayout";
@@ -488,27 +487,23 @@ export function OtherExpenseEntryScreen({
           }}
           classifySlot={
             <DriverExpenseSection title="Category & payment">
-              <DriverExpenseFieldRow>
-                <DriverExpenseCategorySwitch
-                  tripId={trip.id}
-                  formKind="other"
-                  otherCategory={expenseCategory}
-                  onOtherCategoryChange={handleSelectCategory}
-                  onCategoryNavChange={onCategoryNavChange}
-                  lockCategorySwitch={lockCategorySwitch}
-                  lockKindSwitch={isEditing}
-                  inline
-                />
-                <DriverExpenseChipSelect
-                  label="Payment mode"
-                  options={PAYMENT_MODE_OPTIONS}
-                  value={paymentMode}
-                  onChange={setPaymentMode}
-                  columns={3}
-                  visualGroup="payment_mode"
-                  inline
-                />
-              </DriverExpenseFieldRow>
+              <DriverExpenseCategorySwitch
+                tripId={trip.id}
+                formKind="other"
+                otherCategory={expenseCategory}
+                onOtherCategoryChange={handleSelectCategory}
+                onCategoryNavChange={onCategoryNavChange}
+                lockCategorySwitch={lockCategorySwitch}
+                lockKindSwitch={isEditing}
+              />
+              <DriverExpenseChipSelect
+                label="Payment mode"
+                options={PAYMENT_MODE_OPTIONS}
+                value={paymentMode}
+                onChange={setPaymentMode}
+                columns={3}
+                visualGroup="payment_mode"
+              />
             </DriverExpenseSection>
           }
           amountSlot={

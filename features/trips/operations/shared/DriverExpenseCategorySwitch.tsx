@@ -38,6 +38,7 @@ export function DriverExpenseCategorySwitch({
   onCategoryNavChange,
   lockCategorySwitch = false,
   lockKindSwitch = false,
+  inline = false,
 }: Props) {
   const router = useRouter();
   const activeValue = activeDriverExpenseCategoryValue(formKind, otherCategory);
@@ -103,6 +104,7 @@ export function DriverExpenseCategorySwitch({
       visualGroup="driver_expense_category"
       collapseAfterSelect
       disabled={lockCategorySwitch}
+      inline={inline}
     />
   );
 }

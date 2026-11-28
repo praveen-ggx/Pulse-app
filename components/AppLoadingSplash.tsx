@@ -1,7 +1,7 @@
 /**
  * Stylish Pulse boot splash — branded gate for auth, fonts, and route boot.
  *
- * Look: watermark preset-avatar network · soft link pulses · letter-by-letter PULSE.
+ * Look: clear portrait ring · arrow handshake · letter-by-letter PULSE.
  * Motion: RN Animated everywhere (web-safe). Moti only for one-shot fades on native.
  */
 import Layout from '@/constants/Layout';
@@ -35,10 +35,11 @@ const CONNECT_GAP_MS = 180;
 const BREATHE_MS = 3200;
 const RING_COUNT = 6;
 /** Orbit radius as a fraction of the shorter screen edge — tighter than corner placement. */
-const RING_RADIUS_FRAC = 0.32;
-/** Avatar diameter vs short edge — larger faces on the ring. */
-const AVATAR_SIZE_FRAC = 0.22;
-const AVATAR_OPACITY = 0.28;
+const RING_RADIUS_FRAC = 0.42;
+/** Avatar diameter vs short edge — large enough to read, small enough to keep PULSE clear. */
+const AVATAR_SIZE_FRAC = 0.15;
+const AVATAR_OPACITY = 0.94;
+const AVATAR_OPACITY_LIVE = 1;
 
 /**
  * Curated `assets/avatars` presets (user-* catalog) — clear face portraits only.
@@ -249,7 +250,7 @@ function chordOutsideAvatars(
   return { x1, y1, x2, y2, len, angle };
 }
 
-/** Soft watermark — circle of avatars, one ring handshake at a time. */
+/** Portrait ring — one handshake arrow at a time, live face at full clarity. */
 function NetworkAvatarWatermark({ accentColor }: { accentColor: string }) {
   const { width, height } = useWindowDimensions();
   const shortEdge = Math.min(width, height);
@@ -309,18 +310,6 @@ function NetworkAvatarWatermark({ accentColor }: { accentColor: string }) {
       });
       loop.start(({ finished }) => {
         if (!finished || cancelled) return;
-        Animated.parallel(
-          pair
-            ? pair.map((ni) =>
-                Animated.timing(linkBoost[ni]!, {
-                  toValue: 0,
-                  duration: 260,
-                  easing: Easing.out(Easing.quad),
-                  useNativeDriver: true,
-                }),
-              )
-            : [],
-        ).start();
         timer = setTimeout(() => {
           runEdge((index + 1) % NETWORK_EDGES.length);
         }, CONNECT_GAP_MS);
@@ -336,7 +325,7 @@ function NetworkAvatarWatermark({ accentColor }: { accentColor: string }) {
   }, [draw, linkBoost]);
 
   const nodes = useMemo((): NetworkNode[] => {
-    const size = Math.max(96, Math.min(132, shortEdge * AVATAR_SIZE_FRAC));
+    const size = Math.max(72, Math.min(104, shortEdge * AVATAR_SIZE_FRAC));
     const radius = shortEdge * RING_RADIUS_FRAC;
     const cx0 = width / 2;
     const cy0 = height / 2;
@@ -387,8 +376,8 @@ function NetworkAvatarWatermark({ accentColor }: { accentColor: string }) {
     outputRange: [0.08, 1],
   });
   const drawOpacity = draw.interpolate({
-    inputRange: [0, 0.12, 0.8, 1],
-    outputRange: [0, 0.48, 0.32, 0.05],
+    inputRange: [0, 0.1, 0.75, 1],
+    outputRange: [0, 1, 0.92, 0.35],
   });
   const beadTravel = active
     ? draw.interpolate({
@@ -412,9 +401,9 @@ function NetworkAvatarWatermark({ accentColor }: { accentColor: string }) {
             y1={c.y1}
             x2={c.x2}
             y2={c.y2}
-            stroke={Theme.textPrimaryDark}
-            strokeWidth={StyleSheet.hairlineWidth}
-            strokeOpacity={0.04}
+            stroke={Theme.driverEmeraldBorderSoft}
+            strokeWidth={1}
+            strokeOpacity={0.22}
             strokeLinecap="round"
           />
         ))}
@@ -427,7 +416,7 @@ function NetworkAvatarWatermark({ accentColor }: { accentColor: string }) {
               styles.connectStrokeHost,
               {
                 left: active.x1,
-                top: active.y1 - 0.75,
+                top: active.y1 - 1.25,
                 width: active.len,
                 opacity: drawOpacity,
                 transform: [
@@ -445,8 +434,8 @@ function NetworkAvatarWatermark({ accentColor }: { accentColor: string }) {
             style={[
               styles.connectBeadHost,
               {
-                left: active.x1,
-                top: active.y1 - 3,
+                left: active.x1 - 2,
+                top: active.y1 - 7,
                 opacity: drawOpacity,
                 transform: [
                   { rotate: `${active.angle}deg` },
@@ -458,6 +447,12 @@ function NetworkAvatarWatermark({ accentColor }: { accentColor: string }) {
             <View
               style={[styles.connectBead, { backgroundColor: accentColor }]}
             />
+            <View
+              style={[
+                styles.connectArrow,
+                { borderLeftColor: accentColor },
+              ]}
+            />
           </Animated.View>
         </>
       ) : null}
@@ -466,52 +461,80 @@ function NetworkAvatarWatermark({ accentColor }: { accentColor: string }) {
         const boost = linkBoost[i]!;
         const nodeOpacity = boost.interpolate({
           inputRange: [0, 1],
-          outputRange: [n.opacity, Math.min(0.42, n.opacity + 0.12)],
+          outputRange: [n.opacity, AVATAR_OPACITY_LIVE],
         });
         const nodeScale = boost.interpolate({
           inputRange: [0, 1],
-          outputRange: [1, 1.05],
+          outputRange: [1, 1.1],
+        });
+        const ringBoost = boost.interpolate({
+          inputRange: [0, 1],
+          outputRange: [0.45, 1],
         });
 
         return (
           <Animated.View
             key={n.seed}
             style={[
-              styles.avatarNode,
+              styles.avatarWrap,
               {
                 left: n.cx - n.size / 2,
                 top: n.cy - n.size / 2,
                 width: n.size,
                 height: n.size,
-                borderRadius: n.size / 2,
                 opacity: nodeOpacity,
                 transform: [{ scale: nodeScale }],
               },
             ]}
           >
-            <ExpoImage
-              source={n.image}
-              style={{
-                width: n.size,
-                height: n.size,
-                borderRadius: n.size / 2,
-              }}
-              contentFit="cover"
-              cachePolicy="memory-disk"
-              priority="high"
-              recyclingKey={n.seed}
-              transition={0}
-              allowDownscaling
-            />
-            <View
+            <Animated.View
               style={[
-                styles.avatarRing,
+                styles.avatarHalo,
                 {
-                  borderRadius: n.size / 2,
-                  borderColor: Theme.screenBackground,
+                  borderRadius: n.size / 2 + 10,
+                  backgroundColor: accentColor,
+                  opacity: boost.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [0, 0.22],
+                  }),
                 },
               ]}
             />
+            <View
+              style={[
+                styles.avatarNode,
+                {
+                  width: n.size,
+                  height: n.size,
+                  borderRadius: n.size / 2,
+                },
+              ]}
+            >
+              <ExpoImage
+                source={n.image}
+                style={{
+                  width: n.size,
+                  height: n.size,
+                  borderRadius: n.size / 2,
+                }}
+                contentFit="cover"
+                cachePolicy="memory-disk"
+                priority="high"
+                recyclingKey={n.seed}
+                transition={0}
+                allowDownscaling
+              />
+              <Animated.View
+                style={[
+                  styles.avatarRing,
+                  {
+                    borderRadius: n.size / 2,
+                    borderColor: accentColor,
+                    opacity: ringBoost,
+                  },
+                ]}
+              />
+            </View>
           </Animated.View>
         );
       })}
@@ -860,7 +883,6 @@ function AppLoadingSplashView({
         <View style={styles.ambientOrbTop} />
         <View style={styles.ambientOrbBottom} />
         <NetworkAvatarWatermark accentColor={accentColor} />
-        <View style={styles.ambientScrim} />
       </View>
 
       <View style={styles.stage}>
@@ -936,49 +958,66 @@ const styles = StyleSheet.create({
     backgroundColor: Theme.driverEmeraldWash,
     opacity: 0.55,
   },
-  ambientScrim: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: Theme.screenBackground,
-    opacity: 0.34,
-  },
   networkHost: {
     ...StyleSheet.absoluteFillObject,
   },
-  avatarNode: {
+  avatarWrap: {
     position: 'absolute',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarHalo: {
+    position: 'absolute',
+    top: -10,
+    right: -10,
+    bottom: -10,
+    left: -10,
+  },
+  avatarNode: {
     overflow: 'hidden',
-    backgroundColor: Theme.surface,
+    backgroundColor: Theme.cardWhite,
     shadowColor: Theme.shadow,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.05,
-    shadowRadius: 10,
-    elevation: 1,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.18,
+    shadowRadius: 16,
+    elevation: 4,
   },
   avatarRing: {
     ...StyleSheet.absoluteFillObject,
-    borderWidth: 1.5,
-    opacity: 0.7,
+    borderWidth: 2.5,
   },
   connectStrokeHost: {
     position: 'absolute',
-    height: 1.25,
+    height: 2.5,
     overflow: 'visible',
   },
   connectStroke: {
     flex: 1,
-    height: 1.25,
+    height: 2.5,
     borderRadius: 2,
   },
   connectBeadHost: {
     position: 'absolute',
-    width: 6,
-    height: 6,
+    width: 16,
+    height: 14,
+    overflow: 'visible',
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   connectBead: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    opacity: 0.85,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  connectArrow: {
+    width: 0,
+    height: 0,
+    marginLeft: -1,
+    borderTopWidth: 6,
+    borderBottomWidth: 6,
+    borderLeftWidth: 10,
+    borderTopColor: 'transparent',
+    borderBottomColor: 'transparent',
   },
   stage: {
     flex: 1,
@@ -989,16 +1028,16 @@ const styles = StyleSheet.create({
   },
   logoWrap: {
     marginBottom: 32,
-    minHeight: 140,
-    minWidth: 280,
+    minHeight: 120,
+    minWidth: 240,
     justifyContent: 'center',
     alignItems: 'center',
   },
   logoDisk: {
-    minWidth: 260,
-    minHeight: 120,
-    paddingHorizontal: 28,
-    paddingVertical: 22,
+    minWidth: 220,
+    minHeight: 108,
+    paddingHorizontal: 22,
+    paddingVertical: 18,
     borderRadius: 999,
     backgroundColor: Theme.screenBackground,
     borderWidth: 1,
@@ -1029,8 +1068,8 @@ const styles = StyleSheet.create({
     zIndex: 2,
   },
   wordmarkLetter: {
-    fontSize: 52,
-    lineHeight: 60,
+    fontSize: 46,
+    lineHeight: 54,
     fontWeight: '800',
     fontStyle: 'italic',
     letterSpacing: -1.8,
@@ -1038,8 +1077,8 @@ const styles = StyleSheet.create({
     color: Theme.textPrimaryDark,
   },
   wordmarkDot: {
-    fontSize: 52,
-    lineHeight: 60,
+    fontSize: 46,
+    lineHeight: 54,
     fontWeight: '800',
     fontStyle: 'italic',
     marginLeft: 1,

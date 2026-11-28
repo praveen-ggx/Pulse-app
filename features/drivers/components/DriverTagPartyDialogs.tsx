@@ -1,4 +1,5 @@
 import { FullscreenNumericEntry } from "@/components/mobile-input";
+import { PartyAvatar } from "@/components/PartyAvatar";
 import { PartyCreateSuccessModal } from "@/components/party/PartyCreateSuccessModal";
 import {
   driverBodySecondary,
@@ -6,6 +7,8 @@ import {
   driverUISemiBold,
 } from "@/constants/DriverTypography";
 import Theme from "@/constants/Theme";
+import { Check, Tag } from "lucide-react-native";
+import { Fragment } from "react";
 import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -46,29 +49,45 @@ function formatInr(n: number): string {
   return `₹${Math.round(n).toLocaleString("en-IN")}`;
 }
 
-function StepPlan({
+export function TagPartyStepPlan({
   current,
   labels,
 }: {
-  current: 1 | 2;
-  labels: [string, string];
+  current: number;
+  labels: readonly string[];
 }) {
   return (
-    <View style={styles.plan} accessibilityRole="text" accessibilityLabel={`Step ${current} of 2`}>
+    <View
+      style={styles.plan}
+      accessibilityRole="text"
+      accessibilityLabel={`Step ${current} of ${labels.length}`}
+    >
       {labels.map((label, index) => {
-        const step = (index + 1) as 1 | 2;
+        const step = index + 1;
         const active = current === step;
         const done = current > step;
+        const lit = active || done;
         return (
-          <View key={label} style={styles.planItem}>
+          <Fragment key={`${label}-${index}`}>
             {index > 0 ? (
-              <View style={[styles.planLine, (active || done) && styles.planLineOn]} />
+              <View style={[styles.planLine, lit && styles.planLineOn]} />
             ) : null}
-            <View style={[styles.planDot, (active || done) && styles.planDotOn]}>
-              <Text style={[styles.planNum, (active || done) && styles.planNumOn]}>{step}</Text>
+            <View style={styles.planCol}>
+              <View style={[styles.planDot, lit && styles.planDotOn, active && styles.planDotNow]}>
+                {done ? (
+                  <Check size={11} color={Theme.buttonDarkText} strokeWidth={2.8} />
+                ) : (
+                  <Text style={[styles.planNum, lit && styles.planNumOn]}>{step}</Text>
+                )}
+              </View>
+              <Text
+                style={[styles.planLabel, active && styles.planLabelOn, done && styles.planLabelDone]}
+                numberOfLines={1}
+              >
+                {label}
+              </Text>
             </View>
-            <Text style={[styles.planLabel, active && styles.planLabelOn]}>{label}</Text>
-          </View>
+          </Fragment>
         );
       })}
     </View>
@@ -81,6 +100,7 @@ function ConfirmBody({
   confirming,
   showPlan,
   editingYield,
+  avatar,
   onBack,
   onConfirm,
 }: {
@@ -89,45 +109,76 @@ function ConfirmBody({
   confirming: boolean;
   showPlan: boolean;
   editingYield?: boolean;
+  avatar?: TagReceivableDraft | null;
   onBack: () => void;
   onConfirm: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  const planLabels = editingYield
+    ? (["Yield", "Confirm"] as const)
+    : (["Party", "Amount", "Confirm"] as const);
   return (
-    <View style={[styles.page, { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 }]}>
+    <View
+      style={[
+        styles.page,
+        {
+          paddingTop: insets.top + 12,
+          paddingBottom: Math.max(insets.bottom, 12),
+        },
+      ]}
+    >
       {showPlan ? (
-        <StepPlan
-          current={2}
-          labels={editingYield ? ["Yield", "Confirm"] : ["Amount", "Confirm"]}
-        />
+        <TagPartyStepPlan current={planLabels.length} labels={planLabels} />
       ) : null}
-      <Text style={styles.kicker}>{editingYield ? "Update yield" : "Tag party"}</Text>
-      <Text style={styles.title}>
-        {editingYield ? "Save this yield?" : "Tag this trip?"}
-      </Text>
-      <Text style={styles.body}>
-        {billed
-          ? editingYield
-            ? `Bill ${pendingName} ${formatInr(billed)} for this trip. Yield and receivables update to this amount.`
-            : `Bill this trip to ${pendingName} for ${formatInr(billed)}. Receivables will update to this amount.`
-          : `Bill this trip to ${pendingName}. Outstanding and collect will follow this party.`}
-      </Text>
-      {billed ? (
-        <View style={styles.summary}>
-          <View style={styles.summaryCol}>
-            <Text style={styles.summaryLabel}>Party</Text>
-            <Text style={styles.summaryValue} numberOfLines={1}>
-              {pendingName}
+
+      <View style={styles.heroCard}>
+        <View style={styles.heroTop}>
+          <PartyAvatar
+            name={pendingName}
+            entityType="client"
+            avatarUrl={avatar?.avatarUrl}
+            avatarSeed={avatar?.avatarSeed}
+            organizationImageUrl={avatar?.organizationImageUrl}
+            organizationAvatarSeed={avatar?.organizationAvatarSeed}
+            isIntegrated={avatar?.isIntegrated}
+            size={48}
+            shape="rounded"
+          />
+          <View style={styles.heroCopy}>
+            <Text style={styles.kicker}>
+              {editingYield ? "Update yield" : "Tag party"}
             </Text>
-          </View>
-          <View style={styles.summaryCol}>
-            <Text style={styles.summaryLabel}>
-              {editingYield ? "Yield" : "Receivable"}
+            <Text style={styles.title} numberOfLines={2}>
+              {editingYield ? "Save this yield?" : "Tag this trip?"}
             </Text>
-            <Text style={styles.summaryValue}>{formatInr(billed)}</Text>
           </View>
         </View>
-      ) : null}
+        <Text style={styles.body}>
+          {billed
+            ? editingYield
+              ? `${pendingName} is billed ${formatInr(billed)} on this trip. Yield and AR update to this amount.`
+              : `Bill this trip to ${pendingName} for ${formatInr(billed)}. Collect uses this party.`
+            : `Bill this trip to ${pendingName}. Outstanding and collect follow this party.`}
+        </Text>
+        {billed ? (
+          <View style={styles.facts}>
+            <View style={styles.factRow}>
+              <Text style={styles.factLabel}>Party</Text>
+              <Text style={styles.factValue} numberOfLines={1}>
+                {pendingName}
+              </Text>
+            </View>
+            <View style={styles.factRule} />
+            <View style={styles.factRow}>
+              <Text style={styles.factLabel}>{editingYield ? "Yield" : "Receivable"}</Text>
+              <Text style={[styles.factValue, styles.factAmount]}>{formatInr(billed)}</Text>
+            </View>
+          </View>
+        ) : null}
+      </View>
+
+      <View style={styles.pageFill} />
+
       <View style={styles.actions}>
         <Pressable
           onPress={confirming ? undefined : onBack}
@@ -143,6 +194,7 @@ function ConfirmBody({
           accessibilityRole="button"
           accessibilityLabel={editingYield ? "Save yield" : "Tag party"}
         >
+          <Tag size={13} color={Theme.buttonDarkText} strokeWidth={2.4} />
           <Text style={styles.goText}>
             {confirming
               ? editingYield
@@ -198,6 +250,12 @@ export function DriverTagPartyDialogs({
         }}
         initialValue={receivable?.amount ?? (billed != null ? String(billed) : "")}
         label={amountLabel}
+        headerSlot={
+          <TagPartyStepPlan
+            current={editingYield ? 1 : 2}
+            labels={editingYield ? ["Yield", "Confirm"] : ["Party", "Amount", "Confirm"]}
+          />
+        }
         contextLine={
           partyName
             ? editingYield
@@ -233,6 +291,7 @@ export function DriverTagPartyDialogs({
               confirming={confirming}
               showPlan
               editingYield={editingYield}
+              avatar={receivable}
               onBack={onBackConfirm ?? onCancelConfirm}
               onConfirm={onConfirm}
             />
@@ -253,6 +312,7 @@ export function DriverTagPartyDialogs({
             confirming={confirming}
             showPlan={false}
             editingYield={editingYield}
+            avatar={receivable}
             onBack={onCancelConfirm}
             onConfirm={onConfirm}
           />
@@ -287,44 +347,49 @@ export function DriverTagPartyDialogs({
 const styles = StyleSheet.create({
   page: {
     flex: 1,
-    backgroundColor: Theme.cardWhite,
-    paddingHorizontal: 22,
-    justifyContent: "center",
-    gap: 10,
+    backgroundColor: Theme.brandBlueMist,
+    paddingHorizontal: 16,
+    gap: 14,
   },
   plan: {
     flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
+    alignItems: "flex-start",
+    paddingHorizontal: 8,
+    paddingVertical: 4,
   },
-  planItem: {
-    flexDirection: "row",
+  planCol: {
+    width: 64,
     alignItems: "center",
-    gap: 6,
+    gap: 5,
   },
   planLine: {
-    width: 28,
+    flex: 1,
     height: 2,
     borderRadius: 1,
     backgroundColor: Theme.surfaceBorder,
-    marginRight: 6,
+    marginTop: 11,
+    marginHorizontal: 4,
   },
   planLineOn: {
-    backgroundColor: Theme.driverEmerald,
+    backgroundColor: Theme.actionBtnInk,
   },
   planDot: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    backgroundColor: Theme.surface,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: Theme.cardWhite,
     borderWidth: 1,
-    borderColor: Theme.surfaceBorder,
+    borderColor: Theme.actionBtnGhostBorder,
     alignItems: "center",
     justifyContent: "center",
   },
   planDotOn: {
-    backgroundColor: Theme.driverEmerald,
-    borderColor: Theme.driverEmerald,
+    backgroundColor: Theme.actionBtnInk,
+    borderColor: Theme.actionBtnInk,
+  },
+  planDotNow: {
+    backgroundColor: Theme.actionBtnInk,
+    borderColor: Theme.actionBtnInk,
   },
   planNum: {
     ...driverUIBold,
@@ -332,98 +397,137 @@ const styles = StyleSheet.create({
     color: Theme.textMuted,
   },
   planNumOn: {
-    color: Theme.textOnPrimary,
+    color: Theme.buttonDarkText,
   },
   planLabel: {
     ...driverUISemiBold,
-    fontSize: 11,
+    fontSize: 9,
+    letterSpacing: 0.3,
+    textTransform: "uppercase",
     color: Theme.textMuted,
+    textAlign: "center",
   },
   planLabelOn: {
     color: Theme.textPrimary,
   },
+  planLabelDone: {
+    color: Theme.textSecondary,
+  },
+  heroCard: {
+    backgroundColor: Theme.cardWhite,
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+    padding: 16,
+    gap: 12,
+  },
+  heroTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  heroCopy: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
   kicker: {
     ...driverUISemiBold,
-    fontSize: 10,
-    letterSpacing: 0.9,
+    fontSize: 9,
+    letterSpacing: 0.8,
     textTransform: "uppercase",
     color: Theme.textMuted,
-    textAlign: "center",
   },
   title: {
     ...driverUIBold,
-    fontSize: 22,
+    fontSize: 18,
     letterSpacing: -0.3,
     color: Theme.textPrimary,
-    textAlign: "center",
   },
   body: {
     ...driverBodySecondary,
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 13,
+    lineHeight: 18,
     color: Theme.textSecondary,
-    textAlign: "center",
   },
-  summary: {
-    flexDirection: "row",
-    gap: 8,
-    marginTop: 4,
-  },
-  summaryCol: {
-    flex: 1,
-    minWidth: 0,
+  facts: {
     borderRadius: 12,
     backgroundColor: Theme.surface,
+    overflow: "hidden",
+  },
+  factRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
     paddingHorizontal: 12,
     paddingVertical: 12,
   },
-  summaryLabel: {
+  factRule: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: Theme.borderLight,
+    marginHorizontal: 12,
+  },
+  factLabel: {
     ...driverUISemiBold,
-    fontSize: 10,
+    fontSize: 9,
     letterSpacing: 0.6,
     textTransform: "uppercase",
     color: Theme.textMuted,
   },
-  summaryValue: {
+  factValue: {
     ...driverUIBold,
-    marginTop: 2,
-    fontSize: 16,
+    flex: 1,
+    minWidth: 0,
+    fontSize: 14,
     color: Theme.textPrimary,
+    textAlign: "right",
+  },
+  factAmount: {
+    fontStyle: "italic",
+    letterSpacing: -0.2,
+  },
+  pageFill: {
+    flex: 1,
   },
   actions: {
     flexDirection: "row",
+    alignItems: "center",
     gap: 8,
-    marginTop: 12,
   },
   backBtn: {
     flex: 1,
-    minHeight: 48,
-    borderRadius: 12,
+    minHeight: 44,
+    borderRadius: 10,
     borderWidth: 1,
-    borderColor: Theme.surfaceBorder,
-    backgroundColor: Theme.surface,
+    borderColor: Theme.actionBtnGhostBorder,
+    backgroundColor: Theme.cardWhite,
     alignItems: "center",
     justifyContent: "center",
   },
   backText: {
-    ...driverUIBold,
-    fontSize: 15,
-    color: Theme.textPrimary,
+    ...driverUISemiBold,
+    fontSize: 13,
+    color: Theme.actionBtnInk,
   },
   goBtn: {
-    flex: 1,
-    minHeight: 48,
-    borderRadius: 12,
-    backgroundColor: Theme.driverEmerald,
+    flex: 1.2,
+    minHeight: 44,
+    borderRadius: 10,
+    backgroundColor: Theme.actionBtnInk,
+    borderWidth: 1,
+    borderColor: Theme.actionBtnInk,
+    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
+    gap: 6,
   },
   goDisabled: {
     opacity: 0.45,
   },
   goText: {
-    ...driverUIBold,
-    fontSize: 15,
-    color: Theme.textOnPrimary,
+    ...driverUISemiBold,
+    fontSize: 13,
+    color: Theme.buttonDarkText,
   },
 });

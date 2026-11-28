@@ -20,6 +20,7 @@ import { tripHistoryDetailStyles as styles } from "@/features/driver/tripHistory
 import { useTripOperationsSummary } from "@/features/trips/operations/queries/useTripOperations";
 import type { TripRow } from "@/features/trips/services/trips.service";
 import { ROUTES, tripExpenseEntryEditRoute } from "@/lib/routes";
+import { pushDriverTripExpense } from "@/features/trips/operations/shared/driverExpenseCategoryNav.util";
 import { type Href, useRouter } from "expo-router";
 import {
   Activity,
@@ -109,7 +110,7 @@ export function TripDetailSettlementPanel({
   const isExchangeReceivable = !!exchangeQuery.data;
 
   const openAddExpense = useCallback(() => {
-    router.push(ROUTES.driverTripExpense({ tripId: trip.id }) as Href);
+    pushDriverTripExpense(router, trip.id);
   }, [router, trip.id]);
   const costEvents = summaryQuery.data?.costEvents ?? [];
   const totalExpensesInr = useMemo(

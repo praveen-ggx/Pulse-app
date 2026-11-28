@@ -3,7 +3,6 @@
  * billed trip revenue vs received for trips in that month (any status, not cash-in dates).
  */
 import { NativeHtmlWebView } from "@/components/NativeHtmlWebView";
-import { DriverCapturePaymentButton } from "@/features/drivers/components/DriverCapturePaymentButton";
 import { DriverCollectFromSheet } from "@/features/drivers/components/DriverCollectFromSheet";
 import {
   DriverLedgerReceiptPreviewModal,
@@ -17,6 +16,7 @@ import {
   driverUIExtraBold,
   driverUISemiBold,
 } from "@/constants/DriverTypography";
+import { FinanceTxnTypography } from "@/constants/FinanceTxnTypography";
 import Layout from "@/constants/Layout";
 import Theme from "@/constants/Theme";
 import { buildTripClaimWhatsappMessage } from "@/features/driver/utils/driverCommunication.util";
@@ -53,6 +53,7 @@ import {
   Filter,
   IndianRupee,
   MessageCircle,
+  Plus,
   Route,
   Square,
   Tag,
@@ -1189,9 +1190,14 @@ export const DriverWalletEarningsPanel = memo(function DriverWalletEarningsPanel
             },
           ]}
         >
-          <Text style={[styles.splitMetricEyebrow, { color: colors.textMuted }]}>
-            Payment
-          </Text>
+          <View style={styles.splitMetricTop}>
+            <Text style={[styles.splitMetricEyebrow, { color: colors.textMuted }]}>
+              Payment
+            </Text>
+            <Text style={[styles.splitMetricHint, { color: colors.textMuted }]}>
+              This month
+            </Text>
+          </View>
           <View style={styles.splitMetricPair}>
             <View style={styles.splitMetricCell}>
               <Text style={[styles.splitMetricLabel, { color: colors.textMuted }]}>
@@ -1206,6 +1212,12 @@ export const DriverWalletEarningsPanel = memo(function DriverWalletEarningsPanel
                 ₹{receivedTotal.toLocaleString("en-IN")}
               </Text>
             </View>
+            <View
+              style={[
+                styles.splitMetricRule,
+                { backgroundColor: isDark ? colors.borderSubtle : Theme.borderLight },
+              ]}
+            />
             <View style={styles.splitMetricCell}>
               <Text style={[styles.splitMetricLabel, { color: colors.textMuted }]}>
                 Pending
@@ -1238,7 +1250,7 @@ export const DriverWalletEarningsPanel = memo(function DriverWalletEarningsPanel
             end={{ x: 1, y: 1 }}
             style={[styles.splitMetricCard, styles.marginHeroCard]}
           >
-            <View style={styles.marginHeroTop}>
+            <View style={styles.splitMetricTop}>
               <Text style={styles.marginHeroEyebrow}>
                 {monthPnl.isLoss ? "Loss" : "Margin"}
               </Text>
@@ -1247,22 +1259,32 @@ export const DriverWalletEarningsPanel = memo(function DriverWalletEarningsPanel
                 {monthPnl.marginPct}%
               </Text>
             </View>
-            <View style={styles.heroAmountRow}>
-              <Text style={styles.marginHeroRupee}>
-                {monthPnl.isLoss ? "−₹" : "₹"}
-              </Text>
-              <Text
-                style={styles.marginHeroAmount}
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.7}
-              >
-                {Math.abs(monthPnl.margin).toLocaleString("en-IN")}
-              </Text>
+            <View style={styles.splitMetricPair}>
+              <View style={styles.splitMetricCell}>
+                <Text style={styles.marginHeroSub}>Keep</Text>
+                <Text
+                  style={styles.marginHeroAmount}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.7}
+                >
+                  {monthPnl.isLoss ? "−" : ""}₹
+                  {Math.abs(monthPnl.margin).toLocaleString("en-IN")}
+                </Text>
+              </View>
+              <View style={styles.splitMetricRuleOnDark} />
+              <View style={styles.splitMetricCell}>
+                <Text style={styles.marginHeroSub}>Spent</Text>
+                <Text
+                  style={styles.marginSpendValue}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.7}
+                >
+                  ₹{monthPnl.spent.toLocaleString("en-IN")}
+                </Text>
+              </View>
             </View>
-            <Text style={styles.marginHeroSub} numberOfLines={1}>
-              Spent ₹{monthPnl.spent.toLocaleString("en-IN")}
-            </Text>
           </LinearGradient>
         ) : null}
       </View>
@@ -1562,34 +1584,25 @@ export const DriverWalletEarningsPanel = memo(function DriverWalletEarningsPanel
                         const ends = routeEnds(line.route, line.meta.from, line.meta.to);
                         const tripLabel = line.meta.displayId?.trim() || "Trip";
                         const fleetLabel = line.meta.fleetName?.trim() || "Fleet";
+                        const onTripPreviewPress = () => {
+                          if (selectMode) {
+                            if (!canSelect) {
+                              setSelectHint(
+                                lineCooldown.blocked
+                                  ? "Reminder already sent for this trip (24h lock)."
+                                  : "Only due trips can be selected.",
+                              );
+                              return;
+                            }
+                            toggleSelected(line);
+                            return;
+                          }
+                          openTripCollectionPreview(line);
+                        };
                         return (
-                          <Pressable
+                          <View
                             key={tripId}
-                            onPress={() => {
-                              if (selectMode) {
-                                if (!canSelect) {
-                                  setSelectHint(
-                                    lineCooldown.blocked
-                                      ? "Reminder already sent for this trip (24h lock)."
-                                      : "Only due trips can be selected.",
-                                  );
-                                  return;
-                                }
-                                toggleSelected(line);
-                                return;
-                              }
-                              openTripCollectionPreview(line);
-                            }}
-                            accessibilityRole={selectMode ? "checkbox" : "button"}
-                            accessibilityLabel={
-                              selectMode
-                                ? undefined
-                                : `Preview collection for ${tripLabel}`
-                            }
-                            accessibilityState={
-                              selectMode ? { checked: isSelected, disabled: !canSelect } : undefined
-                            }
-                            style={({ pressed }) => [
+                            style={[
                               styles.dayTripRowWrap,
                               {
                                 backgroundColor: isSelected
@@ -1608,11 +1621,29 @@ export const DriverWalletEarningsPanel = memo(function DriverWalletEarningsPanel
                                     : isDark
                                       ? colors.borderSubtle
                                       : Theme.borderLight,
-                                opacity: selectMode && !canSelect ? 0.55 : pressed ? 0.94 : 1,
+                                opacity: selectMode && !canSelect ? 0.55 : 1,
                               },
                             ]}
                           >
                             <View style={styles.dayTripHead}>
+                              <Pressable
+                                onPress={onTripPreviewPress}
+                                accessibilityRole={selectMode ? "checkbox" : "button"}
+                                accessibilityLabel={
+                                  selectMode
+                                    ? undefined
+                                    : `Preview collection for ${tripLabel}`
+                                }
+                                accessibilityState={
+                                  selectMode
+                                    ? { checked: isSelected, disabled: !canSelect }
+                                    : undefined
+                                }
+                                style={({ pressed }) => [
+                                  styles.dayTripHeadPress,
+                                  { opacity: pressed ? 0.94 : 1 },
+                                ]}
+                              >
                               {selectMode ? (
                                 isSelected ? (
                                   <CheckSquare
@@ -1689,36 +1720,45 @@ export const DriverWalletEarningsPanel = memo(function DriverWalletEarningsPanel
                                     {fleetLabel}
                                   </Text>
                                   <DriverTripTypeChip type={line.tripType} />
-                                  {line.needsTag ? (
-                                    <Pressable
-                                      onPress={(event) => {
-                                        event?.stopPropagation?.();
-                                        const trip = scopedTrips.find(
-                                          (row) => String(row.id) === tripId,
-                                        );
-                                        if (trip) setTagTrip(trip);
-                                      }}
-                                      hitSlop={10}
-                                      accessibilityRole="button"
-                                      accessibilityLabel="Tag party"
-                                      style={({ pressed }) => [
-                                        styles.tagChip,
-                                        {
-                                          backgroundColor: Theme.driverEmeraldMuted,
-                                          borderColor: Theme.driverEmeraldBorder,
-                                          opacity: pressed ? 0.85 : 1,
-                                        },
-                                      ]}
-                                    >
-                                      <Tag size={10} color={colors.emerald} strokeWidth={2.4} />
-                                      <Text style={[styles.tagChipText, { color: colors.emerald }]}>
-                                        Tag
-                                      </Text>
-                                    </Pressable>
-                                  ) : null}
                                 </View>
                               </View>
+                              </Pressable>
+                              {line.needsTag ? (
+                                <Pressable
+                                  onPress={() => {
+                                    const trip = scopedTrips.find(
+                                      (row) => String(row.id) === tripId,
+                                    );
+                                    if (trip) setTagTrip(trip);
+                                  }}
+                                  hitSlop={10}
+                                  accessibilityRole="button"
+                                  accessibilityLabel="Tag party"
+                                  style={({ pressed }) => [
+                                    styles.tagChip,
+                                    {
+                                      backgroundColor: Theme.driverEmeraldMuted,
+                                      borderColor: Theme.driverEmeraldBorder,
+                                      opacity: pressed ? 0.85 : 1,
+                                    },
+                                  ]}
+                                >
+                                  <Tag size={10} color={colors.emerald} strokeWidth={2.4} />
+                                  <Text style={[styles.tagChipText, { color: colors.emerald }]}>
+                                    Tag
+                                  </Text>
+                                </Pressable>
+                              ) : null}
                             </View>
+                            <Pressable
+                              onPress={onTripPreviewPress}
+                              accessibilityRole="button"
+                              accessibilityLabel={`Preview collection for ${tripLabel}`}
+                              style={({ pressed }) => [
+                                styles.dayTripPreviewHit,
+                                { opacity: pressed ? 0.94 : 1 },
+                              ]}
+                            >
 
                             {"from" in ends ? (
                               <View style={styles.dayTripRouteJourney}>
@@ -1888,49 +1928,87 @@ export const DriverWalletEarningsPanel = memo(function DriverWalletEarningsPanel
                                 />
                               </View>
                             ) : null}
-                            {isPending && !selectMode ? (
+                            </Pressable>
+                            {!selectMode ? (
                               <View style={styles.dayTripActions}>
-                                <DriverCapturePaymentButton
-                                  tripId={line.id}
-                                  due={line.pending}
-                                  lane={line.captureLane}
-                                  partyName={line.meta.fleetName}
-                                  block
-                                  label="Capture payment"
-                                  onPressBeforeNavigate={() => setTripReceiptPreview(null)}
-                                />
+                                {isPending ? (
+                                  <Pressable
+                                    onPress={() => {
+                                      setTripReceiptPreview(null);
+                                      router.push(
+                                        ROUTES.driverCapturePayment({
+                                          tripId: line.id,
+                                          due: line.pending,
+                                          lane: line.captureLane,
+                                          partyName: line.meta.fleetName,
+                                        }) as Href,
+                                      );
+                                    }}
+                                    style={({ pressed }) => [
+                                      styles.chip,
+                                      styles.chipPrimary,
+                                      pressed && styles.chipPressed,
+                                    ]}
+                                    accessibilityRole="button"
+                                    accessibilityLabel="Capture payment"
+                                  >
+                                    <Banknote
+                                      size={11}
+                                      color={Theme.buttonDarkText}
+                                      strokeWidth={2.4}
+                                    />
+                                    <Text style={styles.chipPrimaryText}>Capture</Text>
+                                  </Pressable>
+                                ) : null}
+                                {isPending ? (
+                                  <Pressable
+                                    onPress={() => openFollowUp(line)}
+                                    style={({ pressed }) => [
+                                      styles.chip,
+                                      styles.chipGhost,
+                                      pressed && styles.chipPressed,
+                                    ]}
+                                    accessibilityRole="button"
+                                    accessibilityLabel="Follow up and request payment"
+                                  >
+                                    <Bell
+                                      size={11}
+                                      color={Theme.actionBtnInk}
+                                      strokeWidth={2.4}
+                                    />
+                                    <Text style={styles.chipGhostText}>
+                                      {lineCooldown.blocked
+                                        ? "Reminder"
+                                        : line.meta.lastReminderAt
+                                          ? "Follow up"
+                                          : "Request"}
+                                    </Text>
+                                  </Pressable>
+                                ) : null}
                                 <Pressable
-                                  onPress={(event) => {
-                                    event?.stopPropagation?.();
-                                    openFollowUp(line);
-                                  }}
+                                  onPress={() =>
+                                    router.push(
+                                      ROUTES.tripExpenseLauncher(String(line.id)) as Href,
+                                    )
+                                  }
                                   style={({ pressed }) => [
-                                    styles.followUpBtn,
-                                    {
-                                      backgroundColor: isDark
-                                        ? "rgba(15,23,42,0.35)"
-                                        : "#ffffff",
-                                      borderColor: isDark
-                                        ? "rgba(148,163,184,0.45)"
-                                        : Theme.borderMedium,
-                                      opacity: pressed ? 0.88 : 1,
-                                    },
+                                    styles.chip,
+                                    styles.chipAdd,
+                                    pressed && styles.chipPressed,
                                   ]}
                                   accessibilityRole="button"
-                                  accessibilityLabel="Follow up and request payment"
+                                  accessibilityLabel="Add expense"
                                 >
-                                  <Bell size={12} color={colors.emerald} strokeWidth={2.4} />
-                                  <Text style={[styles.followUpBtnText, { color: colors.emerald }]}>
-                                    {lineCooldown.blocked
-                                      ? "Reminder"
-                                      : line.meta.lastReminderAt
-                                        ? "Follow up"
-                                        : "Request"}
-                                  </Text>
+                                  <Plus
+                                    size={11}
+                                    color={Theme.buttonPrimaryText}
+                                    strokeWidth={2.5}
+                                  />
+                                  <Text style={styles.chipAddText}>Expense</Text>
                                 </Pressable>
                               </View>
                             ) : null}
-                          </Pressable>
+                          </View>
                         );
                       })}
                     </View>
@@ -2162,19 +2240,22 @@ export const DriverWalletEarningsPanel = memo(function DriverWalletEarningsPanel
         </View>
 
         {showSentConfirm ? (
-          <Pressable
-            style={styles.confirmBackdrop}
-            onPress={() => setShowSentConfirm(false)}
-          >
+          <View style={styles.confirmBackdrop} pointerEvents="box-none">
             <Pressable
+              style={StyleSheet.absoluteFill}
+              onPress={() => setShowSentConfirm(false)}
+              accessibilityRole="button"
+              accessibilityLabel="Dismiss reminder confirmation"
+            />
+            <View
               style={[
                 styles.confirmCard,
                 {
                   backgroundColor: isDark ? colors.surfaceElevated : "#ffffff",
                   borderColor: cardBorder,
+                  zIndex: 1,
                 },
               ]}
-              onPress={(e) => e.stopPropagation()}
             >
               <View
                 style={[
@@ -2207,8 +2288,8 @@ export const DriverWalletEarningsPanel = memo(function DriverWalletEarningsPanel
               >
                 <Text style={styles.confirmBtnText}>OK</Text>
               </Pressable>
-            </Pressable>
-          </Pressable>
+            </View>
+          </View>
         ) : null}
         </View>
       </Modal>
@@ -2288,16 +2369,13 @@ const styles = StyleSheet.create({
     textTransform: "uppercase",
   },
   monthLabel: {
-    ...driverUIExtraBold,
-    fontSize: 15,
-    letterSpacing: -0.2,
+    ...FinanceTxnTypography.partyTitle,
+    fontSize: 13,
     textAlign: "center",
-    lineHeight: 18,
+    lineHeight: 16,
   },
   monthHint: {
-    ...driverBodySecondary,
-    fontSize: 10,
-    lineHeight: 13,
+    ...FinanceTxnTypography.dateLine,
     textAlign: "center",
   },
   fleetFilterRow: {
@@ -2530,90 +2608,90 @@ const styles = StyleSheet.create({
   splitMetricCard: {
     flex: 1,
     minWidth: 0,
+    minHeight: 88,
     borderRadius: 16,
     paddingHorizontal: 12,
-    paddingVertical: 12,
+    paddingVertical: 10,
     gap: 8,
     overflow: "hidden",
+    justifyContent: "space-between",
   },
   paymentMetricCard: {
     borderWidth: StyleSheet.hairlineWidth,
   },
+  splitMetricTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
   splitMetricEyebrow: {
-    ...driverUISemiBold,
-    fontSize: 9,
-    letterSpacing: 0.7,
-    textTransform: "uppercase",
+    ...FinanceTxnTypography.fieldLabel,
+  },
+  splitMetricHint: {
+    ...FinanceTxnTypography.dateLine,
   },
   splitMetricPair: {
     flexDirection: "row",
-    gap: 8,
+    alignItems: "stretch",
+    gap: 0,
   },
   splitMetricCell: {
     flex: 1,
     minWidth: 0,
     gap: 2,
   },
+  splitMetricRule: {
+    width: StyleSheet.hairlineWidth,
+    marginVertical: 2,
+    marginHorizontal: 10,
+  },
+  splitMetricRuleOnDark: {
+    width: StyleSheet.hairlineWidth,
+    marginVertical: 2,
+    marginHorizontal: 10,
+    backgroundColor: "rgba(255,255,255,0.22)",
+  },
   splitMetricLabel: {
-    ...driverUISemiBold,
-    fontSize: 9,
-    letterSpacing: 0.4,
-    textTransform: "uppercase",
+    ...FinanceTxnTypography.fieldLabel,
   },
   splitMetricValue: {
-    ...driverUIExtraBold,
     fontSize: 15,
-    letterSpacing: -0.3,
+    fontWeight: "600",
+    fontStyle: "italic",
+    letterSpacing: -0.25,
+    fontVariant: ["tabular-nums"],
   },
   marginHeroCard: {
-    justifyContent: "center",
-    ...Platform.select({
-      ios: {
-        shadowColor: Theme.driverEmeraldDark,
-        shadowOffset: { width: 0, height: 6 },
-        shadowOpacity: 0.18,
-        shadowRadius: 12,
-      },
-      android: { elevation: 4 },
-      default: {},
-    }),
-  },
-  marginHeroTop: {
-    flexDirection: "row",
-    alignItems: "center",
     justifyContent: "space-between",
-    gap: 6,
   },
   marginHeroEyebrow: {
-    ...driverUISemiBold,
-    fontSize: 9,
-    letterSpacing: 0.7,
-    textTransform: "uppercase",
-    color: "rgba(236,253,245,0.95)",
+    ...FinanceTxnTypography.fieldLabel,
+    color: "rgba(167,243,208,0.9)",
   },
   marginHeroPct: {
-    ...driverUIBold,
-    fontSize: 11,
+    ...FinanceTxnTypography.chatFilterPill,
     color: "#ffffff",
-  },
-  marginHeroRupee: {
-    ...driverUIBold,
-    fontSize: 16,
-    color: "rgba(255,255,255,0.88)",
-    marginTop: 6,
   },
   marginHeroAmount: {
-    ...driverUIExtraBold,
-    fontSize: 26,
-    letterSpacing: -0.8,
+    fontSize: 15,
+    fontWeight: "600",
+    fontStyle: "italic",
+    letterSpacing: -0.25,
     color: "#ffffff",
-    lineHeight: 30,
-    flexShrink: 1,
+    fontVariant: ["tabular-nums"],
+  },
+  marginSpendValue: {
+    fontSize: 15,
+    fontWeight: "600",
+    fontStyle: "italic",
+    letterSpacing: -0.25,
+    color: Theme.driverGold,
+    fontVariant: ["tabular-nums"],
   },
   marginHeroSub: {
-    ...driverBodySecondary,
-    fontSize: 10,
-    color: "rgba(167,243,208,0.9)",
+    ...FinanceTxnTypography.fieldLabel,
+    color: "rgba(167,243,208,0.82)",
   },
   heroTopRow: {
     flexDirection: "row",
@@ -2648,17 +2726,19 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   heroRupee: {
-    ...driverUIBold,
-    fontSize: 22,
+    fontSize: 18,
+    fontWeight: "600",
+    fontStyle: "italic",
     color: "rgba(255,255,255,0.88)",
-    marginTop: 8,
+    marginTop: 4,
   },
   heroAmount: {
-    ...driverUIExtraBold,
-    fontSize: 36,
-    letterSpacing: -1,
+    fontSize: 28,
+    fontWeight: "600",
+    fontStyle: "italic",
+    letterSpacing: -0.6,
     color: "#ffffff",
-    lineHeight: 42,
+    lineHeight: 32,
     flexShrink: 1,
   },
   progressPairRow: {
@@ -2834,10 +2914,7 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   daysTitle: {
-    ...driverUIBold,
-    fontSize: 10,
-    letterSpacing: 1.2,
-    textTransform: "uppercase",
+    ...FinanceTxnTypography.fieldLabel,
   },
   emptyCard: {
     borderRadius: 16,
@@ -2930,8 +3007,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 10,
     paddingHorizontal: 12,
-    paddingVertical: 12,
-    minHeight: 56,
+    paddingVertical: 8,
+    minHeight: 44,
   },
   dayLeft: {
     flex: 1.35,
@@ -2939,12 +3016,14 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   dayLabel: {
-    ...driverUIBold,
-    fontSize: 14,
+    fontSize: 13,
+    fontWeight: "600",
+    fontStyle: "italic",
+    letterSpacing: -0.2,
   },
   dayMeta: {
-    ...driverBodySecondary,
-    fontSize: 11,
+    ...FinanceTxnTypography.dateLine,
+    marginTop: 2,
   },
   daySpendMid: {
     flex: 0.9,
@@ -2974,19 +3053,20 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   dayEarned: {
-    ...driverUIBold,
-    fontSize: 14,
+    fontSize: 13,
+    fontWeight: "600",
+    fontStyle: "italic",
+    letterSpacing: -0.2,
     fontVariant: ["tabular-nums"],
   },
   dayReceived: {
-    ...driverUISemiBold,
-    fontSize: 11,
+    ...FinanceTxnTypography.dateLine,
     fontVariant: ["tabular-nums"],
   },
   dayTripList: {
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: "rgba(226,232,240,0.95)",
-    paddingHorizontal: 8,
+    paddingHorizontal: 12,
     paddingTop: 8,
     paddingBottom: 8,
     gap: 8,
@@ -2996,8 +3076,8 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     overflow: "hidden",
     paddingHorizontal: 12,
-    paddingTop: 12,
-    paddingBottom: 12,
+    paddingTop: 8,
+    paddingBottom: 8,
     gap: 10,
     alignSelf: "stretch",
     width: "100%",
@@ -3005,6 +3085,16 @@ const styles = StyleSheet.create({
   dayTripHead: {
     flexDirection: "row",
     alignItems: "flex-start",
+    gap: 10,
+  },
+  dayTripHeadPress: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 10,
+  },
+  dayTripPreviewHit: {
     gap: 10,
   },
   dayTripHeadText: {
@@ -3026,19 +3116,14 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   dayTripId: {
-    ...driverUIBold,
+    ...FinanceTxnTypography.partyTitle,
     flex: 1,
     minWidth: 0,
-    fontSize: 14,
-    letterSpacing: -0.25,
   },
   dayTripFleet: {
-    ...driverBodySecondary,
+    ...FinanceTxnTypography.dateLine,
     flexShrink: 1,
     minWidth: 0,
-    fontSize: 10,
-    letterSpacing: 0.35,
-    textTransform: "uppercase",
   },
   tagChip: {
     flexDirection: "row",
@@ -3115,10 +3200,10 @@ const styles = StyleSheet.create({
     textTransform: "uppercase",
   },
   dayTripRoutePlace: {
-    ...driverUISemiBold,
+    ...FinanceTxnTypography.partyTitle,
+    textTransform: "none",
+    fontStyle: "italic",
     minWidth: 0,
-    fontSize: 12,
-    letterSpacing: -0.15,
   },
   dayTripStats: {
     flexDirection: "row",
@@ -3156,31 +3241,59 @@ const styles = StyleSheet.create({
     textTransform: "uppercase",
   },
   dayTripStatValue: {
-    ...driverUIBold,
-    fontSize: 12,
+    fontSize: 11,
+    fontWeight: "600",
+    fontStyle: "italic",
     fontVariant: ["tabular-nums"],
     letterSpacing: -0.2,
   },
   dayTripActions: {
     flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
+    alignItems: "stretch",
+    alignSelf: "stretch",
+    gap: 6,
   },
-  followUpBtn: {
+  chip: {
     flex: 1,
+    minWidth: 0,
+    height: 26,
+    paddingHorizontal: 8,
+    borderRadius: 4,
+    borderWidth: 1,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 5,
-    minHeight: 40,
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 10,
+    gap: 4,
   },
-  followUpBtnText: {
-    ...driverUIBold,
-    fontSize: 11,
-    letterSpacing: -0.1,
+  chipPrimary: {
+    borderColor: Theme.actionBtnInk,
+    backgroundColor: Theme.actionBtnInk,
+  },
+  chipPrimaryText: {
+    fontSize: 10,
+    fontWeight: "500",
+    color: Theme.buttonDarkText,
+  },
+  chipGhost: {
+    borderColor: Theme.actionBtnGhostBorder,
+    backgroundColor: Theme.cardWhite,
+  },
+  chipGhostText: {
+    fontSize: 10,
+    fontWeight: "500",
+    color: Theme.actionBtnInk,
+  },
+  chipAdd: {
+    borderColor: Theme.actionBtnGhostBorder,
+    backgroundColor: Theme.buttonPrimary,
+  },
+  chipAddText: {
+    fontSize: 10,
+    fontWeight: "500",
+    color: Theme.buttonPrimaryText,
+  },
+  chipPressed: {
+    opacity: 0.88,
   },
   fullPage: {
     flex: 1,

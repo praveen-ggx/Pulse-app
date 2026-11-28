@@ -6,7 +6,7 @@ import {
   Text,
   View,
 } from "react-native";
-import { ChevronDown } from "lucide-react-native";
+import { ChevronDown, ChevronUp } from "lucide-react-native";
 
 import Theme from "@/constants/Theme";
 import Typography from "@/constants/Typography";
@@ -48,6 +48,8 @@ type Props<T extends string> = {
   collapseAfterSelect?: boolean;
   /** Locked selection — summary only, no Change. */
   disabled?: boolean;
+  /** Sit beside sibling fields in a classify row. */
+  inline?: boolean;
 };
 
 const GRID_GAP = 6;
@@ -125,81 +127,109 @@ export function DriverExpenseChipSelect<T extends string>({
   const SelectedIcon = selectedVisual?.Icon;
   const showCollapsed =
     collapseAfterSelect && selected != null && (disabled || !expanded);
+  const showGrid = !showCollapsed;
+
+  const grid = (
+    <View style={styles.grid} onLayout={onGridLayout}>
+      {options.map((option) => {
+        const active = option.value === value;
+        const visual = resolveVisual(option);
+        const Icon = visual?.Icon;
+
+        return (
+          <Pressable
+            key={option.value}
+            onPress={() => handleSelect(option.value)}
+            style={({ pressed }) => [
+              styles.tile,
+              tileWidth != null
+                ? { width: tileWidth }
+                : columns === 2
+                  ? styles.tileFallbackHalf
+                  : styles.tileFallback,
+              columns === 2 ? styles.tileTall : null,
+              active && styles.tileActive,
+              pressed && !active && styles.tilePressed,
+              disabled && styles.disabled,
+            ]}
+            accessibilityRole="button"
+            accessibilityState={{ selected: active, disabled }}
+            disabled={disabled}
+          >
+            {Icon ? (
+              <Icon
+                size={14}
+                color={active ? Theme.driverEmeraldDark : Theme.textMuted}
+                strokeWidth={2.1}
+              />
+            ) : null}
+            <Text
+              style={[styles.tileText, active && styles.tileTextActive]}
+              numberOfLines={1}
+            >
+              {option.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+
+  const summary = (
+    <Pressable
+      onPress={() => {
+        if (disabled) return;
+        setExpanded((open) => !open);
+      }}
+      style={({ pressed }) => [
+        styles.summaryRow,
+        inline && styles.summaryRowInline,
+        !showCollapsed && styles.summaryRowOpen,
+        pressed && !disabled && styles.summaryPressed,
+        disabled && styles.disabled,
+      ]}
+      accessibilityRole="button"
+      accessibilityLabel={`${label}: ${selected?.label ?? ""}. Change`}
+      disabled={disabled}
+    >
+      {SelectedIcon ? (
+        <SelectedIcon size={15} color={Theme.textMuted} strokeWidth={2} />
+      ) : null}
+      <Text style={styles.summaryTitle} numberOfLines={1}>
+        {selected?.label ?? "—"}
+      </Text>
+      {!disabled ? (
+        showCollapsed ? (
+          <ChevronDown size={14} color={Theme.textMuted} strokeWidth={2.2} />
+        ) : (
+          <ChevronUp size={14} color={Theme.textMuted} strokeWidth={2.2} />
+        )
+      ) : null}
+    </Pressable>
+  );
+
+  if (inline) {
+    return (
+      <>
+        <View style={[styles.wrap, styles.wrapInline]}>
+          <Text style={styles.label} numberOfLines={1}>
+            {label}
+          </Text>
+          {hint ? <Text style={styles.hint}>{hint}</Text> : null}
+          {summary}
+        </View>
+        {showGrid ? <View style={styles.inlineExpandedGrid}>{grid}</View> : null}
+      </>
+    );
+  }
 
   return (
     <View style={styles.wrap}>
-      <Text style={styles.label}>{label}</Text>
+      <Text style={styles.label} numberOfLines={1}>
+        {label}
+      </Text>
       {hint ? <Text style={styles.hint}>{hint}</Text> : null}
-
-      {showCollapsed ? (
-        <Pressable
-          onPress={() => {
-            if (!disabled) setExpanded(true);
-          }}
-          style={({ pressed }) => [
-            styles.summaryRow,
-            pressed && !disabled && styles.summaryPressed,
-            disabled && styles.disabled,
-          ]}
-          accessibilityRole="button"
-          accessibilityLabel={`${label}: ${selected?.label ?? ""}. Change`}
-          disabled={disabled}
-        >
-          {SelectedIcon ? (
-            <SelectedIcon size={15} color={Theme.textMuted} strokeWidth={2} />
-          ) : null}
-          <Text style={styles.summaryTitle} numberOfLines={1}>
-            {selected?.label ?? "—"}
-          </Text>
-          {!disabled ? (
-            <ChevronDown size={14} color={Theme.textMuted} strokeWidth={2.2} />
-          ) : null}
-        </Pressable>
-      ) : (
-        <View style={styles.grid} onLayout={onGridLayout}>
-          {options.map((option) => {
-            const active = option.value === value;
-            const visual = resolveVisual(option);
-            const Icon = visual?.Icon;
-
-            return (
-              <Pressable
-                key={option.value}
-                onPress={() => handleSelect(option.value)}
-                style={({ pressed }) => [
-                  styles.tile,
-                  tileWidth != null
-                    ? { width: tileWidth }
-                    : columns === 2
-                      ? styles.tileFallbackHalf
-                      : styles.tileFallback,
-                  columns === 2 ? styles.tileTall : null,
-                  active && styles.tileActive,
-                  pressed && !active && styles.tilePressed,
-                  disabled && styles.disabled,
-                ]}
-                accessibilityRole="button"
-                accessibilityState={{ selected: active, disabled }}
-                disabled={disabled}
-              >
-                {Icon ? (
-                  <Icon
-                    size={14}
-                    color={active ? Theme.driverEmeraldDark : Theme.textMuted}
-                    strokeWidth={2.1}
-                  />
-                ) : null}
-                <Text
-                  style={[styles.tileText, active && styles.tileTextActive]}
-                  numberOfLines={1}
-                >
-                  {option.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      )}
+      {showCollapsed ? summary : grid}
     </View>
   );
 }
@@ -207,6 +237,11 @@ export function DriverExpenseChipSelect<T extends string>({
 const styles = StyleSheet.create({
   wrap: {
     gap: 5,
+  },
+  wrapInline: {
+    flex: 1,
+    minWidth: 0,
+    gap: 4,
   },
   label: {
     ...Typography.headerTitle,
@@ -234,6 +269,16 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: "rgba(148,163,184,0.28)",
     backgroundColor: Theme.surfaceGray,
+  },
+  summaryRowInline: {
+    minHeight: 36,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    gap: 6,
+  },
+  summaryRowOpen: {
+    borderColor: Theme.driverEmerald,
+    backgroundColor: Theme.driverEmeraldMuted,
   },
   summaryPressed: {
     backgroundColor: "rgba(241,245,249,1)",
@@ -275,6 +320,11 @@ const styles = StyleSheet.create({
     flexBasis: "47%",
     maxWidth: "48.5%",
   },
+  inlineExpandedGrid: {
+    flexBasis: "100%",
+    width: "100%",
+    maxWidth: "100%",
+  },
   tileTall: {
     minHeight: 56,
   },
@@ -299,8 +349,5 @@ const styles = StyleSheet.create({
   tileTextActive: {
     color: Theme.driverEmeraldDark,
     fontWeight: "800",
-  },
-  disabled: {
-    opacity: 0.55,
   },
 });

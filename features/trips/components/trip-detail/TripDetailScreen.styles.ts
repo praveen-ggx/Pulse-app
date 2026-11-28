@@ -3698,8 +3698,16 @@ export const neoStyles = StyleSheet.create({
     textTransform: "uppercase",
     letterSpacing: 2.6,
   },
-  assetCardWrap: {
+  assetPair: {
+    flexDirection: "row",
+    alignItems: "stretch",
+    gap: 8,
     marginBottom: 12,
+  },
+  assetCardWrap: {
+    flex: 1,
+    minWidth: 0,
+    marginBottom: 0,
   },
   assetCardWrapFinance: {
     flexGrow: 0,

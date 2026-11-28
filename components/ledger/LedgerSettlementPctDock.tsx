@@ -4,6 +4,7 @@
 import { memo, useCallback, useMemo } from "react";
 import { Keyboard, Pressable, StyleSheet, Text, View } from "react-native";
 
+import { FinanceTxnTypography } from "@/constants/FinanceTxnTypography";
 import Theme from "@/constants/Theme";
 import { LedgerSyncPalette } from "@/constants/LedgerSyncPalette";
 import { formatINR, formatLedgerAmountInput } from "@/lib/format";
@@ -177,9 +178,9 @@ const styles = StyleSheet.create({
     zIndex: 2,
   },
   dockCompact: {
-    paddingTop: 8,
-    marginTop: 6,
-    paddingBottom: 2,
+    paddingTop: 6,
+    marginTop: 4,
+    paddingBottom: 0,
   },
   dockDark: {
     borderTopColor: "rgba(255,255,255,0.12)",
@@ -189,18 +190,14 @@ const styles = StyleSheet.create({
   },
   sectionLabel: {
     marginBottom: 8,
-    fontSize: 11,
-    fontWeight: "800",
-    letterSpacing: 0.2,
+    ...FinanceTxnTypography.fieldLabel,
     color: Theme.textPrimaryDark,
-    lineHeight: 14,
+    lineHeight: 12,
     textAlign: "left",
     width: "100%",
   },
   sectionLabelCompact: {
-    marginBottom: 8,
-    fontSize: 11,
-    letterSpacing: 0.2,
+    marginBottom: 6,
   },
   sectionLabelDark: {
     color: Theme.textOnDark,
@@ -254,11 +251,8 @@ const styles = StyleSheet.create({
     borderWidth: 2,
   },
   fullPayLabel: {
-    fontSize: 11,
-    fontWeight: "800",
+    ...FinanceTxnTypography.fieldLabel,
     color: Theme.textPrimaryDark,
-    letterSpacing: 0.25,
-    textTransform: "uppercase",
   },
   fullPayLabelCompact: {
     fontSize: 11,
@@ -305,7 +299,7 @@ const styles = StyleSheet.create({
   pctTileCompact: {
     paddingVertical: 9,
     paddingHorizontal: 3,
-    minHeight: 56,
+    minHeight: 60,
     borderRadius: 12,
   },
   pctTileDark: {
@@ -320,8 +314,11 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: "900",
     color: Theme.textPrimaryDark,
-    fontVariant: ["tabular-nums"],
-    lineHeight: 18,
+    fontSize: 13,
+    fontWeight: "600",
+    fontStyle: "italic",
+    lineHeight: 16,
+    letterSpacing: -0.15,
     letterSpacing: -0.2,
   },
   pctTilePctCompact: {
@@ -338,8 +335,15 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: "700",
     color: Theme.textSecondary,
+    fontSize: 10,
+    fontWeight: "500",
+    fontStyle: "italic",
+    color: Theme.textSecondary,
     fontVariant: ["tabular-nums"],
-    lineHeight: 14,
+    lineHeight: 12,
+    letterSpacing: 0.2,
+    textAlign: "right",
+    flexShrink: 1,
     textAlign: "center",
   },
   pctTileAmtCompact: {

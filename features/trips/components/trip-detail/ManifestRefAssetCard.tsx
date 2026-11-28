@@ -33,8 +33,8 @@ import {
   type ViewStyle,
 } from "react-native";
 
-const AVATAR_SIZE = 40;
-const AVATAR_SIZE_DESKTOP = 52;
+const AVATAR_SIZE = 32;
+const AVATAR_SIZE_DESKTOP = 36;
 
 type Props = {
   roleLabel: string;
@@ -398,7 +398,7 @@ export function ManifestRefAssetCard({
           </View>
         </View>
 
-        <View style={styles.contentRow}>
+        <View style={[styles.contentRow, desktop && styles.contentRowDesktop]}>
           {isDriver ? (
             <View style={styles.avatarCol}>
               <PartyAvatar
@@ -509,24 +509,24 @@ const styles = StyleSheet.create({
     }),
   },
   cardDesktop: {
-    flex: undefined,
+    flex: 1,
     width: "100%",
-    paddingHorizontal: 16,
-    paddingTop: 14,
-    paddingBottom: 14,
-    borderRadius: 22,
-    gap: 10,
+    paddingHorizontal: 10,
+    paddingTop: 8,
+    paddingBottom: 8,
+    borderRadius: 14,
+    gap: 6,
     backgroundColor: Theme.tripDetailAssetCardBackgroundColor,
     borderColor: Theme.surfaceBorder,
   },
   cardBody: {
     flex: 1,
     minWidth: 0,
-    gap: 10,
-    justifyContent: "center",
+    gap: 6,
+    justifyContent: "flex-start",
   },
   cardBodyDesktop: {
-    gap: 12,
+    gap: 6,
   },
   cardFill: {
     flexGrow: 1,
@@ -553,8 +553,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: 8,
-    minHeight: 28,
+    gap: 6,
+    minHeight: 22,
   },
   headerActions: {
     flexDirection: "row",
@@ -573,16 +573,16 @@ const styles = StyleSheet.create({
     lineHeight: 13,
   },
   roleLabelDesktop: {
-    fontSize: 11,
-    letterSpacing: 1,
-    lineHeight: 14,
+    fontSize: 10,
+    letterSpacing: 0.6,
+    lineHeight: 12,
   },
   changeBtn: {
     flexShrink: 0,
-    minHeight: 28,
-    paddingVertical: 4,
-    paddingHorizontal: 10,
-    borderRadius: 999,
+    minHeight: 22,
+    paddingVertical: 2,
+    paddingHorizontal: 8,
+    borderRadius: 11,
     backgroundColor: Theme.cardWhite,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: Theme.borderLight,
@@ -590,21 +590,24 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   changeBtnText: {
-    fontSize: 10,
-    fontWeight: "800",
-    color: Theme.pulseIndigo,
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
+    fontSize: 11,
+    fontWeight: "700",
+    fontStyle: "italic",
+    color: Theme.analyticsHeroBg,
+    letterSpacing: 0.1,
   },
   changeBtnTextDesktop: {
     fontSize: 11,
-    letterSpacing: 0.6,
   },
   contentRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
+    gap: 8,
     minWidth: 0,
+  },
+  contentRowDesktop: {
+    alignItems: "flex-start",
+    gap: 8,
   },
   nameRow: {
     flexDirection: "row",
@@ -641,10 +644,10 @@ const styles = StyleSheet.create({
     lineHeight: 16,
   },
   primaryTextDesktop: {
-    fontSize: 16,
+    fontSize: 13,
     fontWeight: "700",
-    lineHeight: 21,
-    letterSpacing: -0.2,
+    lineHeight: 16,
+    letterSpacing: -0.15,
   },
   vehicleUnderName: {
     fontSize: 10,
@@ -664,8 +667,8 @@ const styles = StyleSheet.create({
     letterSpacing: 0.1,
   },
   phoneTextDesktop: {
-    fontSize: 13,
-    fontWeight: "700",
+    fontSize: 11,
+    fontWeight: "600",
   },
   phoneTextSelectable: {
     ...Platform.select({

@@ -4,6 +4,7 @@
 import Layout from '@/constants/Layout';
 import Theme from '@/constants/Theme';
 import { METRONIC } from '@/features/network/components/desktop/networkDesktopHub.styles';
+import { partyPageChrome } from '@/features/party/components/partyProfilePageChrome';
 import { StyleSheet } from 'react-native';
 
 const GUTTER = Layout.screenPaddingHorizontal;
@@ -87,23 +88,20 @@ export const profileHubLayoutStyles = StyleSheet.create({
     alignItems: 'center',
   },
   chromeInviteBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    height: 32,
-    paddingHorizontal: 12,
-    borderRadius: 8,
+    ...partyPageChrome.ghostBtn,
+    height: Theme.actionBtnHeightRow,
+    minHeight: Theme.actionBtnHeightRow,
+    paddingHorizontal: 10,
+    backgroundColor: Theme.buttonDark,
+    borderColor: Theme.buttonDark,
     flexShrink: 0,
-    backgroundColor: METRONIC.text,
   },
   chromeInviteBtnActive: {
     backgroundColor: Theme.primary,
   },
   chromeInviteBtnText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: Theme.textOnPrimary,
+    ...partyPageChrome.ghostBtnText,
+    color: Theme.buttonDarkText,
     includeFontPadding: false,
   },
   /** Badges + trailing chrome actions on one row */
@@ -145,22 +143,15 @@ export const profileHubLayoutStyles = StyleSheet.create({
     width: '100%',
   },
   chromePill: {
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: 7,
-    backgroundColor: '#F1F1F4',
-    borderWidth: 1,
-    borderColor: METRONIC.border,
+    ...partyPageChrome.pill,
   },
   chromePillWarn: {
     backgroundColor: '#FFF8DD',
     borderColor: '#F6C000',
   },
   chromePillText: {
-    fontSize: 9,
-    fontWeight: '700',
-    color: METRONIC.subtle,
-    letterSpacing: 0.35,
+    ...partyPageChrome.pillText,
+    color: Theme.textMutedDemo,
   },
   chromePillTextWarn: {
     color: '#B8860B',
@@ -211,26 +202,21 @@ export const profileHubLayoutStyles = StyleSheet.create({
   },
   tabActionPrimary: {
     flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    height: 40,
-    paddingHorizontal: 12,
-    borderRadius: 9,
-    backgroundColor: METRONIC.text,
+    ...partyPageChrome.ghostBtn,
+    height: Theme.actionBtnHeightRow,
+    minHeight: Theme.actionBtnHeightRow,
+    backgroundColor: Theme.buttonDark,
+    borderColor: Theme.buttonDark,
   },
   tabActionPrimaryText: {
-    fontSize: 12,
-    fontWeight: '600',
-    lineHeight: 16,
-    color: Theme.textOnPrimary,
+    ...partyPageChrome.ghostBtnText,
+    color: Theme.buttonDarkText,
     includeFontPadding: false,
   },
   tabActionIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 9,
+    width: Theme.actionBtnHeightRow,
+    height: Theme.actionBtnHeightRow,
+    borderRadius: Theme.actionBtnRadius,
     borderWidth: 1,
     borderColor: METRONIC.border,
     alignItems: 'center',
@@ -454,20 +440,14 @@ export const profileHubLayoutStyles = StyleSheet.create({
     width: '100%',
   },
   kvLabelStacked: {
-    fontSize: 10,
-    fontWeight: '600',
-    color: METRONIC.muted,
-    textTransform: 'uppercase',
-    letterSpacing: 0.35,
-    lineHeight: 13,
+    ...partyPageChrome.label,
+    lineHeight: 10,
   },
   kvValueStacked: {
-    fontSize: 13,
-    fontWeight: '400',
-    color: METRONIC.text,
+    ...partyPageChrome.value,
     textAlign: 'left',
     width: '100%',
-    lineHeight: 18,
+    lineHeight: 16,
   },
 
   snapshotGridCompact: {
@@ -506,21 +486,20 @@ export const profileHubLayoutStyles = StyleSheet.create({
   },
 
   cardCompact: {
+    ...partyPageChrome.card,
     padding: 10,
     gap: 6,
-    borderRadius: 10,
     width: '100%',
     alignSelf: 'stretch',
   },
   cardTitleCompact: {
-    fontSize: 12,
-    fontWeight: '700',
+    ...partyPageChrome.sectionTitle,
     marginBottom: 0,
-    lineHeight: 16,
+    lineHeight: 12,
   },
   aboutBodyCompact: {
-    fontSize: 11,
-    lineHeight: 16,
+    ...partyPageChrome.hint,
+    lineHeight: 13,
   },
   sectionHeadingCompact: {
     fontSize: 11,
@@ -567,13 +546,16 @@ export const profileHubLayoutStyles = StyleSheet.create({
     flexWrap: 'wrap',
   },
   sectionTitleCompact: {
-    fontSize: 13,
-    lineHeight: 17,
+    fontSize: 8,
+    lineHeight: 11,
+    fontWeight: "600",
+    fontStyle: "italic",
   },
   sectionSubCompact: {
-    fontSize: 10,
-    lineHeight: 14,
+    fontSize: 9,
+    lineHeight: 12,
     marginTop: 1,
+    fontStyle: "italic",
   },
   profileSplitColumn: {
     flexDirection: 'column',

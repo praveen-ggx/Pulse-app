@@ -3,6 +3,21 @@ import type { DocumentShareMetadata, TripMessageRow } from "@/features/chat/type
 const IMAGE_EXT_RE =
   /\.(jpe?g|png|gif|webp|heic|heif|bmp|tif|tiff)(\?|#|$)/i;
 
+const DOC_MESSAGE_TYPES = new Set([
+  "document",
+  "document_share",
+  "document_upload",
+]);
+
+const STORAGE_PATH_KEYS = [
+  "storage_path",
+  "storagePath",
+  "file_path",
+  "filePath",
+  "path",
+  "url",
+] as const;
+
 export type DocumentShareDisplay = {
   documentName: string;
   documentType: string;
@@ -39,43 +54,84 @@ function nameFromSharedContent(content: string | null | undefined): string | nul
   return m?.[1]?.trim() || null;
 }
 
+function asMetaRecord(
+  meta: DocumentShareMetadata | null,
+): Record<string, unknown> | null {
+  if (meta == null || typeof meta !== "object" || Array.isArray(meta)) return null;
+  return meta as unknown as Record<string, unknown>;
+}
+
+export function pickDocumentStoragePath(
+  meta: Record<string, unknown> | null | undefined,
+): string {
+  if (!meta) return "";
+  for (const key of STORAGE_PATH_KEYS) {
+    const v = meta[key];
+    if (typeof v === "string" && v.trim()) return v.trim();
+  }
+  return "";
+}
+
+export function isChatDocumentShareMessage(message: {
+  message_type?: string | null;
+  content?: string | null;
+  metadata?: unknown;
+}): boolean {
+  const type = String(message.message_type ?? "").toLowerCase();
+  if (DOC_MESSAGE_TYPES.has(type)) return true;
+  if (/^Shared document:/i.test(String(message.content ?? "").trim())) return true;
+  const meta = parseDocumentShareMetadata(
+    message as Pick<TripMessageRow, "metadata" | "content">,
+  );
+  return Boolean(pickDocumentStoragePath(asMetaRecord(meta)));
+}
+
 export function isImageDocumentShare(
-  meta: DocumentShareMetadata,
+  meta: DocumentShareMetadata | Record<string, unknown> | null | undefined,
   storagePath: string,
+  documentName?: string,
 ): boolean {
-  const mime = meta.mime_type?.trim().toLowerCase();
-  if (mime?.startsWith("image/")) return true;
-  const combined = `${meta.document_name ?? ""} ${storagePath}`.trim().toLowerCase();
-  return IMAGE_EXT_RE.test(combined);
+  const rec = asMetaRecord((meta ?? null) as DocumentShareMetadata | null) ?? {};
+  const mime = String(rec.mime_type ?? rec.mimeType ?? "")
+    .trim()
+    .toLowerCase();
+  if (mime.startsWith("image/")) return true;
+  const combined = `${String(rec.document_name ?? documentName ?? "")} ${storagePath}`.trim();
+  return IMAGE_EXT_RE.test(combined.toLowerCase());
 }
 
 export function resolveDocumentShareDisplay(
   message: Pick<TripMessageRow, "metadata" | "content">,
 ): DocumentShareDisplay | null {
   const meta = parseDocumentShareMetadata(message);
-  if (!meta) return null;
+  const rec = asMetaRecord(meta);
+  const fromContent = nameFromSharedContent(message.content);
+  const storagePath = pickDocumentStoragePath(rec);
+  if (!meta && !fromContent && !storagePath) return null;
 
-  const storagePath = String(meta.storage_path ?? "").trim();
   const documentName =
-    (meta.document_name && String(meta.document_name).trim()) ||
-    nameFromSharedContent(message.content) ||
+    (rec && String(rec.document_name ?? rec.documentName ?? "").trim()) ||
+    fromContent?.split(" · ")[0]?.trim() ||
     storagePath.split("/").pop() ||
     "Document";
   const documentType =
-    String(meta.document_type ?? "Document").trim() || "Document";
+    String(rec?.document_type ?? rec?.documentType ?? "Document").trim() ||
+    "Document";
+  const mimeType =
+    (rec && String(rec.mime_type ?? rec.mimeType ?? "").trim()) || null;
   const extension =
     extensionFromName(documentName) ||
-    (meta.mime_type?.includes("/")
-      ? meta.mime_type.split("/").pop()?.toUpperCase() ?? ""
+    (mimeType?.includes("/")
+      ? mimeType.split("/").pop()?.toUpperCase() ?? ""
       : "");
 
   return {
     documentName,
     documentType,
     extension,
-    mimeType: meta.mime_type ?? null,
+    mimeType,
     storagePath,
-    isImage: isImageDocumentShare(meta, storagePath),
+    isImage: isImageDocumentShare(rec, storagePath, documentName),
   };
 }
 

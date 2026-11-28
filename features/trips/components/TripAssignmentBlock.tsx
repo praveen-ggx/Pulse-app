@@ -1482,6 +1482,7 @@ export function TripAssignmentBlock({
       vehicleId: string | null,
       extras?: {
         driverName?: string | null;
+        driverPhone?: string | null;
         vehiclePlate?: string | null;
         vehicleType?: string | null;
       },
@@ -1519,13 +1520,42 @@ export function TripAssignmentBlock({
           extras?.vehiclePlate?.trim() ||
           trip.vehicle_display_number?.trim() ||
           null;
+        const phoneToAssign = extras?.driverPhone?.trim()
+          ? formatMobileNumber(extras.driverPhone)
+          : "";
+        let resolvedDriverId = driverId;
+        if (changingDriver && phoneToAssign.length >= 10) {
+          const { error: phoneErr, trip: phoneTrip } = await assignTripDriverByPhone(
+            trip.id,
+            organizationId,
+            phoneToAssign,
+            {
+              driverName: persistDriverName,
+              ...(currentUserId != null
+                ? {
+                    changedBy: currentUserId,
+                    driverIdPrev: trip.driver_id ?? null,
+                    vehicleIdPrev: trip.vehicle_id ?? null,
+                  }
+                : {}),
+            },
+          );
+          if (phoneErr) {
+            showAppAlert("Save failed", phoneErr.message);
+            return false;
+          }
+          resolvedDriverId = phoneTrip?.driver_id ?? driverId;
+        }
         const vehicleIdChanged =
           changingVehicle && vehicleId != null && vehicleId !== trip.vehicle_id;
         const { error } = await updateTripAssignment(
           trip.id,
           {
-            ...(changingDriver && driverId && driverId !== trip.driver_id
-              ? { driver_id: driverId }
+            ...(changingDriver &&
+            phoneToAssign.length < 10 &&
+            resolvedDriverId &&
+            resolvedDriverId !== trip.driver_id
+              ? { driver_id: resolvedDriverId }
               : {}),
             ...(vehicleIdChanged ? { vehicle_id: vehicleId } : {}),
             ...(changingVehicle
@@ -1564,7 +1594,13 @@ export function TripAssignmentBlock({
           tripId: trip.id,
           organizationId,
           patch: {
-            ...(changingDriver ? { driverId, driverDisplayName: nextDriverName } : {}),
+            ...(changingDriver
+              ? {
+                  driverId: resolvedDriverId,
+                  driverDisplayName: nextDriverName,
+                  ...(phoneToAssign ? { driverPhone: phoneToAssign } : {}),
+                }
+              : {}),
             ...(changingVehicle
               ? {
                   ...(vehicleId !== undefined ? { vehicleId } : {}),
@@ -1578,7 +1614,7 @@ export function TripAssignmentBlock({
         setInitialTripForDetail({
           ...trip,
           ...(changingDriver
-            ? { driver_id: driverId, driver_display_name: nextDriverName }
+            ? { driver_id: resolvedDriverId, driver_display_name: nextDriverName }
             : {}),
           ...(changingVehicle
             ? {
@@ -1592,6 +1628,7 @@ export function TripAssignmentBlock({
           driverName: changingDriver
             ? nextDriverName
             : trip.driver_display_name?.trim() || "Driver",
+          ...(changingDriver && phoneToAssign ? { driverPhone: phoneToAssign } : {}),
           vehicleLabel: changingVehicle
             ? nextVehicleLabel
             : trip.vehicle_display_number?.trim() || "Vehicle",
@@ -1604,14 +1641,14 @@ export function TripAssignmentBlock({
         if (opts?.refresh !== false) {
           setTimeout(() => onUpdated(), 800);
         }
-        if (changingDriver && driverId) {
+        if (changingDriver && resolvedDriverId) {
           setActiveDriverIds((prev) => {
             const next = new Set(prev);
             if (trip.driver_id) next.delete(trip.driver_id);
-            next.add(driverId);
+            next.add(resolvedDriverId);
             return next;
           });
-          setPreviewDriverId(driverId);
+          setPreviewDriverId(resolvedDriverId);
         }
         if (changingVehicle) {
           setActiveVehicleIds((prev) => {
@@ -1665,6 +1702,7 @@ export function TripAssignmentBlock({
       vehicleId: string | null,
       extras?: {
         driverName?: string | null;
+        driverPhone?: string | null;
         vehiclePlate?: string | null;
         vehicleType?: string | null;
       },

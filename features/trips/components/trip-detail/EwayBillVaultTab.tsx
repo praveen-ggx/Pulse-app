@@ -613,7 +613,6 @@ export function EwayBillLrStrip({
                   </View>
                 </View>
 
-                <View style={styles.productRow}>
                 <Pressable
                   onPress={() => {
                     if (row.canView) openZoomPreview(row);
@@ -715,7 +714,6 @@ export function EwayBillLrStrip({
                       <Text style={[styles.actionChipLabel, WEB_COPY]}>Upload</Text>
                     </Pressable>
                   ) : null}
-                </View>
                 </View>
 
                 <View style={styles.helperRow}>
@@ -1098,6 +1096,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     paddingBottom: 12,
     minWidth: 0,
+    overflow: "hidden",
   },
   sectionTitle: {
     fontSize: 13,
@@ -1118,6 +1117,7 @@ const styles = StyleSheet.create({
     flex: 1,
     height: "100%",
     minWidth: 0,
+    overflow: "hidden",
     backgroundColor: Theme.cardWhite,
     borderRadius: SHOP.cardRadius,
     borderWidth: 1,
@@ -1179,7 +1179,7 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   productMain: {
-    flex: 1,
+    width: "100%",
     minWidth: 0,
     flexDirection: "row",
     alignItems: "center",
@@ -1212,18 +1212,17 @@ const styles = StyleSheet.create({
   },
   chipRow: {
     flexDirection: "row",
-    // Wrap on narrow cards: four chips do not fit a phone-width card, and
-    // without wrapping Upload was pushed out of view (only Remove showed).
     flexWrap: "wrap",
-    alignItems: "center",
-    flexShrink: 0,
-    gap: 8,
+    alignItems: "stretch",
+    width: "100%",
+    gap: 6,
   },
   actionChip: {
-    flexGrow: 0,
-    flexShrink: 0,
-    minWidth: 72,
-    minHeight: 44,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: "46%",
+    minWidth: 0,
+    minHeight: 40,
     borderRadius: 10,
     borderWidth: 1,
     borderColor: SHOP.hairline,

@@ -15,7 +15,23 @@ import {
   resolveTeamPeerProfiles,
   type TeamDirectConversation,
   type TeamMemberCandidate,
+  type TeamPeerProfileSlice,
 } from "@/features/chat/services/teamChat.service";
+
+function lookupOrphanPeer(
+  raw: unknown,
+  userId: string,
+): TeamPeerProfileSlice | null {
+  if (!raw || !userId) return null;
+  if (raw instanceof Map) {
+    return (raw.get(userId) as TeamPeerProfileSlice | undefined) ?? null;
+  }
+  if (typeof raw !== "object") return null;
+  const rec = raw as Record<string, TeamPeerProfileSlice>;
+  const hit = rec[userId];
+  if (hit && typeof hit === "object" && "fullName" in hit) return hit;
+  return null;
+}
 
 export const teamChatQueryKeys = {
   members: (orgId: string, userId: string) =>
@@ -76,7 +92,14 @@ export function useTeamConversations(enabledOverride?: boolean) {
   }, [conversationsQuery.data, membersById]);
 
   const orphanProfilesQuery = useQuery({
-    queryKey: ["q", "chat-team", "orphan-peers", orgId, userId, orphanPeerIds.join("|")],
+    queryKey: [
+      "q",
+      "chat-team",
+      "orphan-peers-v2",
+      orgId,
+      userId,
+      orphanPeerIds.join("|"),
+    ],
     queryFn: () => resolveTeamPeerProfiles(orphanPeerIds),
     enabled: enabled && orphanPeerIds.length > 0,
     staleTime: 60_000,
@@ -85,28 +108,35 @@ export function useTeamConversations(enabledOverride?: boolean) {
 
   const rows = useMemo(() => {
     const convs = conversationsQuery.data ?? [];
-    const orphans = orphanProfilesQuery.data;
-    return convs.map((c) => {
-      let peer =
-        (c.peerUserId && membersById.get(c.peerUserId)) || null;
-      if (!peer && c.peerUserId) {
-        const orphan = orphans?.get(c.peerUserId);
-        if (orphan) {
-          peer = {
-            userId: c.peerUserId,
-            fullName: orphan.fullName,
-            role: "member",
-            avatarUrl: orphan.avatarUrl,
-            avatarSeed: orphan.avatarSeed,
-          };
+    try {
+      return convs.map((c) => {
+        let peer =
+          (c.peerUserId && membersById.get(c.peerUserId)) || null;
+        if (!peer && c.peerUserId) {
+          const orphan = lookupOrphanPeer(orphanProfilesQuery.data, c.peerUserId);
+          if (orphan) {
+            peer = {
+              userId: c.peerUserId,
+              fullName: orphan.fullName,
+              role: "member",
+              avatarUrl: orphan.avatarUrl,
+              avatarSeed: orphan.avatarSeed,
+            };
+          }
         }
-      }
-      return {
+        return {
+          conversation: c,
+          peer,
+          title: peer?.fullName ?? c.title ?? "Teammate",
+        };
+      });
+    } catch {
+      return convs.map((c) => ({
         conversation: c,
-        peer,
-        title: peer?.fullName ?? c.title ?? "Teammate",
-      };
-    });
+        peer: (c.peerUserId && membersById.get(c.peerUserId)) || null,
+        title: c.title ?? "Teammate",
+      }));
+    }
   }, [conversationsQuery.data, membersById, orphanProfilesQuery.data]);
 
   const invalidate = useCallback(() => {

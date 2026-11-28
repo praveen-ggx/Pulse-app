@@ -27,6 +27,7 @@ type Props = {
    * the sub-category inside "other" is still allowed (same row).
    */
   lockKindSwitch?: boolean;
+  inline?: boolean;
 };
 
 export function DriverExpenseCategorySwitch({

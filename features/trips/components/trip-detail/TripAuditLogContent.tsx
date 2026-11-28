@@ -13,6 +13,7 @@ import {
   vaultChooserSignSource,
   type VaultChooserPreviewSource,
 } from "@/features/trips/components/trip-detail/VaultChooserNotifyRow";
+import { VaultDocThumb } from "@/features/trips/components/trip-detail/VaultDocThumb";
 import { VaultFullDocumentModal } from "@/features/trips/components/trip-detail/VaultFullDocumentModal";
 import {
   formatTripActivityRelativeTime,
@@ -185,13 +186,62 @@ function ActivityUserAvatar({
   );
 }
 
+function ActivityDocThumb({
+  doc,
+  organizationId,
+}: {
+  doc: TripAuditLogDocPreview;
+  organizationId?: string | null;
+}) {
+  const [uri, setUri] = useState<string | null>(null);
+  const fileName =
+    String(doc.fileName ?? "").trim() || doc.storagePath.split("/").pop() || "Document";
+  const pdf = isPdfTripDoc({ fileName, storagePath: doc.storagePath });
+
+  useEffect(() => {
+    let live = true;
+    void signCompliancePreviewUrl({
+      storagePath: doc.storagePath,
+      source: vaultChooserSignSource((doc.source ?? "trip") as VaultChooserPreviewSource),
+      organizationId: doc.organizationId ?? organizationId,
+      entityId: doc.entityId ?? null,
+      docType: doc.docType ?? null,
+    }).then((url) => {
+      if (live) setUri(url);
+    });
+    return () => {
+      live = false;
+    };
+  }, [doc.docType, doc.entityId, doc.organizationId, doc.source, doc.storagePath, organizationId]);
+
+  return (
+    <View style={styles.docThumb}>
+      <VaultDocThumb
+        uri={uri}
+        isPdf={pdf}
+        fileName={fileName}
+        style={styles.docThumbFill}
+        documentKey={doc.storagePath}
+        documentVersion={fileName}
+        sizing="cover"
+      />
+      <View style={styles.docThumbBadge}>
+        <Feather name="eye" size={10} color={Theme.textOnPrimary} />
+        <Text style={styles.docThumbBadgeText}>Preview</Text>
+      </View>
+    </View>
+  );
+}
+
 function TimelineEntryRow({
   entry,
   index,
+  organizationId,
   onOpenPreview,
 }: {
   entry: TripAuditLogEntry;
   index: number;
+  organizationId?: string | null;
   onOpenPreview?: (preview: TripAuditLogDocPreview) => void;
 }) {
   const entrance = useRef(new Animated.Value(0)).current;
@@ -249,12 +299,13 @@ function TimelineEntryRow({
         actionText={actionPhrase(entry)}
         highlightText={entry.headlineTarget}
         detailTitle={detailTitle}
-        detailSubtitle={
-          canPreview
-            ? [detailSubtitle, "Tap to preview"].filter(Boolean).join(" · ")
-            : detailSubtitle
-        }
+        detailSubtitle={detailSubtitle}
         detail={!detailTitle ? entry.detail : undefined}
+        detailMedia={
+          canPreview && entry.preview ? (
+            <ActivityDocThumb doc={entry.preview} organizationId={organizationId} />
+          ) : null
+        }
         timeLabel={relativeTime}
         contextLabel={entry.contextLabel ?? entry.categoryLabel}
         tags={[{ label: entry.categoryLabel }]}
@@ -528,6 +579,7 @@ export function TripAuditLogContent({
                     key={row.key}
                     entry={row.entry}
                     index={entryIndex}
+                    organizationId={organizationId}
                     onOpenPreview={openDocPreview}
                   />
                 );
@@ -984,6 +1036,37 @@ const styles = StyleSheet.create({
   loadingText: {
     fontSize: 11,
     color: METRONIC.muted,
+  },
+  docThumb: {
+    width: "100%",
+    height: 92,
+    borderRadius: 8,
+    overflow: "hidden",
+    backgroundColor: Theme.screenBackground,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: METRONIC.border,
+  },
+  docThumbFill: {
+    width: "100%",
+    height: 92,
+  },
+  docThumbBadge: {
+    position: "absolute",
+    right: 8,
+    bottom: 8,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: "rgba(24, 28, 50, 0.72)",
+  },
+  docThumbBadgeText: {
+    fontSize: 10,
+    fontWeight: "700",
+    color: Theme.textOnPrimary,
+    letterSpacing: 0.2,
   },
   emptyWrap: {
     alignItems: "center",

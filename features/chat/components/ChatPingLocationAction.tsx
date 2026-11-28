@@ -1,11 +1,12 @@
 /**
  * Business / shipper chat action — ping the driver's latest / live location.
- * Reflects online / offline / GPS-needed so the shipper knows what to expect.
+ * Compact Pulse chrome, aligned with the composer rail.
  */
 import Theme from "@/constants/Theme";
+import { partyPageChrome } from "@/features/party/components/partyProfilePageChrome";
 import type { ChatPingPhase } from "@/features/chat/hooks/useChatPingDriverLocation";
-import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { MapPinOff, Radar, WifiOff } from "lucide-react-native";
+import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
 export type ChatPingLocationActionProps = {
   onPress: () => void;
@@ -13,30 +14,61 @@ export type ChatPingLocationActionProps = {
   pingTimedOut: boolean;
   lastCityLabel?: string | null;
   pingPhase?: ChatPingPhase;
+  driverOnline?: boolean | null;
   disabled?: boolean;
 };
 
 function phaseCopy(
   phase: ChatPingPhase,
   lastCityLabel?: string | null,
-): { label: string; tone: "default" | "busy" | "offline" | "warn" | "gps" } {
+): {
+  kicker: string;
+  label: string;
+  hint: string | null;
+  tone: "default" | "busy" | "offline" | "warn" | "gps";
+} {
   switch (phase) {
     case "pinging_online":
-      return { label: "Updating live location…", tone: "busy" };
+      return {
+        kicker: "Live",
+        label: "Pinging",
+        hint: "Waiting for a fix",
+        tone: "busy",
+      };
     case "pinging_offline":
-      return { label: "Driver offline · request sent", tone: "offline" };
+      return {
+        kicker: "Queued",
+        label: "Ping sent",
+        hint: "Driver is offline",
+        tone: "offline",
+      };
     case "gps_needed":
-      return { label: "Ask driver to enable GPS", tone: "gps" };
+      return {
+        kicker: "GPS",
+        label: "Ask to enable",
+        hint: "Location is off",
+        tone: "gps",
+      };
     case "timed_out_offline":
-      return { label: "Driver offline — request sent", tone: "offline" };
+      return {
+        kicker: "Offline",
+        label: "Request sent",
+        hint: "Will update when they come online",
+        tone: "offline",
+      };
     case "timed_out":
-      return { label: "No live fix — try again", tone: "warn" };
+      return {
+        kicker: "Retry",
+        label: "No live fix",
+        hint: "Tap to ping again",
+        tone: "warn",
+      };
     case "idle":
     default:
       return {
-        label: lastCityLabel
-          ? `Ping location · ${lastCityLabel}`
-          : "Ping location",
+        kicker: "Location",
+        label: "Ping",
+        hint: lastCityLabel ? lastCityLabel : "Ask the driver for a live pin",
         tone: "default",
       };
   }
@@ -48,12 +80,14 @@ export function ChatPingLocationAction({
   pingTimedOut,
   lastCityLabel,
   pingPhase,
+  driverOnline = null,
   disabled = false,
 }: ChatPingLocationActionProps) {
   const phase: ChatPingPhase =
     pingPhase ??
     (isPinging ? "pinging_online" : pingTimedOut ? "timed_out" : "idle");
-  const { label, tone } = phaseCopy(phase, lastCityLabel);
+  const { kicker, label, hint, tone } = phaseCopy(phase, lastCityLabel);
+  const live = driverOnline === true && tone === "default";
 
   return (
     <View style={styles.wrap}>
@@ -61,50 +95,59 @@ export function ChatPingLocationAction({
         style={[
           styles.chip,
           tone === "busy" && styles.chipBusy,
-          tone === "offline" && styles.chipOffline,
-          tone === "warn" && styles.chipTimedOut,
-          tone === "gps" && styles.chipGps,
+          tone === "offline" && styles.chipMuted,
+          tone === "warn" && styles.chipWarn,
+          tone === "gps" && styles.chipWarn,
           disabled && styles.chipDisabled,
         ]}
         onPress={onPress}
         disabled={disabled || isPinging}
         activeOpacity={0.8}
         accessibilityRole="button"
-        accessibilityLabel={label}
+        accessibilityLabel={`${label}${hint ? `. ${hint}` : ""}`}
       >
-        <View
-          style={[
-            styles.iconPlate,
-            tone === "offline" && styles.iconPlateOffline,
-            tone === "gps" && styles.iconPlateGps,
-            tone === "warn" && styles.iconPlateWarn,
-          ]}
-        >
+        <View style={styles.iconWell}>
           {tone === "busy" ? (
-            <ActivityIndicator size="small" color={Theme.primary} />
+            <ActivityIndicator
+              size="small"
+              color={Theme.brandBlueInk}
+              style={{ transform: [{ scale: 0.62 }] }}
+            />
           ) : tone === "offline" ? (
-            <WifiOff size={14} color={Theme.textSecondary} strokeWidth={2.4} />
+            <WifiOff size={11} color={Theme.textMutedDemo} strokeWidth={2.2} />
           ) : tone === "gps" ? (
-            <MapPinOff size={14} color={Theme.warning} strokeWidth={2.4} />
+            <MapPinOff size={11} color={Theme.warning} strokeWidth={2.2} />
           ) : (
             <Radar
-              size={14}
-              color={tone === "warn" ? Theme.warning : Theme.primary}
-              strokeWidth={2.4}
+              size={11}
+              color={tone === "warn" ? Theme.warning : Theme.brandBlueInk}
+              strokeWidth={2.2}
             />
           )}
         </View>
-        <Text
-          style={[
-            styles.label,
-            tone === "offline" && styles.labelOffline,
-            tone === "warn" && styles.labelTimedOut,
-            tone === "gps" && styles.labelGps,
-          ]}
-          numberOfLines={1}
-        >
-          {label}
-        </Text>
+        <View style={styles.copy}>
+          <View style={styles.titleRow}>
+            <Text style={styles.kicker} numberOfLines={1}>
+              {kicker}
+            </Text>
+            {live ? <View style={styles.liveDot} /> : null}
+            <Text
+              style={[
+                styles.label,
+                tone === "offline" && styles.labelMuted,
+                (tone === "warn" || tone === "gps") && styles.labelWarn,
+              ]}
+              numberOfLines={1}
+            >
+              {label}
+            </Text>
+          </View>
+          {hint ? (
+            <Text style={styles.hint} numberOfLines={1}>
+              {hint}
+            </Text>
+          ) : null}
+        </View>
       </TouchableOpacity>
     </View>
   );
@@ -113,72 +156,80 @@ export function ChatPingLocationAction({
 const styles = StyleSheet.create({
   wrap: {
     paddingHorizontal: 12,
-    paddingTop: 6,
-    paddingBottom: 2,
+    paddingTop: 8,
+    paddingBottom: 0,
+    backgroundColor: Theme.screenBackground,
   },
   chip: {
-    alignSelf: "flex-start",
     flexDirection: "row",
     alignItems: "center",
+    alignSelf: "stretch",
     gap: 8,
-    maxWidth: "100%",
-    backgroundColor: Theme.brandBlueSoft,
-    borderWidth: 1,
-    borderColor: Theme.brandBlueRing,
-    borderRadius: 999,
-    paddingVertical: 7,
-    paddingHorizontal: 10,
-    paddingRight: 14,
+    minHeight: 36,
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+    backgroundColor: Theme.brandBlueMist,
   },
   chipBusy: {
-    opacity: 0.95,
+    backgroundColor: Theme.brandBlueSoft,
+    borderColor: Theme.brandBlueRing,
   },
-  chipOffline: {
-    backgroundColor: Theme.surface,
+  chipMuted: {
+    backgroundColor: Theme.surfaceForm,
     borderColor: Theme.borderLight,
   },
-  chipTimedOut: {
+  chipWarn: {
     backgroundColor: Theme.warningMuted,
-    borderColor: "rgba(180, 83, 9, 0.35)",
-  },
-  chipGps: {
-    backgroundColor: Theme.warningMuted,
-    borderColor: "rgba(180, 83, 9, 0.4)",
+    borderColor: Theme.borderLight,
   },
   chipDisabled: {
     opacity: 0.45,
   },
-  iconPlate: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: Theme.cardWhite,
+  iconWell: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
     alignItems: "center",
     justifyContent: "center",
+    backgroundColor: Theme.screenBackground,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
   },
-  iconPlateOffline: {
-    backgroundColor: Theme.border,
+  copy: {
+    flex: 1,
+    minWidth: 0,
+    gap: 1,
   },
-  iconPlateGps: {
-    backgroundColor: Theme.cardWhite,
+  titleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
   },
-  iconPlateWarn: {
-    backgroundColor: Theme.cardWhite,
+  kicker: {
+    ...partyPageChrome.label,
+    color: Theme.textMutedDemo,
+  },
+  liveDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: Theme.positive,
   },
   label: {
+    ...partyPageChrome.name,
     flexShrink: 1,
-    fontSize: 12.5,
-    fontWeight: "700",
-    color: Theme.primary,
-    letterSpacing: -0.1,
   },
-  labelOffline: {
-    color: Theme.textSecondary,
+  labelMuted: {
+    color: Theme.textMutedDemo,
+    fontStyle: "italic",
   },
-  labelTimedOut: {
+  labelWarn: {
     color: Theme.warning,
   },
-  labelGps: {
-    color: Theme.warning,
+  hint: {
+    ...partyPageChrome.hint,
   },
 });

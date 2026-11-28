@@ -14,8 +14,12 @@ import {
   WIZARD_PARTY_GRID_COLUMNS_DESKTOP,
   type WizardEntityPickerItem,
 } from "@/components/full-page-wizard";
+import { DocumentDateCalendar } from "@/components/DocumentDateCalendar";
+import { PartyAvatar } from "@/components/PartyAvatar";
+import { FinanceTxnTypography } from "@/constants/FinanceTxnTypography";
 import Theme from "@/constants/Theme";
 import Layout from "@/constants/Layout";
+import { LinearGradient } from "expo-linear-gradient";
 import { useAuth } from "@/contexts/AuthContext";
 import { listDcoSelfParties } from "@/features/dco-self/services/dcoSelfReceivable.service";
 import { listDriverIndieParties } from "@/features/driver-indie/services/driverIndieReceivable.service";
@@ -52,12 +56,13 @@ import {
   ArrowUpDown,
   CalendarDays,
   CheckCircle2,
+  IndianRupee,
   MapPin,
   Navigation,
   Pencil,
   Sparkles,
 } from "lucide-react-native";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   Modal,
   Platform,
@@ -128,11 +133,20 @@ const STEPS: readonly { id: WizardStep; label: string }[] = [
   { id: "review", label: "Confirm" },
 ];
 
-function partyInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "?";
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0] ?? ""}${parts[1][0] ?? ""}`.toUpperCase();
+function StageBody({
+  step,
+  fill,
+  children,
+}: {
+  step: WizardStep;
+  fill?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <View key={step} style={fill ? styles.stageFill : styles.stage}>
+      {children}
+    </View>
+  );
 }
 
 export function DriverLogOfflineTripSheet({
@@ -148,12 +162,14 @@ export function DriverLogOfflineTripSheet({
 }: Props) {
   const { profile } = useAuth();
   const router = useRouter();
-  const { width, height } = useWindowDimensions();
+  const { width } = useWindowDimensions();
   const isWide = width >= Layout.wizardDesktopGridMinWidth;
   const { canTagOfflineParty } = useDriverOperatingModeQuery(profile?.uid ?? null);
   const isIndieBook = book === "driver_indie";
   const partyNoun = isIndieBook ? "customer" : "party";
-  const isEditing = Boolean(editTrip?.id);
+  /** Set when this open is an edit. Create runs only when this stays empty. */
+  const [editingTripId, setEditingTripId] = useState<string | null>(null);
+  const isEditing = Boolean(editingTripId);
 
   const [step, setStep] = useState<WizardStep>("party");
   const [parties, setParties] = useState<PartyChoice[]>([]);
@@ -171,6 +187,8 @@ export function DriverLogOfflineTripSheet({
   const [tripDateYmd, setTripDateYmd] = useState(todayTripDateYmd());
   const [iosDateOpen, setIosDateOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  /** Review is the preview. The write runs only after a second confirm. */
+  const [confirmArmed, setConfirmArmed] = useState(false);
   /** Self trips logged this session before wallet refresh lands. */
   const [sessionSelfByParty, setSessionSelfByParty] = useState<Record<string, number>>(
     {},
@@ -222,10 +240,11 @@ export function DriverLogOfflineTripSheet({
     return n;
   }, [sessionSelfByParty, trips]);
 
-  /** Dense commercial grid — fits the page without a tall empty scroll. */
-  const partyListMaxHeight = Math.max(
-    220,
-    Math.min(360, Math.round(height * (isWide ? 0.36 : 0.38))),
+  const partyColumns = isWide ? WIZARD_PARTY_GRID_COLUMNS_DESKTOP : WIZARD_PARTY_GRID_COLUMNS;
+  /** Hug the customers that exist. A reserved tall list leaves a blank hole. */
+  const partyListMaxHeight = Math.min(
+    isWide ? 280 : 220,
+    Math.max(96, Math.ceil(Math.max(partyItems.length, 1) / partyColumns) * 78),
   );
 
   const reset = useCallback(() => {
@@ -243,6 +262,7 @@ export function DriverLogOfflineTripSheet({
     setTripDateYmd(todayTripDateYmd());
     setIosDateOpen(false);
     setSubmitting(false);
+    setConfirmArmed(false);
   }, []);
 
   const applyEditTrip = useCallback((trip: TripRow) => {
@@ -299,7 +319,7 @@ export function DriverLogOfflineTripSheet({
       });
       return;
     }
-    setIosDateOpen(true);
+    setIosDateOpen((open) => !open);
   }, [tripDateYmd]);
 
   // Drop optimistic session bumps once wallet trips reflect the Self rows.
@@ -357,13 +377,18 @@ export function DriverLogOfflineTripSheet({
   }, [book, profile?.uid]);
 
   useEffect(() => {
-    if (!visible) return;
-    reset();
-    if (editTrip?.id) applyEditTrip(editTrip);
+    if (!visible) {
+      setEditingTripId(null);
+      return;
+    }
+    const id = String(editTrip?.id ?? "").trim();
+    setEditingTripId(id || null);
+    if (id && editTrip) applyEditTrip(editTrip);
+    else reset();
     void loadParties();
-    // Prefer editTrip.id so a parent refresh of the same tip does not wipe in-progress edits.
+    // Keyed by trip id so a parent refresh of the same tip does not restart the draft.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- intentionally keyed by id
-  }, [visible, reset, loadParties, editTrip?.id, applyEditTrip]);
+  }, [visible, editTrip?.id, applyEditTrip, reset, loadParties]);
 
   const openAddParty = useCallback(() => {
     onClose();
@@ -403,6 +428,10 @@ export function DriverLogOfflineTripSheet({
   const canConfirm =
     canContinueParty && canContinueYield && canContinueRoute && !submitting;
 
+  useEffect(() => {
+    setConfirmArmed(false);
+  }, [step, effectivePartyName, yieldAmount, pickup, drop, tripDateYmd]);
+
   const goBack = useCallback(() => {
     if (step === "party") {
       onClose();
@@ -435,9 +464,9 @@ export function DriverLogOfflineTripSheet({
     if (!canConfirm || !profile?.uid) return;
     setSubmitting(true);
     try {
-      if (isEditing && editTrip?.id) {
+      if (editingTripId) {
         const updated = await updateDriverSelfAccountingTrip({
-          tripId: editTrip.id,
+          tripId: editingTripId,
           userId: profile.uid,
           partyName: effectivePartyName,
           partyIdHint: selected?.id ?? partyId,
@@ -457,13 +486,13 @@ export function DriverLogOfflineTripSheet({
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
           () => {},
         );
-        if (updated.linkedMemoSynced || hasMemoBill(editTrip.notes)) {
+        if (updated.linkedMemoSynced || hasMemoBill(editTrip?.notes)) {
           showAppAlert(
             "Tip & memo linked",
             `Party, yield, route, and trip date (${formatMemoDate(tripDateYmdToIso(tripDateYmd))}) updated on the memo bill too.`,
           );
         }
-        onUpdated?.({ tripId: editTrip.id });
+        onUpdated?.({ tripId: editingTripId });
         onClose();
         return;
       }
@@ -532,7 +561,7 @@ export function DriverLogOfflineTripSheet({
     drop,
     dropLat,
     dropLon,
-    editTrip?.id,
+    editingTripId,
     editTrip?.notes,
     effectivePartyName,
     isEditing,
@@ -651,20 +680,34 @@ export function DriverLogOfflineTripSheet({
         primaryLabel={
           submitting
             ? isEditing
-              ? "Saving…"
+              ? "Updating…"
               : "Logging…"
-            : isEditing
-              ? `Save · ₹${yieldAmount.toLocaleString("en-IN")}`
-              : `Confirm & log · ₹${yieldAmount.toLocaleString("en-IN")}`
+            : confirmArmed
+              ? isEditing
+                ? `Update · ₹${yieldAmount.toLocaleString("en-IN")}`
+                : `Log trip · ₹${yieldAmount.toLocaleString("en-IN")}`
+              : isEditing
+                ? "Confirm update"
+                : "Confirm preview"
         }
-        onPrimaryPress={() => void handleSubmit()}
+        onPrimaryPress={() => {
+          if (!confirmArmed) {
+            setConfirmArmed(true);
+            return;
+          }
+          void handleSubmit();
+        }}
         primaryDisabled={!canConfirm}
         loading={submitting}
         primaryTone="ink"
         hint={
           !canConfirm && !submitting
             ? "Finish party, yield, and route first"
-            : "Payment-only · stays off Trips count"
+            : confirmArmed
+              ? `${effectivePartyName} · ₹${yieldAmount.toLocaleString("en-IN")} · ${pickup.trim()} → ${drop.trim()} · ${tripDateLabel}`
+              : isEditing
+                ? "Preview is filled in. Confirm once more to update."
+                : "Preview the trip, then confirm to log it."
         }
       />
     );
@@ -690,6 +733,10 @@ export function DriverLogOfflineTripSheet({
             steps={STEPS}
             currentStepId={step}
             onStepPress={(id) => {
+              if (isEditing) {
+                setStep(id as WizardStep);
+                return;
+              }
               const idx = STEPS.findIndex((s) => s.id === id);
               const cur = STEPS.findIndex((s) => s.id === step);
               if (idx >= 0 && idx <= cur) setStep(id as WizardStep);
@@ -702,7 +749,53 @@ export function DriverLogOfflineTripSheet({
         footer={footer}
       >
         {step === "party" ? (
-          <View style={styles.stepStack}>
+          <StageBody step="party">
+            <LinearGradient
+              colors={[Theme.driverEmeraldDark, Theme.driverEmerald]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.stageHero}
+            >
+              <View style={styles.heroTopRow}>
+                <View style={styles.heroBadge}>
+                  <Sparkles size={11} color="#ecfdf5" strokeWidth={2.4} />
+                  <Text style={styles.heroBadgeText}>
+                    {isEditing ? "Edit trip" : "Self-Managed"}
+                  </Text>
+                </View>
+                <Text style={styles.heroTripCount}>
+                  {selfTripsOnPage} on book
+                </Text>
+              </View>
+              <Text style={styles.heroTitle}>
+                {isIndieBook ? "Who owes this trip?" : "Who is this billed to?"}
+              </Text>
+              <Text style={styles.heroSub}>
+                Receivable only · stays off Assigned Trips
+              </Text>
+            </LinearGradient>
+
+            <View style={styles.surfaceCard}>
+              <Text style={styles.kicker}>
+                {isIndieBook ? "Customer" : "Party"}
+              </Text>
+              <TextInput
+                value={partyName}
+                onChangeText={(t) => {
+                  setPartyName(t);
+                  if (!selected || t.trim() !== selected.name) setPartyId(null);
+                }}
+                placeholder="e.g. Godrej India"
+                placeholderTextColor={Theme.textMuted}
+                style={[fullPageWizardStyles.wizardFieldInput, styles.searchInput]}
+                autoCapitalize="words"
+              />
+              <Text style={styles.metaLine}>
+                {isEditing
+                  ? "Name is filled from this trip. Change it, or pick another below."
+                  : "Type a name, or pick a saved row."}
+              </Text>
+            </View>
             {showPartySearch ? (
               <TextInput
                 value={partySearch}
@@ -715,155 +808,191 @@ export function DriverLogOfflineTripSheet({
                 clearButtonMode="while-editing"
               />
             ) : null}
-            <WizardEntityPicker
-              title={isIndieBook ? "Your customers" : "Your parties"}
-              totalCount={parties.length}
-              items={partyItems}
-              loading={loadingParties}
-              selectedId={partyId}
-              onSelect={selectParty}
-              onAdd={canTagOfflineParty ? openAddParty : undefined}
-              addLabel={isIndieBook ? "+ Add customer" : "+ Add party"}
-              emptyMessage={
-                partySearch.trim()
-                  ? "No match."
-                  : isIndieBook
-                    ? "No customers yet. Add one to continue."
-                    : "No parties yet. Add one to continue."
-              }
-              listMaxHeight={partyListMaxHeight}
-              columns={isWide ? WIZARD_PARTY_GRID_COLUMNS_DESKTOP : WIZARD_PARTY_GRID_COLUMNS}
-              embedded
-              footerHint={
-                selfTripsOnPage > 0
-                  ? `+${selfTripsOnPage} offline accounting tip${selfTripsOnPage === 1 ? "" : "s"} — not in Trips count`
-                  : "Trips = operational. +N self = offline accounting tips only."
-              }
-            />
-            {!partyId ? (
-              <View style={styles.typePartyBlock}>
-                <Text style={styles.typePartyLabel}>
-                  {isIndieBook ? "New customer name" : "New party name"}
-                </Text>
-                <TextInput
-                  value={partyName}
-                  onChangeText={(t) => {
-                    setPartyName(t);
-                    setPartyId(null);
-                  }}
-                  placeholder="e.g. Godrej India"
-                  placeholderTextColor={Theme.textMuted}
-                  style={[fullPageWizardStyles.wizardFieldInput, styles.searchInput]}
-                  autoCapitalize="words"
-                />
-              </View>
-            ) : null}
-          </View>
+            <View style={styles.surfaceCardTight}>
+              <WizardEntityPicker
+                title={isIndieBook ? "Your customers" : "Your parties"}
+                totalCount={parties.length}
+                items={partyItems}
+                loading={loadingParties && parties.length === 0}
+                selectedId={partyId}
+                onSelect={selectParty}
+                onAdd={canTagOfflineParty ? openAddParty : undefined}
+                addLabel={isIndieBook ? "+ Add customer" : "+ Add party"}
+                emptyMessage={
+                  partySearch.trim()
+                    ? "No match."
+                    : isIndieBook
+                      ? "No saved customers yet. Type a name above."
+                      : "No saved parties yet. Type a name above."
+                }
+                listMaxHeight={partyListMaxHeight}
+                columns={partyColumns}
+                embedded
+                footerHint={
+                  selfTripsOnPage > 0
+                    ? `${selfTripsOnPage} self-managed ${selfTripsOnPage === 1 ? "tip" : "tips"} already on this book`
+                    : null
+                }
+              />
+            </View>
+          </StageBody>
         ) : null}
 
         {step === "yield" ? (
-          <View style={styles.saleKeypadWrap}>
-            <WizardNumericKeypadFlow
-              compact
-              fields={[
-                {
-                  id: "yield",
-                  label: "Yield",
-                  rawValue: yieldRaw,
-                  onRawValueChange: setYieldRaw,
-                },
-              ]}
-              partyPreview={{
-                name: effectivePartyName || "Party",
-                subtitle: selected?.phone?.trim() || "Self receivable",
-                entityType: "client",
-              }}
-              onPartyPress={() => setStep("party")}
-              prefix="₹"
-              showDecimal={false}
-              hint="Opens receivable against this party"
-            />
-          </View>
+          <StageBody step="yield" fill>
+            <LinearGradient
+              colors={[Theme.driverEmeraldDark, Theme.driverEmerald]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.yieldHero}
+            >
+              <View style={styles.heroTopRow}>
+                <View style={styles.heroBadge}>
+                  <IndianRupee size={11} color="#ecfdf5" strokeWidth={2.4} />
+                  <Text style={styles.heroBadgeText}>Yield billed</Text>
+                </View>
+                <Pressable onPress={() => setStep("party")} hitSlop={8}>
+                  <Text style={styles.heroTripCount} numberOfLines={1}>
+                    {effectivePartyName || partyNoun}
+                  </Text>
+                </Pressable>
+              </View>
+              <View style={styles.heroAmountRow}>
+                <Text style={styles.heroRupee}>₹</Text>
+                <Text
+                  style={styles.heroAmount}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.7}
+                >
+                  {yieldAmount > 0 ? yieldAmount.toLocaleString("en-IN") : "0"}
+                </Text>
+              </View>
+              <Text style={styles.heroSub}>
+                Opens a receivable against this {partyNoun}
+              </Text>
+            </LinearGradient>
+            <View style={styles.saleKeypadWrap}>
+              <WizardNumericKeypadFlow
+                compact
+                fields={[
+                  {
+                    id: "yield",
+                    label: "Yield",
+                    rawValue: yieldRaw,
+                    onRawValueChange: setYieldRaw,
+                  },
+                ]}
+                partyPreview={{
+                  name: effectivePartyName || "Party",
+                  subtitle: selected?.phone?.trim() || "Self receivable",
+                  entityType: "client",
+                }}
+                onPartyPress={() => setStep("party")}
+                prefix="₹"
+                showDecimal={false}
+                hint="Receivable · not fleet pay"
+              />
+            </View>
+          </StageBody>
         ) : null}
 
         {step === "route" ? (
-          <View style={styles.stepStack}>
+          <StageBody step="route">
             {priorItems.length > 0 ? (
               <WizardPriorSelections items={priorItems} compact />
             ) : null}
-            <View style={styles.routeStack}>
-              <LocationSearchField
-                label="Pickup"
-                placeholder="Search pickup"
-                value={pickup}
-                onChangeText={(v) => {
-                  setPickup(v);
-                  setPickupLat(null);
-                  setPickupLon(null);
-                }}
-                onSelectPlace={(name, coords) => {
-                  setPickup(name);
-                  const { lat, lon } = coordsOrUnset(coords);
-                  setPickupLat(lat);
-                  setPickupLon(lon);
-                }}
-                leadingIcon={
-                  <MapPin size={15} color={Theme.textRouteCard} strokeWidth={2} />
-                }
-                presentation="desktopShell"
-                compact
-              />
-              <View style={styles.swapRow}>
+            <View style={styles.journeyCard}>
+              <Text style={styles.kicker}>Route</Text>
+              <View style={styles.journeyRow}>
+                <View style={styles.journeyCol}>
+                  <Text style={styles.journeyKicker}>From</Text>
+                  <LocationSearchField
+                    label="Pickup"
+                    placeholder="Search pickup"
+                    value={pickup}
+                    onChangeText={(v) => {
+                      setPickup(v);
+                      setPickupLat(null);
+                      setPickupLon(null);
+                    }}
+                    onSelectPlace={(name, coords) => {
+                      setPickup(name);
+                      const { lat, lon } = coordsOrUnset(coords);
+                      setPickupLat(lat);
+                      setPickupLon(lon);
+                    }}
+                    leadingIcon={
+                      <MapPin size={14} color={Theme.driverEmerald} strokeWidth={2} />
+                    }
+                    presentation="desktopShell"
+                    compact
+                  />
+                </View>
                 <Pressable
                   onPress={swapRoute}
-                  style={styles.swapBtn}
+                  style={styles.swapPill}
                   accessibilityRole="button"
                   accessibilityLabel="Swap pickup and drop"
                 >
-                  <ArrowUpDown size={13} color={Theme.textRouteCard} strokeWidth={2.4} />
+                  <ArrowUpDown size={13} color={Theme.driverEmerald} strokeWidth={2.4} />
                 </Pressable>
+                <View style={[styles.journeyCol, styles.journeyColEnd]}>
+                  <Text style={[styles.journeyKicker, styles.journeyEnd]}>To</Text>
+                  <LocationSearchField
+                    label="Drop"
+                    placeholder="Search drop"
+                    value={drop}
+                    onChangeText={(v) => {
+                      setDrop(v);
+                      setDropLat(null);
+                      setDropLon(null);
+                    }}
+                    onSelectPlace={(name, coords) => {
+                      setDrop(name);
+                      const { lat, lon } = coordsOrUnset(coords);
+                      setDropLat(lat);
+                      setDropLon(lon);
+                    }}
+                    leadingIcon={
+                      <Navigation size={14} color={Theme.driverEmerald} strokeWidth={2} />
+                    }
+                    presentation="desktopShell"
+                    compact
+                  />
+                </View>
               </View>
-              <LocationSearchField
-                label="Drop"
-                placeholder="Search drop"
-                value={drop}
-                onChangeText={(v) => {
-                  setDrop(v);
-                  setDropLat(null);
-                  setDropLon(null);
-                }}
-                onSelectPlace={(name, coords) => {
-                  setDrop(name);
-                  const { lat, lon } = coordsOrUnset(coords);
-                  setDropLat(lat);
-                  setDropLon(lon);
-                }}
-                leadingIcon={
-                  <Navigation size={15} color={Theme.textRouteCard} strokeWidth={2} />
-                }
-                presentation="desktopShell"
-                compact
-              />
             </View>
 
             <Pressable
               onPress={openTripDatePicker}
-              style={styles.dateBtn}
+              style={styles.dateCard}
               accessibilityRole="button"
               accessibilityLabel="Choose trip date"
             >
               <View style={styles.dateBtnIcon}>
-                <CalendarDays size={15} color={Theme.driverEmerald} strokeWidth={2.4} />
+                <CalendarDays size={14} color={Theme.driverEmerald} strokeWidth={2.4} />
               </View>
               <View style={styles.dateBtnCopy}>
-                <Text style={styles.dateBtnLabel}>Trip date</Text>
-                <Text style={styles.dateBtnValue}>{tripDateLabel}</Text>
-                <Text style={styles.dateBtnHint}>
-                  Used on the memo bill · linked to this tip
-                </Text>
+                <Text style={styles.kicker}>Trip date</Text>
+                <Text style={styles.partyName}>{tripDateLabel}</Text>
+                <Text style={styles.metaLine}>Linked to the memo bill</Text>
               </View>
-              <Pencil size={13} color={Theme.textMuted} strokeWidth={2.4} />
+              <Pencil size={12} color={Theme.textMuted} strokeWidth={2.4} />
             </Pressable>
+            {Platform.OS === "web" && iosDateOpen ? (
+              <View style={styles.webDateCard}>
+                <DocumentDateCalendar
+                  selectedIso={tripDateYmd}
+                  maxDate={todayTripDateYmd()}
+                  onSelect={(iso) => {
+                    const ymd = normalizeTripDateYmd(iso);
+                    if (ymd) setTripDateYmd(ymd);
+                    setIosDateOpen(false);
+                  }}
+                />
+              </View>
+            ) : null}
             {Platform.OS === "ios" && iosDateOpen ? (
               <View style={styles.iosDateWrap}>
                 <DateTimePicker
@@ -886,144 +1015,107 @@ export function DriverLogOfflineTripSheet({
                 </Pressable>
               </View>
             ) : null}
-
-            {pickup.trim() && drop.trim() ? (
-              <Pressable
-                onPress={() => setStep("review")}
-                style={styles.previewRow}
-                accessibilityRole="button"
-                accessibilityLabel="Open confirm preview"
-              >
-                <Text style={styles.previewText} numberOfLines={3}>
-                  {effectivePartyName} · ₹{yieldAmount.toLocaleString("en-IN")}
-                  {"\n"}
-                  {pickup.trim()} → {drop.trim()}
-                  {"\n"}
-                  {tripDateLabel}
-                </Text>
-                <View style={styles.previewCta}>
-                  <Text style={styles.previewCtaText}>Preview</Text>
-                  <ArrowRight size={12} color={Theme.driverEmerald} strokeWidth={2.6} />
-                </View>
-              </Pressable>
-            ) : null}
-          </View>
+          </StageBody>
         ) : null}
 
         {step === "review" ? (
-          <View style={styles.reviewStack}>
-            <View style={styles.reviewHero}>
-              <View style={styles.reviewHeroGlow} />
-              <View style={styles.reviewBadgeRow}>
-                <View style={styles.reviewBadge}>
-                  <Sparkles size={12} color={Theme.driverEmerald} strokeWidth={2.4} />
-                  <Text style={styles.reviewBadgeText}>
-                    {isEditing
-                      ? isIndieBook
-                        ? "Edit Self-Managed trip"
-                        : "Edit Self tip"
-                      : isIndieBook
-                        ? "Self-Managed"
-                        : "Self tip · payment only"}
+          <StageBody step="review">
+            <LinearGradient
+              colors={[Theme.driverEmeraldDark, Theme.driverEmerald]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.stageHero}
+            >
+              <View style={styles.heroTopRow}>
+                <View style={styles.heroBadge}>
+                  <Sparkles size={11} color="#ecfdf5" strokeWidth={2.4} />
+                  <Text style={styles.heroBadgeText}>
+                    {isEditing ? "Confirm update" : "Confirm trip"}
                   </Text>
                 </View>
-                <Text style={styles.reviewBadgeMuted}>Not in Assigned Trips</Text>
+                <Text style={styles.heroTripCount}>Off Assigned Trips</Text>
               </View>
-
-              <View style={styles.reviewPartyRow}>
-                <View style={styles.reviewAvatar}>
-                  <Text style={styles.reviewAvatarText}>
-                    {partyInitials(effectivePartyName || "?")}
-                  </Text>
-                </View>
-                <View style={styles.reviewPartyMeta}>
-                  <Text style={styles.reviewPartyLabel}>
-                    {isIndieBook ? "Tagged customer" : "Tagged party"}
-                  </Text>
-                  <Text style={styles.reviewPartyName} numberOfLines={2}>
-                    {effectivePartyName || "—"}
-                  </Text>
-                  <Text style={styles.reviewPartySub} numberOfLines={1}>
-                    {selected?.phone?.trim() ||
-                      (isIndieBook ? "Indie receivables book" : "DCO Self book")}
-                  </Text>
-                </View>
-                <Pressable
-                  onPress={() => setStep("party")}
-                  style={styles.reviewEditChip}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Edit ${partyNoun}`}
+              <View style={styles.heroAmountRow}>
+                <Text style={styles.heroRupee}>₹</Text>
+                <Text
+                  style={styles.heroAmount}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.7}
                 >
-                  <Pencil size={12} color={Theme.textSecondary} strokeWidth={2.4} />
-                </Pressable>
-              </View>
-
-              <View style={styles.reviewYieldCard}>
-                <Text style={styles.reviewYieldLabel}>Yield billed</Text>
-                <Text style={styles.reviewYieldValue}>
-                  ₹{yieldAmount.toLocaleString("en-IN")}
+                  {yieldAmount.toLocaleString("en-IN")}
                 </Text>
-                <Pressable
-                  onPress={() => setStep("yield")}
-                  hitSlop={8}
-                  accessibilityRole="button"
-                  accessibilityLabel="Edit yield"
-                >
-                  <Text style={styles.reviewEditLink}>Adjust yield</Text>
-                </Pressable>
               </View>
-            </View>
+              <Text style={styles.heroSub}>
+                {effectivePartyName || partyNoun} · receivable
+              </Text>
+            </LinearGradient>
 
-            <View style={styles.reviewRouteCard}>
-              <Text style={styles.reviewRouteTitle}>Route snapshot</Text>
-              <View style={styles.reviewRouteLine}>
-                <View style={[styles.reviewDot, styles.reviewDotPickup]} />
-                <View style={styles.reviewRouteCopy}>
-                  <Text style={styles.reviewRouteKind}>Pickup</Text>
-                  <Text style={styles.reviewRoutePlace} numberOfLines={2}>
+            <Pressable
+              onPress={() => setStep("party")}
+              style={styles.partyRow}
+              accessibilityRole="button"
+              accessibilityLabel={`Edit ${partyNoun}`}
+            >
+              <PartyAvatar
+                name={effectivePartyName || "?"}
+                entityType="client"
+                initialsColorSeed={partyId || effectivePartyName || "customer"}
+                size={32}
+                shape="rounded"
+              />
+              <View style={styles.partyMid}>
+                <Text style={styles.partyName} numberOfLines={1}>
+                  {effectivePartyName || "—"}
+                </Text>
+                <Text style={styles.metaLine} numberOfLines={1}>
+                  {selected?.phone?.trim() ||
+                    (isIndieBook ? "Indie receivables" : "DCO Self book")}
+                </Text>
+              </View>
+              <Pencil size={12} color={Theme.driverEmerald} strokeWidth={2.3} />
+            </Pressable>
+
+            <Pressable
+              onPress={() => setStep("route")}
+              style={styles.journeyCard}
+              accessibilityRole="button"
+              accessibilityLabel="Edit route"
+            >
+              <Text style={styles.kicker}>Route</Text>
+              <View style={styles.previewJourney}>
+                <View style={styles.journeyCol}>
+                  <Text style={styles.journeyKicker}>From</Text>
+                  <Text style={styles.routePlace} numberOfLines={2}>
                     {pickup.trim() || "—"}
                   </Text>
                 </View>
-              </View>
-              <View style={styles.reviewRouteConnector} />
-              <View style={styles.reviewRouteLine}>
-                <View style={[styles.reviewDot, styles.reviewDotDrop]} />
-                <View style={styles.reviewRouteCopy}>
-                  <Text style={styles.reviewRouteKind}>Drop</Text>
-                  <Text style={styles.reviewRoutePlace} numberOfLines={2}>
+                <View style={styles.routeArrow}>
+                  <View style={styles.routeRail} />
+                  <ArrowRight size={14} color={Theme.driverEmerald} strokeWidth={2.4} />
+                  <View style={styles.routeRail} />
+                </View>
+                <View style={[styles.journeyCol, styles.journeyColEnd]}>
+                  <Text style={[styles.journeyKicker, styles.journeyEnd]}>To</Text>
+                  <Text style={[styles.routePlace, styles.journeyEnd]} numberOfLines={2}>
                     {drop.trim() || "—"}
                   </Text>
                 </View>
               </View>
-              <Pressable
-                onPress={() => setStep("route")}
-                style={styles.reviewDateRow}
-                accessibilityRole="button"
-                accessibilityLabel="Edit trip date"
-              >
-                <CalendarDays size={13} color={Theme.driverEmerald} strokeWidth={2.4} />
-                <Text style={styles.reviewDateText}>Trip date · {tripDateLabel}</Text>
-                <Text style={styles.reviewEditLink}>Change</Text>
-              </Pressable>
-              <Pressable
-                onPress={() => setStep("route")}
-                style={styles.reviewRouteEdit}
-                accessibilityRole="button"
-                accessibilityLabel="Edit route"
-              >
-                <MapPin size={12} color={Theme.driverEmerald} strokeWidth={2.4} />
-                <Text style={styles.reviewEditLink}>Edit route</Text>
-              </Pressable>
-            </View>
+              <View style={styles.datePreview}>
+                <CalendarDays size={12} color={Theme.driverEmerald} strokeWidth={2.4} />
+                <Text style={styles.metaLine}>{tripDateLabel}</Text>
+                <Text style={styles.editLink}>Change</Text>
+              </View>
+            </Pressable>
 
-            <View style={styles.reviewFootnote}>
-              <CheckCircle2 size={14} color={Theme.driverEmerald} strokeWidth={2.4} />
-              <Text style={styles.reviewFootnoteText}>
-                Opens a receivable against this {partyNoun}. Memo bill stays linked to
-                party, yield, route, and this trip date.
+            <View style={styles.footnoteRow}>
+              <CheckCircle2 size={13} color={Theme.driverEmerald} strokeWidth={2.4} />
+              <Text style={styles.footnote}>
+                Memo stays linked to {partyNoun}, yield, route, and this date.
               </Text>
             </View>
-          </View>
+          </StageBody>
         ) : null}
       </FullPageWizardShell>
     </Modal>
@@ -1031,47 +1123,162 @@ export function DriverLogOfflineTripSheet({
 }
 
 const styles = StyleSheet.create({
-  stepStack: {
+  stage: {
     width: "100%",
     gap: 10,
   },
-  searchInput: {
-    minHeight: 40,
-    paddingVertical: 8,
-    fontSize: 14,
+  stageFill: {
+    flex: 1,
+    minHeight: 0,
+    width: "100%",
+    gap: 10,
   },
-  typePartyBlock: {
+  stageHero: {
+    borderRadius: 18,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+    gap: 6,
+    overflow: "hidden",
+  },
+  yieldHero: {
+    borderRadius: 18,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    gap: 4,
+    overflow: "hidden",
+  },
+  heroTopRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  heroBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    backgroundColor: "rgba(255,255,255,0.14)",
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  heroBadgeText: {
+    ...FinanceTxnTypography.chatFilterPill,
+    color: "rgba(236,253,245,0.95)",
+  },
+  heroTripCount: {
+    ...FinanceTxnTypography.dateLine,
+    color: "rgba(167,243,208,0.9)",
+  },
+  heroTitle: {
+    fontSize: 13,
+    fontWeight: "600",
+    fontStyle: "italic",
+    color: "#ffffff",
+    letterSpacing: -0.2,
+  },
+  heroSub: {
+    ...FinanceTxnTypography.dateLine,
+    color: "rgba(167,243,208,0.88)",
+  },
+  heroAmountRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 2,
+  },
+  heroRupee: {
+    fontSize: 16,
+    fontWeight: "600",
+    fontStyle: "italic",
+    color: "rgba(255,255,255,0.88)",
+    marginTop: 2,
+  },
+  heroAmount: {
+    fontSize: 28,
+    fontWeight: "600",
+    fontStyle: "italic",
+    letterSpacing: -0.6,
+    color: "#ffffff",
+    lineHeight: 32,
+    flexShrink: 1,
+  },
+  surfaceCard: {
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+    backgroundColor: Theme.cardWhite,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     gap: 6,
   },
-  typePartyLabel: {
-    fontSize: 10,
-    fontWeight: "700",
-    letterSpacing: 0.4,
-    textTransform: "uppercase",
-    color: Theme.textMuted,
+  surfaceCardTight: {
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+    backgroundColor: Theme.cardWhite,
+    overflow: "hidden",
   },
-  /** Same fill contract as Attribution / Create Trip sale step. */
+  kicker: {
+    ...FinanceTxnTypography.fieldLabel,
+  },
+  metaLine: {
+    ...FinanceTxnTypography.dateLine,
+  },
+  searchInput: {
+    minHeight: 38,
+    paddingVertical: 6,
+    fontSize: 13,
+  },
   saleKeypadWrap: {
     flex: 1,
     minHeight: 0,
     width: "100%",
   },
-  routeStack: {
-    width: "100%",
+  journeyCard: {
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+    backgroundColor: Theme.cardWhite,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     gap: 8,
   },
-  dateBtn: {
-    marginTop: 2,
+  journeyRow: {
+    gap: 8,
+  },
+  journeyCol: {
+    minWidth: 0,
+    gap: 4,
+  },
+  journeyColEnd: {
+    alignItems: "stretch",
+  },
+  journeyKicker: {
+    ...FinanceTxnTypography.fieldLabel,
+  },
+  journeyEnd: {
+    textAlign: "right",
+  },
+  swapPill: {
+    alignSelf: "center",
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: Theme.driverEmeraldMuted,
+  },
+  dateCard: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
     paddingHorizontal: 12,
-    paddingVertical: 12,
-    borderRadius: 12,
-    backgroundColor: Theme.surfaceLight,
+    paddingVertical: 10,
+    borderRadius: 16,
+    backgroundColor: Theme.cardWhite,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: Theme.borderLight,
-    minHeight: 56,
+    minHeight: 52,
   },
   dateBtnIcon: {
     width: 32,
@@ -1086,27 +1293,18 @@ const styles = StyleSheet.create({
     minWidth: 0,
     gap: 1,
   },
-  dateBtnLabel: {
-    fontSize: 10,
-    fontWeight: "700",
-    letterSpacing: 0.3,
-    textTransform: "uppercase",
-    color: Theme.textMuted,
-  },
-  dateBtnValue: {
-    fontSize: 15,
-    fontWeight: "700",
-    color: Theme.textPrimaryDark,
-  },
-  dateBtnHint: {
-    fontSize: 11,
-    color: Theme.textMuted,
-    marginTop: 1,
+  webDateCard: {
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+    backgroundColor: Theme.cardWhite,
+    paddingHorizontal: 8,
+    paddingVertical: 8,
   },
   iosDateWrap: {
-    borderRadius: 12,
+    borderRadius: 16,
     overflow: "hidden",
-    backgroundColor: Theme.surfaceLight,
+    backgroundColor: Theme.cardWhite,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: Theme.borderLight,
   },
@@ -1118,276 +1316,75 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   iosDateDoneText: {
-    fontSize: 14,
-    fontWeight: "700",
+    ...FinanceTxnTypography.partyTitle,
     color: Theme.driverEmerald,
   },
-  reviewDateRow: {
-    marginTop: 10,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    paddingTop: 10,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: Theme.borderLight,
-  },
-  reviewDateText: {
-    flex: 1,
-    minWidth: 0,
-    fontSize: 13,
-    fontWeight: "700",
-    color: Theme.textPrimaryDark,
-  },
-  swapRow: {
-    alignItems: "center",
-    height: 28,
-    justifyContent: "center",
-  },
-  swapBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: Theme.surfaceLight,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: Theme.borderLight,
-  },
-  previewRow: {
-    marginTop: 4,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 10,
-    backgroundColor: Theme.surfaceLight,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: Theme.borderLight,
+  partyRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+    backgroundColor: Theme.cardWhite,
   },
-  previewText: {
+  partyMid: {
     flex: 1,
     minWidth: 0,
-    fontSize: 12,
-    fontWeight: "600",
-    lineHeight: 17,
-    color: Theme.textSecondary,
+    gap: 2,
   },
-  previewCta: {
+  partyName: {
+    ...FinanceTxnTypography.partyTitle,
+  },
+  previewJourney: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    minWidth: 0,
+  },
+  routePlace: {
+    ...FinanceTxnTypography.partyTitle,
+    textTransform: "none",
+  },
+  routeArrow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
+    flexShrink: 0,
+    paddingTop: 8,
   },
-  previewCtaText: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: Theme.driverEmerald,
-  },
-  reviewStack: {
-    width: "100%",
-    gap: 12,
-  },
-  reviewHero: {
-    borderRadius: 16,
-    padding: 16,
-    backgroundColor: Theme.accentBrownWash,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: Theme.accentBrownBorder,
-    overflow: "hidden",
-    gap: 14,
-  },
-  reviewHeroGlow: {
-    position: "absolute",
-    top: -40,
-    right: -20,
-    width: 140,
-    height: 140,
-    borderRadius: 70,
-    backgroundColor: Theme.accentGoldMuted,
-  },
-  reviewBadgeRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-  },
-  reviewBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 999,
-    backgroundColor: "rgba(255,255,255,0.72)",
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: Theme.accentBrownBorder,
-  },
-  reviewBadgeText: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: Theme.accentBrownDeep,
-  },
-  reviewBadgeMuted: {
-    fontSize: 10,
-    fontWeight: "600",
-    color: Theme.textMuted,
-  },
-  reviewPartyRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-  },
-  reviewAvatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: Theme.driverEmerald,
-  },
-  reviewAvatarText: {
-    fontSize: 15,
-    fontWeight: "800",
-    color: Theme.buttonDarkText,
-    letterSpacing: 0.4,
-  },
-  reviewPartyMeta: {
-    flex: 1,
-    minWidth: 0,
-    gap: 2,
-  },
-  reviewPartyLabel: {
-    fontSize: 10,
-    fontWeight: "700",
-    letterSpacing: 0.4,
-    textTransform: "uppercase",
-    color: Theme.textMuted,
-  },
-  reviewPartyName: {
-    fontSize: 18,
-    fontWeight: "800",
-    letterSpacing: -0.3,
-    color: Theme.textPrimary,
-  },
-  reviewPartySub: {
-    fontSize: 12,
-    fontWeight: "500",
-    color: Theme.textSecondary,
-  },
-  reviewEditChip: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "rgba(255,255,255,0.8)",
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: Theme.borderLight,
-  },
-  reviewYieldCard: {
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    backgroundColor: "rgba(255,255,255,0.78)",
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: Theme.borderLight,
-    gap: 2,
-  },
-  reviewYieldLabel: {
-    fontSize: 10,
-    fontWeight: "700",
-    letterSpacing: 0.35,
-    textTransform: "uppercase",
-    color: Theme.textMuted,
-  },
-  reviewYieldValue: {
-    fontSize: 28,
-    fontWeight: "800",
-    letterSpacing: -0.6,
-    color: Theme.negative,
-  },
-  reviewEditLink: {
-    marginTop: 4,
-    fontSize: 12,
-    fontWeight: "700",
-    color: Theme.driverEmerald,
-  },
-  reviewRouteCard: {
-    borderRadius: 14,
-    padding: 14,
-    backgroundColor: Theme.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: Theme.borderLight,
-    gap: 8,
-  },
-  reviewRouteTitle: {
-    fontSize: 11,
-    fontWeight: "700",
-    letterSpacing: 0.35,
-    textTransform: "uppercase",
-    color: Theme.textMuted,
-    marginBottom: 2,
-  },
-  reviewRouteLine: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 10,
-  },
-  reviewDot: {
+  routeRail: {
     width: 10,
-    height: 10,
-    borderRadius: 5,
-    marginTop: 4,
-  },
-  reviewDotPickup: {
-    backgroundColor: Theme.driverEmerald,
-  },
-  reviewDotDrop: {
-    backgroundColor: Theme.accentBrown,
-  },
-  reviewRouteCopy: {
-    flex: 1,
-    minWidth: 0,
-    gap: 1,
-  },
-  reviewRouteKind: {
-    fontSize: 10,
-    fontWeight: "700",
-    color: Theme.textMuted,
-    textTransform: "uppercase",
-    letterSpacing: 0.3,
-  },
-  reviewRoutePlace: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: Theme.textPrimary,
-    lineHeight: 19,
-  },
-  reviewRouteConnector: {
-    marginLeft: 4,
-    width: 2,
-    height: 12,
-    borderRadius: 1,
+    height: StyleSheet.hairlineWidth,
     backgroundColor: Theme.borderLight,
   },
-  reviewRouteEdit: {
+  datePreview: {
     marginTop: 4,
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
+    paddingTop: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: Theme.borderLight,
   },
-  reviewFootnote: {
+  editLink: {
+    marginLeft: "auto",
+    ...FinanceTxnTypography.tripId,
+    color: Theme.driverEmerald,
+  },
+  footnoteRow: {
     flexDirection: "row",
     alignItems: "flex-start",
     gap: 8,
     paddingHorizontal: 4,
   },
-  reviewFootnoteText: {
+  footnote: {
     flex: 1,
     minWidth: 0,
-    fontSize: 12,
-    lineHeight: 17,
-    fontWeight: "500",
-    color: Theme.textSecondary,
+    ...FinanceTxnTypography.dateLine,
+    textTransform: "none",
+    letterSpacing: 0.2,
   },
 });

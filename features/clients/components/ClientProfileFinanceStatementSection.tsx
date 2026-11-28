@@ -6,6 +6,7 @@
  * Aging cards toggle-filter open AR trips + related ledger rows.
  */
 import Theme from "@/constants/Theme";
+import { partyPageChrome } from "@/features/party/components/partyProfilePageChrome";
 import {
   computePaymentAging,
   computePayableAging,
@@ -105,7 +106,7 @@ export function ClientProfileFinanceStatementSection({
   const isSupplier = partyRole === "supplier";
   const { width } = useWindowDimensions();
   const [containerWidth, setContainerWidth] = useState(0);
-  const isCompact = (containerWidth > 0 ? containerWidth : width) < 560;
+  const isCompact = (containerWidth > 0 ? containerWidth : width) < 720;
   /** Mobile full-screen modal only. Desktop expands the same panel layout. */
   const [mobileFullOpen, setMobileFullOpen] = useState(false);
   const [desktopExpanded, setDesktopExpanded] = useState(false);
@@ -790,40 +791,12 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     gap: 10,
   },
-  heading: {
-    fontSize: 11,
-    fontWeight: "800",
-    color: Theme.brandBlueInk,
-    textTransform: "uppercase",
-    letterSpacing: 0.7,
-  },
-  headingSm: { fontSize: 10, letterSpacing: 0.5 },
-  hint: {
-    marginTop: 3,
-    fontSize: 12,
-    fontWeight: "600",
-    color: Theme.textMuted,
-  },
+  heading: partyPageChrome.sectionTitle,
+  headingSm: { ...partyPageChrome.sectionTitle, fontSize: 7 },
+  hint: { ...partyPageChrome.hint, marginTop: 3 },
   hintSm: { fontSize: 11 },
-  openBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    minHeight: 36,
-    borderRadius: Theme.buttonPrimaryRadius,
-    backgroundColor: Theme.brandBlue,
-    borderWidth: Theme.buttonPrimaryBorderWidth,
-    borderColor: Theme.buttonPrimaryBorder,
-  },
-  openBtnText: {
-    fontSize: 10,
-    fontWeight: "800",
-    color: Theme.buttonPrimaryText,
-    textTransform: "uppercase",
-    letterSpacing: 0.3,
-  },
+  openBtn: partyPageChrome.ghostBtn,
+  openBtnText: partyPageChrome.ghostBtnText,
   openBtnTextSm: { fontSize: 10 },
   loadingWrap: {
     alignItems: "center",
@@ -833,13 +806,10 @@ const styles = StyleSheet.create({
   },
   loadingText: { fontSize: 11, fontWeight: "600", color: Theme.textMuted },
   heroCard: {
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: Theme.brandBlue,
-    backgroundColor: Theme.cardWhite,
-    paddingHorizontal: 16,
-    paddingVertical: 16,
-    gap: 12,
+    ...partyPageChrome.card,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+    gap: 10,
     overflow: "hidden",
   },
   heroBlob: {
@@ -857,19 +827,12 @@ const styles = StyleSheet.create({
     alignItems: "flex-start",
     gap: 12,
   },
-  heroEyebrow: {
-    fontSize: 10,
-    fontWeight: "800",
-    letterSpacing: 0.7,
-    textTransform: "uppercase",
-    color: Theme.textRouteCard,
-  },
+  heroEyebrow: partyPageChrome.label,
   heroValue: {
-    fontSize: 28,
-    fontWeight: "900",
-    color: Theme.brandBlueInk,
+    ...partyPageChrome.name,
+    fontSize: 18,
+    fontWeight: "700",
     fontVariant: ["tabular-nums"],
-    letterSpacing: -0.6,
   },
   heroMeta: {
     fontSize: 12,
@@ -900,7 +863,7 @@ const styles = StyleSheet.create({
   filterBar: {
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: Theme.brandBlue,
+    borderColor: Theme.borderLight,
     backgroundColor: Theme.brandBlueSoft,
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -915,14 +878,14 @@ const styles = StyleSheet.create({
   filterBarTitle: {
     fontSize: 10,
     fontWeight: "800",
-    color: Theme.brandBlueInk,
+    color: Theme.textPrimaryDark,
     textTransform: "uppercase",
     letterSpacing: 0.6,
   },
   filterBarMeta: {
     fontSize: 11,
     fontWeight: "700",
-    color: Theme.brandBlueInk,
+    color: Theme.textPrimaryDark,
   },
   clearPill: {
     flexDirection: "row",
@@ -933,28 +896,18 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     backgroundColor: Theme.cardWhite,
     borderWidth: 1,
-    borderColor: Theme.brandBlue,
+    borderColor: Theme.borderLight,
     minHeight: 28,
   },
   clearPillText: {
     fontSize: 10,
     fontWeight: "800",
-    color: Theme.brandBlueInk,
+    color: Theme.textPrimaryDark,
   },
   agingBlock: { gap: 8 },
-  subHead: {
-    fontSize: 12,
-    fontWeight: "800",
-    color: Theme.brandBlueInk,
-  },
+  subHead: partyPageChrome.sectionTitle,
   subHeadSm: { fontSize: 11 },
-  subHeadInline: {
-    fontSize: 13,
-    fontWeight: "800",
-    color: Theme.brandBlueInk,
-    flex: 1,
-    minWidth: 0,
-  },
+  subHeadInline: { ...partyPageChrome.sectionTitle, flex: 1, minWidth: 0 },
   agingRow: {
     flexDirection: "row",
     gap: 10,
@@ -964,12 +917,9 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     flexBasis: "22%",
     minWidth: 120,
-    backgroundColor: Theme.cardWhite,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: Theme.brandBlue,
+    ...partyPageChrome.card,
     paddingHorizontal: 12,
-    paddingVertical: 12,
+    paddingVertical: 10,
     gap: 4,
   },
   agingCardTop: {
@@ -983,13 +933,7 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     fontVariant: ["tabular-nums"],
   },
-  agingLabel: {
-    fontSize: 10,
-    fontWeight: "800",
-    color: Theme.textMuted,
-    textTransform: "uppercase",
-    letterSpacing: 0.4,
-  },
+  agingLabel: partyPageChrome.label,
   agingMeta: {
     fontSize: 10,
     fontWeight: "600",
@@ -1009,31 +953,20 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     flexBasis: "22%",
     minWidth: 72,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: Theme.brandBlue,
-    backgroundColor: Theme.cardWhite,
+    ...partyPageChrome.card,
     paddingHorizontal: 12,
-    paddingVertical: 12,
+    paddingVertical: 10,
   },
   metricChipCompact: {
     flexBasis: "47%",
     minWidth: 0,
     maxWidth: "48.5%",
   },
-  metricLabel: {
-    fontSize: 9,
-    fontWeight: "800",
-    color: Theme.textMuted,
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-  },
+  metricLabel: partyPageChrome.label,
   metricLabelSm: { fontSize: 8 },
   metricValue: {
     marginTop: 4,
-    fontSize: 15,
-    fontWeight: "800",
-    color: Theme.brandBlueInk,
+    ...partyPageChrome.value,
     fontVariant: ["tabular-nums"],
   },
   metricValueSm: { fontSize: 13 },
@@ -1042,23 +975,20 @@ const styles = StyleSheet.create({
   gridHalf: { flex: 1, minWidth: 0 },
   gridFull: { width: "100%" },
   ledgerCard: {
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: Theme.brandBlue,
-    backgroundColor: Theme.cardWhite,
+    ...partyPageChrome.card,
     overflow: "hidden",
   },
   ledgerHead: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 14,
-    paddingTop: 12,
-    paddingBottom: 10,
+    paddingHorizontal: 12,
+    paddingTop: 10,
+    paddingBottom: 8,
     gap: 8,
-    backgroundColor: Theme.brandBlueMist,
+    backgroundColor: Theme.surfaceForm,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Theme.brandBlue,
+    borderBottomColor: Theme.borderLight,
   },
   ledgerTitleRow: {
     flex: 1,
@@ -1068,14 +998,10 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   ledgerIcon: {
+    ...partyPageChrome.iconWrap,
     width: 26,
     height: 26,
     borderRadius: 8,
-    backgroundColor: Theme.brandBlueSoft,
-    borderWidth: 1,
-    borderColor: Theme.brandBlue,
-    alignItems: "center",
-    justifyContent: "center",
   },
   countPill: {
     paddingHorizontal: 8,
@@ -1083,7 +1009,7 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     backgroundColor: Theme.cardWhite,
     borderWidth: 1,
-    borderColor: Theme.brandBlue,
+    borderColor: Theme.borderLight,
   },
   ledgerMeta: { fontSize: 10, fontWeight: "700", color: Theme.brandBlueInk },
   ledgerMetaSm: { fontSize: 9 },
@@ -1105,23 +1031,23 @@ const styles = StyleSheet.create({
     minWidth: 0,
     fontSize: 11,
     fontWeight: "700",
-    color: Theme.brandBlueInk,
+    color: Theme.textPrimaryDark,
   },
   mobileDate: {
     fontSize: 11,
     fontWeight: "700",
-    color: Theme.brandBlueInk,
+    color: Theme.textPrimaryDark,
   },
   mobileAmt: {
     fontSize: 12,
     fontWeight: "800",
-    color: Theme.brandBlueInk,
+    color: Theme.textPrimaryDark,
     fontVariant: ["tabular-nums"],
   },
   mobileDesc: {
     fontSize: 11,
     fontWeight: "600",
-    color: Theme.brandBlueInk,
+    color: Theme.textPrimaryDark,
   },
   mobileMeta: {
     fontSize: 10,
@@ -1162,7 +1088,7 @@ const styles = StyleSheet.create({
   td: {
     fontSize: 12,
     fontWeight: "600",
-    color: Theme.brandBlueInk,
+    color: Theme.textPrimaryDark,
   },
   tdBal: { fontWeight: "800", fontVariant: ["tabular-nums"] },
   colDate: { width: 92, flexGrow: 0, flexShrink: 0 },
@@ -1197,7 +1123,7 @@ const styles = StyleSheet.create({
   tripId: {
     fontSize: 12,
     fontWeight: "700",
-    color: Theme.brandBlueInk,
+    color: Theme.textPrimaryDark,
   },
   tripRoute: {
     marginTop: 2,
@@ -1222,6 +1148,6 @@ const styles = StyleSheet.create({
   moreText: {
     fontSize: 11,
     fontWeight: "800",
-    color: Theme.brandBlueInk,
+    color: Theme.textPrimaryDark,
   },
 });

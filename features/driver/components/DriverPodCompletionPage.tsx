@@ -2,6 +2,7 @@
  * Full-screen stage attachment flow (POD at drop, or LR/order/pickup proof before transit).
  * Preview lives inside this Modal (sibling Modals sit under fullscreen → eye would do nothing).
  */
+import { FinanceTxnTypography } from '@/constants/FinanceTxnTypography';
 import Theme from '@/constants/Theme';
 import Layout from '@/constants/Layout';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
@@ -189,7 +190,6 @@ export function DriverPodCompletionPage({
   const pulse = useSharedValue(0);
   const enterProgress = useSharedValue(0);
   const stepPulse = useSharedValue(0);
-  const progressFill = useSharedValue(0.5);
 
   /** Index into `documents` while gallery is open; null = closed. */
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
@@ -242,7 +242,6 @@ export function DriverPodCompletionPage({
       enterProgress.value = 0;
       pulse.value = 0;
       stepPulse.value = 0;
-      progressFill.value = 0.5;
       return;
     }
     // Entrance plays once per open — not again when canComplete flips mid-flow.
@@ -251,15 +250,7 @@ export function DriverPodCompletionPage({
       duration: 420,
       easing: Easing.out(Easing.cubic),
     });
-  }, [visible, enterProgress, pulse, stepPulse, progressFill]);
-
-  useEffect(() => {
-    if (!visible) return;
-    progressFill.value = withTiming(canComplete ? 1 : 0.66, {
-      duration: 520,
-      easing: Easing.out(Easing.cubic),
-    });
-  }, [visible, canComplete, progressFill]);
+  }, [visible, enterProgress, pulse, stepPulse]);
 
   useEffect(() => {
     if (!visible || canComplete) {
@@ -307,11 +298,6 @@ export function DriverPodCompletionPage({
     transform: [{ scale: 1 + stepPulse.value * 0.08 }],
     shadowOpacity: 0.12 + stepPulse.value * 0.1,
   }));
-
-  const progressTrackStyle = useAnimatedStyle(() => {
-    const pct = Math.max(0, Math.min(1, progressFill.value)) * 100;
-    return { width: `${pct}%` };
-  });
 
   const openPreview = useCallback(
     (doc: tripDocumentsService.TripDocumentRow) => {
@@ -400,50 +386,66 @@ export function DriverPodCompletionPage({
         </LinearGradient>
 
         <Animated.View style={[styles.journeyCard, journeyEnterStyle]}>
-          <View style={styles.flowProgressTrack} pointerEvents="none">
-            <Animated.View style={[styles.flowProgressFill, progressTrackStyle]} />
-          </View>
-          {flowSteps.map((s, index) => {
-            const done = index < 2 || (index === 2 && canComplete);
-            const current = index === 2 && !canComplete;
-            const ready = index === 3 && canComplete;
-            return (
-              <View key={s.id} style={styles.flowStep}>
-                <Animated.View
-                  style={[
-                    styles.flowDot,
-                    done && styles.flowDotDone,
-                    current && styles.flowDotCurrent,
-                    ready && styles.flowDotReady,
-                    current ? currentDotPulseStyle : undefined,
-                  ]}
-                >
-                  {done ? (
-                    <Check size={11} color={Theme.textOnPrimary} strokeWidth={3} />
-                  ) : (
-                    <Text
+          <View style={styles.flowRow}>
+            {flowSteps.map((s, index) => {
+              const last = index === flowSteps.length - 1;
+              const done = index < 2 || (index === 2 && canComplete);
+              const current = index === 2 && !canComplete;
+              const ready = index === 3 && canComplete;
+              const segmentOn = index < 2 || (index === 2 && canComplete);
+              return (
+                <View key={s.id} style={styles.flowStep}>
+                  <View style={styles.flowDotSlot}>
+                    {last ? null : (
+                      <View
+                        style={styles.flowSegment}
+                        pointerEvents="none"
+                      >
+                        <View
+                          style={[
+                            styles.flowSegmentFill,
+                            segmentOn && styles.flowSegmentFillOn,
+                          ]}
+                        />
+                      </View>
+                    )}
+                    <Animated.View
                       style={[
-                        styles.flowDotNum,
-                        (current || ready) && styles.flowDotNumCurrent,
+                        styles.flowDot,
+                        done && styles.flowDotDone,
+                        current && styles.flowDotCurrent,
+                        ready && styles.flowDotReady,
+                        current ? currentDotPulseStyle : undefined,
                       ]}
                     >
-                      {index + 1}
-                    </Text>
-                  )}
-                </Animated.View>
-                <Text
-                  style={[
-                    styles.flowLabel,
-                    (done || current || ready) && styles.flowLabelOn,
-                    current && styles.flowLabelCurrent,
-                  ]}
-                  numberOfLines={1}
-                >
-                  {s.label}
-                </Text>
-              </View>
-            );
-          })}
+                      {done ? (
+                        <Check size={11} color={Theme.textOnPrimary} strokeWidth={3} />
+                      ) : (
+                        <Text
+                          style={[
+                            styles.flowDotNum,
+                            (current || ready) && styles.flowDotNumCurrent,
+                          ]}
+                        >
+                          {index + 1}
+                        </Text>
+                      )}
+                    </Animated.View>
+                  </View>
+                  <Text
+                    style={[
+                      styles.flowLabel,
+                      (done || current || ready) && styles.flowLabelOn,
+                      current && styles.flowLabelCurrent,
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {s.label}
+                  </Text>
+                </View>
+              );
+            })}
+          </View>
         </Animated.View>
 
         <ScrollView
@@ -539,13 +541,15 @@ export function DriverPodCompletionPage({
                   {uploading ? (
                     <LoadingIndicator size="small" color={FLOW_EMERALD} />
                   ) : (
-                    <Camera size={18} color={FLOW_EMERALD} strokeWidth={2.3} />
+                    <Camera size={16} color={FLOW_EMERALD} strokeWidth={2.3} />
                   )}
                 </View>
-                <Text style={styles.uploadTitle}>Camera</Text>
-                <Text style={styles.uploadHint} numberOfLines={1}>
-                  Live photo
-                </Text>
+                <View style={styles.uploadCopy}>
+                  <Text style={styles.uploadTitle}>Camera</Text>
+                  <Text style={styles.uploadHint} numberOfLines={1}>
+                    Live photo
+                  </Text>
+                </View>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -560,13 +564,15 @@ export function DriverPodCompletionPage({
                   {uploading ? (
                     <LoadingIndicator size="small" color={FLOW_EMERALD} />
                   ) : (
-                    <Images size={18} color={FLOW_EMERALD} strokeWidth={2.3} />
+                    <Images size={16} color={FLOW_EMERALD} strokeWidth={2.3} />
                   )}
                 </View>
-                <Text style={styles.uploadTitle}>Library</Text>
-                <Text style={styles.uploadHint} numberOfLines={1}>
-                  Existing photo
-                </Text>
+                <View style={styles.uploadCopy}>
+                  <Text style={styles.uploadTitle}>Library</Text>
+                  <Text style={styles.uploadHint} numberOfLines={1}>
+                    Existing photo
+                  </Text>
+                </View>
               </TouchableOpacity>
             </Animated.View>
 
@@ -781,22 +787,21 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   headerEyebrow: {
+    ...FinanceTxnTypography.fieldLabel,
     color: FLOW_MINT,
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 1,
   },
   headerSpacer: { minWidth: 56 },
   heroBody: {
     paddingHorizontal: TRIP_SHEET_BODY_PAD.horizontal,
-    gap: 8,
-    paddingBottom: 18,
+    gap: 6,
+    paddingBottom: 14,
   },
   heroTitle: {
-    fontSize: 24,
-    fontWeight: '900',
+    fontSize: 20,
+    fontWeight: '600',
+    fontStyle: 'italic',
     color: '#fff',
-    letterSpacing: -0.5,
+    letterSpacing: -0.35,
   },
   placeChip: {
     alignSelf: 'flex-start',
@@ -813,29 +818,25 @@ const styles = StyleSheet.create({
   },
   placeChipText: {
     flexShrink: 1,
-    fontSize: 12,
-    fontWeight: '700',
+    ...FinanceTxnTypography.dateLine,
     color: FLOW_MINT,
+    textTransform: 'none',
+    letterSpacing: 0.1,
   },
   heroSubtitle: {
-    fontSize: 12,
-    fontWeight: '600',
+    ...FinanceTxnTypography.dateLine,
     color: Theme.driverHeroMintText,
-    lineHeight: 17,
+    textTransform: 'none',
+    letterSpacing: 0.2,
   },
   journeyCard: {
-    position: 'relative',
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
     marginHorizontal: TRIP_SHEET_BODY_PAD.horizontal,
     marginTop: -16,
     marginBottom: 6,
     backgroundColor: Theme.surface,
-    borderRadius: 16,
-    paddingHorizontal: 10,
-    paddingTop: 14,
-    paddingBottom: 12,
+    borderRadius: 14,
+    paddingHorizontal: 8,
+    paddingVertical: 10,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: Theme.borderLight,
     zIndex: 2,
@@ -850,38 +851,54 @@ const styles = StyleSheet.create({
       default: {},
     }),
   },
-  flowProgressTrack: {
-    position: 'absolute',
-    left: 28,
-    right: 28,
-    top: 24,
-    height: 2,
-    borderRadius: 1,
-    backgroundColor: Theme.border,
-    overflow: 'hidden',
-  },
-  flowProgressFill: {
-    height: '100%',
-    width: '0%',
-    borderRadius: 1,
-    backgroundColor: FLOW_EMERALD,
+  flowRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    alignSelf: 'center',
+    width: '100%',
+    maxWidth: 420,
   },
   flowStep: {
     flex: 1,
     alignItems: 'center',
-    gap: 6,
     minWidth: 0,
-    zIndex: 1,
+  },
+  flowDotSlot: {
+    width: '100%',
+    height: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 6,
+  },
+  flowSegment: {
+    position: 'absolute',
+    left: '50%',
+    width: '100%',
+    top: 10,
+    height: 2,
+    borderRadius: 1,
+    backgroundColor: Theme.borderLight,
+    overflow: 'hidden',
+    zIndex: 0,
+  },
+  flowSegmentFill: {
+    height: '100%',
+    width: '0%',
+    backgroundColor: FLOW_EMERALD,
+  },
+  flowSegmentFillOn: {
+    width: '100%',
   },
   flowDot: {
     width: 22,
     height: 22,
     borderRadius: 11,
-    backgroundColor: Theme.screenBackground,
+    backgroundColor: Theme.surface,
     borderWidth: 1.5,
-    borderColor: Theme.border,
+    borderColor: Theme.borderLight,
     alignItems: 'center',
     justifyContent: 'center',
+    zIndex: 1,
     ...Platform.select({
       ios: {
         shadowColor: FLOW_EMERALD,
@@ -897,7 +914,7 @@ const styles = StyleSheet.create({
     borderColor: FLOW_EMERALD,
   },
   flowDotCurrent: {
-    backgroundColor: Theme.driverEmeraldMuted,
+    backgroundColor: Theme.surface,
     borderWidth: 2,
     borderColor: FLOW_EMERALD,
   },
@@ -907,26 +924,28 @@ const styles = StyleSheet.create({
     backgroundColor: Theme.driverEmeraldMuted,
   },
   flowDotNum: {
+    ...FinanceTxnTypography.fieldLabel,
     fontSize: 10,
-    fontWeight: '800',
+    fontWeight: '600',
     color: Theme.textMuted,
+    letterSpacing: 0,
   },
   flowDotNumCurrent: {
     color: FLOW_EMERALD,
   },
   flowLabel: {
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 0.2,
+    ...FinanceTxnTypography.fieldLabel,
     color: Theme.textMuted,
     textAlign: 'center',
+    width: '100%',
+    paddingHorizontal: 2,
   },
   flowLabelOn: {
     color: Theme.textPrimaryDark,
   },
   flowLabelCurrent: {
     color: FLOW_EMERALD,
-    fontWeight: '800',
+    fontWeight: '600',
   },
   footerDock: {
     flexDirection: 'row',
@@ -960,16 +979,14 @@ const styles = StyleSheet.create({
     gap: 1,
   },
   earnValue: {
-    fontSize: 15,
-    fontWeight: '900',
+    fontSize: 13,
+    fontWeight: '600',
+    fontStyle: 'italic',
     color: Theme.textPrimaryDark,
-    letterSpacing: -0.25,
+    letterSpacing: -0.2,
   },
   earnLabel: {
-    fontSize: 8,
-    fontWeight: '800',
-    letterSpacing: 0.55,
-    color: Theme.textMuted,
+    ...FinanceTxnTypography.fieldLabel,
   },
   scroll: {
     flex: 1,
@@ -982,9 +999,9 @@ const styles = StyleSheet.create({
   },
   studioCard: {
     backgroundColor: Theme.surface,
-    borderRadius: 18,
-    padding: 14,
-    gap: 12,
+    borderRadius: 16,
+    padding: 12,
+    gap: 10,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: Theme.borderLight,
   },
@@ -1025,21 +1042,16 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   sectionLabel: {
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 0.9,
-    color: Theme.textMuted,
+    ...FinanceTxnTypography.fieldLabel,
   },
   fileCount: {
-    fontSize: 11,
-    fontWeight: '800',
+    ...FinanceTxnTypography.tripId,
     color: FLOW_EMERALD,
   },
   uploadLead: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: Theme.textMuted,
-    lineHeight: 16,
+    ...FinanceTxnTypography.dateLine,
+    textTransform: 'none',
+    letterSpacing: 0.2,
   },
   lrNumberField: {
     gap: 6,
@@ -1075,32 +1087,34 @@ const styles = StyleSheet.create({
     color: Theme.negative,
   },
   uploadTilesRow: {
-    flexDirection: 'row',
+    flexDirection: 'column',
     alignItems: 'stretch',
-    gap: 10,
+    gap: 8,
   },
   uploadTile: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.driverEmeraldBorderSoft,
+    backgroundColor: Theme.driverEmeraldMuted,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    minHeight: 56,
+  },
+  uploadCopy: {
     flex: 1,
     minWidth: 0,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    borderRadius: 16,
-    borderWidth: 1.5,
-    borderStyle: 'dashed',
-    borderColor: FLOW_EMERALD,
-    backgroundColor: Theme.driverEmeraldMuted,
-    paddingVertical: 16,
-    paddingHorizontal: 10,
-    minHeight: 112,
+    gap: 1,
   },
   uploadZoneBusy: {
     opacity: 0.72,
   },
   uploadIconPlate: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
+    width: 36,
+    height: 36,
+    borderRadius: 10,
     backgroundColor: Theme.surface,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1109,26 +1123,18 @@ const styles = StyleSheet.create({
     borderColor: Theme.driverEmeraldBorderSoft,
   },
   uploadTitle: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: Theme.textPrimaryDark,
-    letterSpacing: -0.15,
-    textAlign: 'center',
+    ...FinanceTxnTypography.partyTitle,
+    textTransform: 'none',
   },
   uploadHint: {
-    fontSize: 10,
-    fontWeight: '600',
-    color: Theme.textMuted,
-    textAlign: 'center',
+    ...FinanceTxnTypography.dateLine,
   },
   secondaryActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'flex-end',
-    marginTop: 2,
+    justifyContent: 'flex-start',
+    marginTop: 0,
     paddingTop: 2,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: Theme.borderLight,
   },
   skipChip: {
     minHeight: 36,
@@ -1141,8 +1147,7 @@ const styles = StyleSheet.create({
     backgroundColor: Theme.screenBackground,
   },
   skipEm: {
-    fontSize: 12,
-    fontWeight: '800',
+    ...FinanceTxnTypography.tripId,
     color: FLOW_EMERALD,
   },
   skipEmOn: {
@@ -1247,10 +1252,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
   },
   footerHintText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: Theme.textMuted,
+    ...FinanceTxnTypography.dateLine,
     textAlign: 'center',
+    textTransform: 'none',
   },
   btnDisabled: { opacity: 0.7 },
 });

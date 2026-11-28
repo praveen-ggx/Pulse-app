@@ -1,8 +1,10 @@
 /**
  * Product-chrome account menu — same structure as Pulse Commerce UserMenu.
  */
+import { UserAvatar } from "@/components/Avatar";
 import Layout from "@/constants/Layout";
 import Theme from "@/constants/Theme";
+import { DEFAULT_USER_2D_AVATAR_SEED } from "@/constants/UserAvatars";
 import { useAuth } from "@/contexts/AuthContext";
 import { platformShadow } from "@/lib/platformShadow";
 import { DEFAULT_DISPATCHER_ROUTE, ROUTES } from "@/lib/routes";
@@ -11,7 +13,6 @@ import { useRouter } from "expo-router";
 import { ExternalLink, LogOut, Settings, UserRound } from "lucide-react-native";
 import { useCallback, useState } from "react";
 import {
-  Image,
   Modal,
   Platform,
   Pressable,
@@ -23,14 +24,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type Props = {
   productId: ExpoProductShellId;
-  avatarUri: string | null;
-  initials: string;
 };
 
 export function PulseProductAccountMenu({
   productId,
-  avatarUri,
-  initials,
 }: Props) {
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -75,10 +72,25 @@ export function PulseProductAccountMenu({
     }
   }, [close, router, signOut, signingOut]);
 
-  const avatar = avatarUri ? (
-    <Image source={{ uri: avatarUri }} style={styles.avatarImage} />
-  ) : (
-    <Text style={styles.avatarText}>{initials}</Text>
+  const headerAvatar = (
+    <UserAvatar
+      name={displayName}
+      avatarUrl={profile?.avatar_url ?? null}
+      avatarSeed={profile?.avatar_seed ?? DEFAULT_USER_2D_AVATAR_SEED}
+      context="personal"
+      size={35}
+      showBorder={false}
+    />
+  );
+  const menuAvatar = (
+    <UserAvatar
+      name={displayName}
+      avatarUrl={profile?.avatar_url ?? null}
+      avatarSeed={profile?.avatar_seed ?? DEFAULT_USER_2D_AVATAR_SEED}
+      context="personal"
+      size={36}
+      showBorder={false}
+    />
   );
 
   return (
@@ -89,7 +101,7 @@ export function PulseProductAccountMenu({
         accessibilityRole="button"
         accessibilityLabel="Open account menu"
       >
-        {avatar}
+        {headerAvatar}
       </Pressable>
 
       <Modal
@@ -112,7 +124,7 @@ export function PulseProductAccountMenu({
             ]}
           >
             <View style={styles.identity}>
-              <View style={styles.identityAvatar}>{avatar}</View>
+              <View style={styles.identityAvatar}>{menuAvatar}</View>
               <View style={styles.identityText}>
                 <Text style={styles.identityName} numberOfLines={1}>
                   {displayName}

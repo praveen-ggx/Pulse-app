@@ -1704,15 +1704,32 @@ export function TripsHubTableView({
             { backgroundColor: tag.selected ? tone.selectedDot : tone.dot },
           ]}
         />
-        <Text
-          style={[
-            styles.indentStatusTagText,
-            { color: tag.selected ? tone.selectedText : tone.text },
-          ]}
-          numberOfLines={1}
-        >
-          {tag.label}
-        </Text>
+        {(() => {
+          const parts = tag.label.match(/^(.*?)(\s+)(\d+)$/);
+          const name = parts ? parts[1] : tag.label;
+          const count = parts ? parts[3] : null;
+          const ink = tag.selected ? tone.selectedText : tone.text;
+          return (
+            <>
+              <Text style={[styles.indentStatusTagText, { color: ink }]} numberOfLines={1}>
+                {name}
+              </Text>
+              {count != null ? (
+                <View
+                  style={[
+                    styles.indentStatusCount,
+                    {
+                      backgroundColor: tag.selected ? "rgba(255,255,255,0.22)" : tone.bg,
+                      borderColor: tag.selected ? "transparent" : tone.border,
+                    },
+                  ]}
+                >
+                  <Text style={[styles.indentStatusCountText, { color: ink }]}>{count}</Text>
+                </View>
+              ) : null}
+            </>
+          );
+        })()}
         {trailing}
       </TouchableOpacity>
     );
@@ -2323,6 +2340,19 @@ export function TripsHubTableView({
             <View
               style={[
                 styles.manifestTh,
+                styles.manifestColSettled,
+                styles.manifestThOnDark,
+              ]}
+            >
+              <Text
+                style={[styles.manifestThText, styles.manifestThTextCenter]}
+              >
+                Settled
+              </Text>
+            </View>
+            <View
+              style={[
+                styles.manifestTh,
                 styles.manifestColActions,
                 styles.manifestThOnDark,
               ]}
@@ -2489,6 +2519,11 @@ export function TripsHubTableView({
                 : hasDriverPayable
                   ? "NO DRIVER PAYABLE"
                   : "NO VEHICLE EXPENSE";
+            const fullySettled =
+              tripIsDeliveredStatus(t.status, stageTag) &&
+              receivableTarget > 0 &&
+              pendingReceivable <= 0 &&
+              pendingPayable <= 0;
 
             const rowHovered = hoveredRowId === t.id;
             return (
@@ -2977,6 +3012,22 @@ export function TripsHubTableView({
                           </Text>
                         </View>
                       </View>
+                    </View>
+
+                    <View
+                      style={[
+                        styles.manifestTd,
+                        styles.manifestColSettled,
+                        styles.manifestTdCenter,
+                      ]}
+                    >
+                      {fullySettled ? (
+                        <View style={styles.settledPill}>
+                          <Text style={styles.settledPillText}>Settled</Text>
+                        </View>
+                      ) : (
+                        <Text style={styles.settledOpen}>—</Text>
+                      )}
                     </View>
                   </Pressable>
 
@@ -4480,7 +4531,7 @@ const styles = StyleSheet.create({
   auditDatePresetRowInner: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
+    gap: 8,
     flexWrap: "wrap",
     flexShrink: 1,
     minWidth: 0,
@@ -4502,7 +4553,7 @@ const styles = StyleSheet.create({
   indentStatusTagRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
+    gap: 8,
     flexShrink: 1,
     flexWrap: "wrap",
     minWidth: 0,
@@ -4530,9 +4581,9 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   indentStatusTag: {
-    minHeight: 26,
-    paddingHorizontal: 7,
-    paddingVertical: 4,
+    height: 32,
+    paddingLeft: 10,
+    paddingRight: 6,
     borderRadius: 999,
     borderWidth: 1,
     borderColor: Theme.borderLight,
@@ -4540,18 +4591,33 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 4,
+    gap: 6,
+    flexShrink: 0,
   },
   indentStatusTagDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
+    width: 7,
+    height: 7,
+    borderRadius: 4,
   },
   indentStatusTagText: {
-    fontSize: 8,
-    fontWeight: "600",
-    letterSpacing: 0.3,
+    fontSize: 11,
+    fontWeight: "700",
+    letterSpacing: 0.2,
     color: Theme.textSecondary,
+  },
+  indentStatusCount: {
+    minWidth: 22,
+    height: 18,
+    paddingHorizontal: 6,
+    borderRadius: 9,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  indentStatusCountText: {
+    fontSize: 11,
+    fontWeight: "800",
+    fontVariant: ["tabular-nums"],
   },
   auditDateChip: {
     minHeight: 26,
@@ -4708,6 +4774,41 @@ const styles = StyleSheet.create({
     borderLeftColor: Theme.surfaceBorder,
     paddingLeft: 10,
     paddingRight: 10,
+  },
+  manifestColSettled: {
+    flexGrow: 0,
+    flexShrink: 0,
+    flexBasis: 84,
+    width: 84,
+    minWidth: 84,
+    maxWidth: 96,
+    borderLeftWidth: StyleSheet.hairlineWidth,
+    borderLeftColor: Theme.surfaceBorder,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 6,
+  },
+  settledPill: {
+    minHeight: 22,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+    backgroundColor: Theme.brandBlue,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.darkGreen,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  settledPillText: {
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 0.2,
+    color: Theme.darkGreen,
+  },
+  settledOpen: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: Theme.textMuted,
   },
   manifestColActions: {
     flexGrow: 0.75,

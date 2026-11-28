@@ -18,6 +18,10 @@ import type {
   TripAuditLogEntry,
   TripAuditLogPerson,
 } from "@/lib/trips/tripAuditLog.types";
+import {
+  isDriverStageRevokeUpdate,
+  parseTripDriverUpdateNotes,
+} from "@/lib/trips/parseTripDriverUpdateNotes.util";
 
 export type TripActivityUserProfile = {
   full_name?: string | null;

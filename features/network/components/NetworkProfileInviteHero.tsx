@@ -55,6 +55,8 @@ export type NetworkProfileInviteHeroProps = {
   footer?: ReactNode;
   /** Narrow phones — tighter cover, type, and stat band. */
   compact?: boolean;
+  /** Sits in the cover row with the role badge and platform pill. */
+  headerLeading?: ReactNode;
 };
 
 function roleToEntityType(role: PartyRoleLabel): PartyEntityType {
@@ -87,6 +89,7 @@ export function NetworkProfileInviteHero({
   style,
   footer,
   compact = false,
+  headerLeading,
 }: NetworkProfileInviteHeroProps) {
   const accent = partyAccentFromConnectionRole(roleLabel);
   const resolvedEntity = entityType ?? roleToEntityType(roleLabel);
@@ -112,10 +115,16 @@ export function NetworkProfileInviteHero({
         <View style={s.coverOrbSmall} />
         <View style={s.coverPlane} />
         <View style={s.cardHeader}>
-          <View style={s.roleBadge}>
-            <Text style={[s.roleBadgeText, compact && compactS.roleBadgeText]}>
-              ROLE {roleLabel}
-            </Text>
+          <View style={s.cardHeaderLead}>
+            {headerLeading}
+            <View style={s.roleBadge}>
+              <Text
+                style={[s.roleBadgeText, compact && compactS.roleBadgeText]}
+                numberOfLines={1}
+              >
+                ROLE {roleLabel}
+              </Text>
+            </View>
           </View>
           <View style={[s.statusPill, linkLive && s.statusPillLive]}>
             <Text style={[s.statusPillText, compact && compactS.statusPillText]}>

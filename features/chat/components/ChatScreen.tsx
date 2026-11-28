@@ -63,6 +63,7 @@ import {
 } from "@/features/chat/components/shared/chatSlackStreamTabs";
 import { ChatListSkeleton } from "@/features/chat/components/shared/ChatListSkeleton";
 import { TeamChatScope } from "@/features/chat/components/team/TeamChatScope";
+import { ChatIncomingUnreadFab } from "@/features/chat/components/ChatIncomingUnreadFab";
 import { DispatcherUnreadAlertToast } from "@/features/chat/components/DispatcherUnreadAlertToast";
 import { useDispatcherIncomingUnreadAlert } from "@/features/chat/hooks/useDispatcherIncomingUnreadAlert";
 import {
@@ -75,10 +76,8 @@ import {
   resolveTrailingMediaBurstSummary,
   tripChatMessageSenderKey,
 } from "@/features/chat/utils/chatMediaBurst.util";
-import { ChatAnimatedEmoji } from "@/features/chat/components/shared/ChatAnimatedEmoji";
 import { ChatListPreviewText } from "@/features/chat/components/shared/ChatListPreviewText";
 import { ChatMediaBurstRow } from "@/features/chat/components/shared/ChatMediaBurstRow";
-import { CHAT_DESKTOP_COMPOSER_EMOJIS } from "@/features/chat/utils/chatEmojiAnim.util";
 import {
   collectTrailingImagePreviews,
   imagePreviewFromTripMessage,
@@ -106,7 +105,6 @@ import {
   SLACK_CHAT_LIST_PROPS,
   slackMobileStyles as slackSt,
 } from "@/features/chat/components/mobile/chatSlackMobile.styles";
-import { ChatSlackDesktopComposer } from "@/features/chat/components/desktop/ChatSlackDesktopComposer";
 import {
   ChatSlackDesktopSidebarChrome,
   ChatSlackDesktopSidebarRow,
@@ -130,9 +128,12 @@ import {
 } from "@/features/chat/utils/chatMentions.util";
 import type { ChatReactions } from "@/features/chat/components/shared/ChatReactionsRow";
 import { useChatTypingPresence } from "@/features/chat/hooks/useChatTypingPresence";
+import { useChatPeerReadCursors } from "@/features/chat/hooks/useChatPeerReadCursors";
 import { toggleMessageReaction, updateChatMessageContent, deleteChatMessage } from "@/features/chat/services/chat.service";
 import { toggleReactionOptimistic } from "@/features/chat/utils/toggleReactionOptimistic.util";
 import { MessageTick } from "@/features/chat/components/MessageTick";
+import { ChatSeenByPopover } from "@/features/chat/components/shared/ChatSeenByPopover";
+import { viewersForOutgoingMessage } from "@/features/chat/utils/platformDeliveryStatus.util";
 import {
   CHAT_TEAM_ROOMS_SIDEBAR_ENABLED,
   PULSE_CHAT_TEAM_ENABLED,
@@ -162,10 +163,12 @@ import {
   getMessagesByConversation,
   getTripsForCompose,
   getTripsForComposeByIds,
+  listLatestTripImagePreviews,
   sendDocumentShareMessage,
   TRIP_CHAT_HISTORY_PAGE,
   type TripForCompose,
 } from "@/features/chat/services/chat.service";
+import { listLatestNetworkImagePreviews } from "@/features/chat/services/networkConversation.service";
 import {
   confirmLedgerToAccountingBooks,
   disputeLedgerEventMessage,
@@ -177,6 +180,7 @@ import {
   useChatStore,
   type TripEntry,
 } from "@/features/chat/store/useChatStore";
+import { canUnsendOutgoing } from "@/features/chat/utils/platformDeliveryStatus.util";
 import { setActiveTripMessageConversationId } from "@/features/chat/realtime/activeTripMessageScope";
 import { useAssignmentAuditNameMaps } from "@/features/chat/hooks/useAssignmentAuditNameMaps";
 import { mergeAssignmentAuditIntoTripMessages } from "@/features/chat/utils/assignmentAuditChatMessages.util";
@@ -238,12 +242,10 @@ import {
   Briefcase,
   ChevronDown,
   ChevronRight,
-  FileType,
   MessageSquare,
   MoreVertical,
   Plus,
   Search,
-  Smile,
   Truck,
   User,
   Users,
@@ -284,7 +286,10 @@ import {
   parseMessageLocationData,
   parseSystemLogLocationData,
 } from "../utils/locationLogPayload.util";
-import { resolveDocumentShareDisplay } from "../utils/documentShareDisplay.util";
+import {
+  isChatDocumentShareMessage,
+  resolveDocumentShareDisplay,
+} from "../utils/documentShareDisplay.util";
 import { normalizeTripDocumentsStoragePath } from "../utils/resolveChatDocumentUrl.util";
 import {
   buildLocationPingInboxPreviewText,
@@ -1893,6 +1898,39 @@ export function ChatScreen() {
     if (idx >= 8 && !desktopDmShowAll) setDesktopDmShowAll(true);
   }, [isDesktop, selectedNetId, slackFilteredNetChats, desktopDmCollapsed, desktopDmShowAll]);
 
+  const [inboxImagePreviews, setInboxImagePreviews] = useState<
+    Record<string, ConversationImagePreview>
+  >({});
+  const inboxImagePreviewKey = useMemo(() => {
+    const ids = [
+      ...slackFilteredTripConversations.map((c) => c.id),
+      ...slackFilteredNetChats.map((c) => c.id),
+    ];
+    return [...new Set(ids)].sort().join(",");
+  }, [slackFilteredTripConversations, slackFilteredNetChats]);
+
+  useEffect(() => {
+    const ids = inboxImagePreviewKey.split(",").filter(Boolean);
+    if (ids.length === 0) {
+      setInboxImagePreviews({});
+      return;
+    }
+    let live = true;
+    const tripIds = new Set(slackFilteredTripConversations.map((c) => c.id));
+    const netIds = ids.filter((id) => !tripIds.has(id));
+    const tripQueryIds = ids.filter((id) => tripIds.has(id));
+    void Promise.all([
+      listLatestTripImagePreviews(tripQueryIds),
+      listLatestNetworkImagePreviews(netIds),
+    ]).then(([tripMap, netMap]) => {
+      if (!live) return;
+      setInboxImagePreviews({ ...tripMap, ...netMap });
+    });
+    return () => {
+      live = false;
+    };
+  }, [inboxImagePreviewKey, slackFilteredTripConversations]);
+
   const slackFilterChips = useMemo((): SlackFilterChipDef[] => {
     if (activeTab === "network") {
       return [
@@ -2412,22 +2450,62 @@ export function ChatScreen() {
     [markTripThreadsRead],
   );
 
+  const dmUnreadLanes = useMemo(
+    () =>
+      sortedNetChats
+        .filter((c) => (c.unreadCount ?? 0) > 0)
+        .map((c) => {
+          const last = c.messages[c.messages.length - 1];
+          return {
+            id: c.id,
+            unread: c.unreadCount ?? 0,
+            title: c.partnerName || "Direct message",
+            preview: String(last?.content ?? "").trim() || "New message",
+            at: String(c.lastActivity || last?.timestamp || "").trim(),
+            source: "dm" as const,
+          };
+        }),
+    [sortedNetChats],
+  );
+
+  const selectedUnreadLaneId =
+    activeTab === "network"
+      ? selectedNetId
+      : activeTab === "team"
+        ? selectedTeamConvId
+        : selectedConvId;
+
   const {
     alert: dispatcherUnreadAlert,
+    parked: parkedUnreadAlert,
+    fabCount: incomingUnreadFabCount,
     clearAlert: clearDispatcherUnreadAlert,
+    snooze: snoozeDispatcherUnreadAlert,
   } = useDispatcherIncomingUnreadAlert({
     conversations: tripStreamConversations,
-    selectedConversationId: selectedConvId,
-    enabled: isTripStreamTab(activeTab),
+    extraLanes: dmUnreadLanes,
+    selectedConversationId: selectedUnreadLaneId,
+    enabled: true,
   });
 
   const openDispatcherUnreadAlert = useCallback(
-    (alert: { conversationId: string }) => {
+    (alert: { conversationId: string; source?: "trip" | "dm" }) => {
+      clearDispatcherUnreadAlert();
+      if (alert.source === "dm") {
+        setActiveTab("network");
+        setSelectedNetId(alert.conversationId);
+        setSelectedConvId(null);
+        setSelectedTeamConvId(null);
+        openDetail();
+        return;
+      }
       const conv = tripStreamConversations.find(
         (c) => c.id === alert.conversationId,
       );
-      clearDispatcherUnreadAlert();
-      if (conv) void openConversation(conv);
+      if (conv) {
+        setActiveTab("trips");
+        void openConversation(conv);
+      }
     },
     [tripStreamConversations, clearDispatcherUnreadAlert, openConversation],
   );
@@ -2436,9 +2514,23 @@ export function ChatScreen() {
     <DispatcherUnreadAlertToast
       alert={dispatcherUnreadAlert}
       onOpen={openDispatcherUnreadAlert}
-      onDismiss={clearDispatcherUnreadAlert}
+      onDismiss={snoozeDispatcherUnreadAlert}
+      onLater={snoozeDispatcherUnreadAlert}
     />
   );
+
+  const incomingUnreadFab =
+    incomingUnreadFabCount > 0 && !dispatcherUnreadAlert ? (
+      <ChatIncomingUnreadFab
+        count={incomingUnreadFabCount}
+        title={parkedUnreadAlert?.title || "Unread"}
+        preview={parkedUnreadAlert?.preview}
+        onPress={() => {
+          if (parkedUnreadAlert) openDispatcherUnreadAlert(parkedUnreadAlert);
+        }}
+        bottomExtra={isMobileChatUi ? 8 : 0}
+      />
+    ) : null;
 
   const handleTripPartyPeoplePress = useCallback(
     (partyKey: string, partyConversations: TripConversation[]) => {
@@ -3078,8 +3170,19 @@ export function ChatScreen() {
             },
       });
     const latestPreviewText = latestPreview.text || null;
+    const fetchedImage = inboxImagePreviews[item.id];
+    const imagePreviews =
+      latestPreview.imagePreviews && latestPreview.imagePreviews.length > 0
+        ? latestPreview.imagePreviews
+        : fetchedImage
+          ? [fetchedImage]
+          : undefined;
     const mobilePreviewKind =
-      latestPreview.kind === "data" || latestPreview.kind === "html" ? "system" : latestPreview.kind;
+      imagePreviews && imagePreviews.length > 0
+        ? "image"
+        : latestPreview.kind === "data" || latestPreview.kind === "html"
+          ? "system"
+          : latestPreview.kind;
     const focusedDriverId = focusedTripPartyKey?.startsWith("driver:")
       ? focusedTripPartyKey.slice("driver:".length).trim()
       : null;
@@ -3103,7 +3206,7 @@ export function ChatScreen() {
           partyLine={partyLine}
           preview={latestPreviewText}
           previewKind={mobilePreviewKind}
-          previewImagePreviews={latestPreview.imagePreviews}
+          previewImagePreviews={imagePreviews}
           previewDriverSwap={latestPreview.driverSwap}
           documentExtension={latestPreview.documentExtension}
           documentIsImage={latestPreview.documentIsImage}
@@ -3124,9 +3227,9 @@ export function ChatScreen() {
           time={time}
           partyLine={partyLine}
           preview={latestPreviewText}
-          previewKind={latestPreview.kind}
-          previewImageUrl={latestPreview.imageUrl}
-          previewImagePreviews={latestPreview.imagePreviews}
+          previewKind={imagePreviews && imagePreviews.length > 0 ? "image" : latestPreview.kind}
+          previewImageUrl={latestPreview.imageUrl ?? imagePreviews?.[imagePreviews.length - 1]?.url}
+          previewImagePreviews={imagePreviews}
           previewDriverSwap={latestPreview.driverSwap}
           documentExtension={latestPreview.documentExtension}
           documentIsImage={latestPreview.documentIsImage}
@@ -3187,6 +3290,7 @@ export function ChatScreen() {
     tripComposeById,
     tripLinkedOrgBranding,
     tripAvatarViewerBase,
+    inboxImagePreviews,
   ]);
 
   const renderTripInboxRow = useCallback(
@@ -3211,6 +3315,12 @@ export function ChatScreen() {
     const partnerAvatar = resolveNetworkPartnerAvatar(item);
     const last = item.messages[item.messages.length - 1];
     const networkPreview = previewFromNetworkContent(last?.content);
+    const fetchedNetImage = inboxImagePreviews[item.id];
+    const netImagePreviews = fetchedNetImage
+      ? [fetchedNetImage]
+      : networkPreview.imageUrl
+        ? [{ url: networkPreview.imageUrl }]
+        : undefined;
     const netPartyLine = formatChatPartyTypeLabel(resolveNetChatPartyType(item));
     const active = selectedNetId === item.id;
     const hasNetChat =
@@ -3232,7 +3342,14 @@ export function ChatScreen() {
           time={netTime}
           partyLine={netPartyLine}
           preview={networkPreview.text}
-          previewKind={networkPreview.kind === "data" || networkPreview.kind === "html" ? "system" : networkPreview.kind}
+          previewKind={
+            netImagePreviews
+              ? "image"
+              : networkPreview.kind === "data" || networkPreview.kind === "html"
+                ? "system"
+                : networkPreview.kind
+          }
+          previewImagePreviews={netImagePreviews}
           active={active}
           unread={item.unreadCount}
           onPress={openNet}
@@ -3248,8 +3365,9 @@ export function ChatScreen() {
           time={netTime}
           partyLine={netPartyLine}
           preview={networkPreview.text}
-          previewKind={networkPreview.kind}
-          previewImageUrl={networkPreview.imageUrl}
+          previewKind={netImagePreviews ? "image" : networkPreview.kind}
+          previewImageUrl={networkPreview.imageUrl ?? fetchedNetImage?.url}
+          previewImagePreviews={netImagePreviews}
           active={active}
           unread={item.unreadCount}
           anchorRef={active ? desktopActiveRowRef : undefined}
@@ -3295,6 +3413,7 @@ export function ChatScreen() {
     isMobileChatUi,
     isDesktop,
     resolveNetChatPartyType,
+    inboxImagePreviews,
   ]);
 
   // ── Panels ───────────────────────────────────────────────────────────────────
@@ -3319,7 +3438,7 @@ export function ChatScreen() {
       activeTab === "network" ? "DM" : activeTab === "team" ? "Team" : "Trips";
     const slackListBottomPad = mobileKeyboardOpen
       ? Math.max(insets.bottom, 12)
-      : CHAT_SLACK_BOTTOM_NAV_BAR + Math.max(insets.bottom, 6) + 16;
+      : CHAT_SLACK_BOTTOM_NAV_BAR + Math.max(insets.bottom, 6) + 24;
     const slackFabOnPress = () => {
       if (activeTab === "network") {
         setShowNetCompose(true);
@@ -4974,6 +5093,7 @@ export function ChatScreen() {
           </View>
           <View style={deskSt.main}>
             <View style={deskSt.mainBody}>{detailPanel}</View>
+            {incomingUnreadFab}
           </View>
         </View>
         <ComposeModal />
@@ -5030,7 +5150,8 @@ export function ChatScreen() {
           streamAccess={streamTabAccess}
         />
       ) : null}
-      {!isMobileDetail ? dispatcherUnreadToast : null}
+      {dispatcherUnreadToast}
+      {incomingUnreadFab}
       <ComposeModal />
       <NetworkComposeModal />
       <TripFilterModal />
@@ -5069,6 +5190,8 @@ export function ChatScreen() {
           </Animated.View>
         )}
       </View>
+      {dispatcherUnreadToast}
+      {incomingUnreadFab}
       <ComposeModal />
       <NetworkComposeModal />
       <TripFilterModal />
@@ -7462,6 +7585,7 @@ function ChatBubble({
   mentionsMe,
   attachment,
   attachmentKey,
+  readCursors,
 }: {
   isOwn: boolean;
   content: string;
@@ -7493,9 +7617,18 @@ function ChatBubble({
   mentionsMe?: boolean;
   attachment?: React.ReactNode;
   attachmentKey?: string | null;
+  readCursors?: import("@/features/chat/services/chatPlatform.service").ChatParticipantCursor[];
 }) {
   const { profile } = useAuth();
   const { currentOrganization } = useOrganization();
+  const [seenOpen, setSeenOpen] = useState(false);
+  const seenViewers = seenOpen
+    ? viewersForOutgoingMessage({
+        createdAt: timestamp,
+        selfUserId: selfUserId ?? null,
+        cursors: readCursors ?? [],
+      })
+    : { seen: [], waiting: [] };
 
   // Capture isNew at first mount only — never re-animate on re-renders.
   const wasNewRef = useRef(isNew === true);
@@ -7569,6 +7702,8 @@ function ChatBubble({
           mentionsMe={mentionsMe}
           attachment={attachment}
           attachmentKey={attachmentKey}
+          deliveryStatus={isOwn ? deliveryStatus : undefined}
+          readCursors={isOwn ? readCursors : undefined}
         />
         {isOwn && deliveryStatus === "failed" && onRetryFailed ? (
           <Pressable
@@ -7582,10 +7717,6 @@ function ChatBubble({
               Failed · Tap to retry
             </Text>
           </Pressable>
-        ) : isOwn ? (
-          <View style={{ alignSelf: "flex-end", paddingHorizontal: 16, marginTop: -4 }}>
-            <MessageTick status={deliveryStatus} compact />
-          </View>
         ) : null}
       </View>
     );
@@ -7606,6 +7737,7 @@ function ChatBubble({
 
 
   return (
+    <>
     <Animated.View
       style={[
         s.bubbleWrap,
@@ -7650,7 +7782,19 @@ function ChatBubble({
             {displayTime}
             {!isOwn && senderName ? ` · ${senderName}` : ""}
           </Text>
-          {isOwn ? <MessageTick status={deliveryStatus} compact /> : null}
+          {isOwn ? (
+            <MessageTick
+              status={deliveryStatus}
+              compact
+              onPress={
+                deliveryStatus &&
+                deliveryStatus !== "sending" &&
+                deliveryStatus !== "failed"
+                  ? () => setSeenOpen(true)
+                  : undefined
+              }
+            />
+          ) : null}
         </View>
         {isOwn && deliveryStatus === "failed" && onRetryFailed ? (
           <Pressable
@@ -7681,6 +7825,13 @@ function ChatBubble({
         />
       ) : null}
     </Animated.View>
+    <ChatSeenByPopover
+      visible={seenOpen}
+      onClose={() => setSeenOpen(false)}
+      seen={seenViewers.seen}
+      waiting={seenViewers.waiting}
+    />
+    </>
   );
 }
 
@@ -7726,218 +7877,32 @@ function ChatInputBar({
   onUserTyping?: () => void;
   mentionCandidates?: ChatMentionCandidate[];
 }) {
-  const overlayW = inputOverlayMaxWidth ?? 300;
-  const canSend = messageInput.trim().length > 0;
-  const sendScale = useRef(new Animated.Value(canSend ? 1 : 0.92)).current;
+  void showEmoji;
+  void setShowEmoji;
+  void showScripts;
+  void setShowScripts;
+  void inputOverlayMaxWidth;
+  void isDesktop;
+  void compact;
+  void minimalChrome;
 
-  useEffect(() => {
-    Animated.spring(sendScale, {
-      toValue: canSend ? 1 : 0.92,
-      useNativeDriver: true,
-      speed: 16,
-      bounciness: 6,
-    }).start();
-  }, [canSend, sendScale]);
-
-  const submitMessage = useCallback(() => {
-    if (!messageInput.trim()) return;
-    onSend();
-  }, [messageInput, onSend]);
-
-  if (isDesktop) {
-    return (
-      <ChatSlackDesktopComposer
-        value={messageInput}
-        onChangeText={onChangeMessage}
-        onSend={onSend}
-        onOpenAttach={onOpenDocShare}
-        quickMessages={quickMsgs}
-        placeholder={composerPlaceholder ?? "Message"}
-        replyContext={replyContext}
-        onCancelReply={onCancelReply}
-        onUserTyping={onUserTyping}
-        mentionCandidates={mentionCandidates}
-      />
-    );
-  }
-
-  if (minimalChrome) {
-    return (
+  return (
       <ChatMobileComposer
         value={messageInput}
         onChangeText={onChangeMessage}
         onSend={onSend}
         onOpenAttach={onOpenDocShare}
         quickMessages={quickMsgs}
-        hideQuickChips={compact}
+        hideQuickChips
         placeholder={composerPlaceholder ?? "Message"}
-        variant={isChatMobileLayout(isDesktop) ? "slack" : "default"}
         replyContext={replyContext}
         onCancelReply={onCancelReply}
         onUserTyping={onUserTyping}
         mentionCandidates={mentionCandidates}
       />
-    );
-  }
-
-  return (
-    <View style={s.inputWrap}>
-      {showEmoji ? (
-        <View style={[s.emojiPopup, { width: Math.min(240, overlayW) }]}>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 2 }}>
-            {CHAT_DESKTOP_COMPOSER_EMOJIS.map((e) => (
-              <TouchableOpacity
-                key={e}
-                style={s.emojiBtn}
-                onPress={() => {
-                  onChangeMessage((p) => p + e);
-                  setShowEmoji(false);
-                }}
-                activeOpacity={0.7}
-              >
-                <ChatAnimatedEmoji emoji={e} size="lg" />
-              </TouchableOpacity>
-            ))}
-          </View>
-        </View>
-      ) : null}
-      {showScripts ? (
-        <View style={[s.scriptPopup, { width: Math.min(300, overlayW) }]}>
-          <View style={s.scriptPopupHeader}>
-            <Text style={s.scriptPopupTitle}>QUICK MESSAGES</Text>
-            <TouchableOpacity onPress={() => setShowScripts(false)} hitSlop={8}>
-              <X size={15} color="#94a3b8" />
-            </TouchableOpacity>
-          </View>
-          <ScrollView style={{ maxHeight: 220 }}>
-            {quickMsgs.map((m, i) => (
-              <TouchableOpacity
-                key={i}
-                style={s.scriptItem}
-                onPress={() => {
-                  onChangeMessage(m);
-                  setShowScripts(false);
-                }}
-                activeOpacity={0.7}
-              >
-                <Text style={s.scriptItemText}>{m}</Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-        </View>
-      ) : null}
-      <View style={s.inputRow}>
-        <TouchableOpacity
-          style={s.plusBtn}
-          hitSlop={6}
-          onPress={onOpenDocShare}
-          activeOpacity={0.75}
-        >
-          <Plus size={16} color={onOpenDocShare ? CHAT_ACCENT : "#94a3b8"} />
-        </TouchableOpacity>
-        <TextInput
-          style={[s.input, s.inputWeb]}
-          value={messageInput}
-          onChangeText={onChangeMessage}
-          placeholder="Message"
-          placeholderTextColor="#94a3b8"
-          multiline
-          editable
-          scrollEnabled
-          blurOnSubmit={false}
-          returnKeyType="send"
-          enablesReturnKeyAutomatically
-          onSubmitEditing={submitMessage}
-          textAlignVertical="center"
-          autoCorrect
-          autoCapitalize="sentences"
-        />
-        {!minimalChrome ? (
-          <TouchableOpacity
-            style={s.iconBtn}
-            onPress={() => {
-              setShowEmoji((v) => !v);
-              setShowScripts(false);
-            }}
-            hitSlop={6}
-          >
-            <Smile size={19} color={showEmoji ? CHAT_ACCENT : "#94a3b8"} />
-          </TouchableOpacity>
-        ) : null}
-        {!minimalChrome ? (
-          <TouchableOpacity
-            style={s.iconBtn}
-            onPress={() => {
-              setShowScripts((v) => !v);
-              setShowEmoji(false);
-            }}
-            hitSlop={6}
-          >
-            <FileType size={19} color={showScripts ? CHAT_ACCENT : "#94a3b8"} />
-          </TouchableOpacity>
-        ) : null}
-        <Animated.View style={{ transform: [{ scale: sendScale }] }}>
-          <TouchableOpacity
-            style={[s.sendBtn, !canSend && s.sendBtnOff]}
-            onPress={() => onSend()}
-            disabled={!canSend}
-            activeOpacity={0.85}
-            onPressIn={() => {
-              if (!canSend) return;
-              Animated.spring(sendScale, {
-                toValue: 0.93,
-                useNativeDriver: true,
-                speed: 24,
-                bounciness: 0,
-              }).start();
-            }}
-            onPressOut={() => {
-              if (!canSend) return;
-              Animated.spring(sendScale, {
-                toValue: 1,
-                useNativeDriver: true,
-                speed: 24,
-                bounciness: 5,
-              }).start();
-            }}
-          >
-            <Text
-              style={{
-                fontSize: 11,
-                fontWeight: "700",
-                color: canSend ? "#fff" : CHAT_TEXT_MUTED,
-              }}
-            >
-              Send
-            </Text>
-          </TouchableOpacity>
-        </Animated.View>
-      </View>
-      {!compact ? (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          style={{ flexShrink: 0 }}
-          contentContainerStyle={s.chipRow}
-        >
-          {quickMsgs.map((m, i) => (
-            <TouchableOpacity
-              key={i}
-              style={s.chip}
-              onPress={() => onChangeMessage(m)}
-              activeOpacity={0.7}
-            >
-              <Text style={s.chipText} numberOfLines={1}>
-                {m}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
-      ) : null}
-    </View>
   );
 }
+
 
 function TripConversationDetailPanel({
   selectedConv,
@@ -8128,6 +8093,7 @@ function TripConversationDetailLoaded({
   // Subscribe directly to this conversation for live message updates.
   // Re-renders only when THIS conversation changes, not the full list.
   const liveConv = useConversation(selectedConv.id) ?? selectedConv;
+  const peerReads = useChatPeerReadCursors(liveConv.id, selfUid);
 
   // ── Slack-style: typing indicator ────────────────────────────────────
   const { typingNames, onUserTyping } = useChatTypingPresence(
@@ -8447,6 +8413,7 @@ function TripConversationDetailLoaded({
     pingTimedOut: pingDriverLocationTimedOut,
     lastCityLabel: pingDriverLastCity,
     pingPhase: pingDriverPhase,
+    driverOnline: pingDriverOnline,
   } = useChatPingDriverLocation({
     tripId: liveConv.trip_id,
     conversationId: liveConv.id,
@@ -8623,13 +8590,15 @@ function TripConversationDetailLoaded({
 
   const handleDeleteMessage = useCallback(
     async (messageId: string) => {
+      const convId = liveConv.id;
+      chatStore.patchMessage(convId, messageId, { is_deleted: true });
       try {
         await deleteChatMessage(messageId);
       } catch {
-        // Non-critical
+        chatStore.patchMessage(convId, messageId, { is_deleted: false });
       }
     },
-    [],
+    [liveConv.id],
   );
 
   // ── Slack-style: date dividers in message list ──────────────────────
@@ -9187,7 +9156,7 @@ function TripConversationDetailLoaded({
       let onAvatarPress: (() => void) | undefined;
       if (!own) {
         if (m.sender_role === "client" && clientId) {
-          onAvatarPress = () => router.push(`/public-profile/client/${clientId}`);
+          onAvatarPress = () => router.push(ROUTES.clientProfile(clientId) as never);
         } else if (m.sender_role === "supplier" && supplierId) {
           onAvatarPress = () => router.push(`/public-profile/supplier/${supplierId}`);
         } else if (m.sender_role === "driver" && driverId) {
@@ -9378,7 +9347,7 @@ function TripConversationDetailLoaded({
       );
     }
     const slackRows = isDesktop || isChatMobileLayout(isDesktop);
-    const isDocShare = m.message_type === "document_share";
+    const isDocShare = isChatDocumentShareMessage(m);
     if (isDocShare && !slackRows) {
       return <DocumentShareCard message={m} isOwn={isMessageFromSelf(m)} />;
     }
@@ -9397,7 +9366,7 @@ function TripConversationDetailLoaded({
     let onAvatarPress: (() => void) | undefined;
     if (!own) {
       if (m.sender_role === "client" && clientId) {
-        onAvatarPress = () => router.push(`/public-profile/client/${clientId}`);
+        onAvatarPress = () => router.push(ROUTES.clientProfile(clientId) as never);
       } else if (m.sender_role === "supplier" && supplierId) {
         onAvatarPress = () => router.push(`/public-profile/supplier/${supplierId}`);
       } else if (m.sender_role === "driver" && driverId) {
@@ -9436,6 +9405,7 @@ function TripConversationDetailLoaded({
         senderName={own ? undefined : peerLabel}
         peerAvatar={peerAvatar}
         deliveryStatus={own ? resolveOutgoingDeliveryStatus(m) : undefined}
+        readCursors={own ? peerReads.cursors : undefined}
         onRetryFailed={
           own && resolveOutgoingDeliveryStatus(m) === "failed"
             ? () => {
@@ -9478,7 +9448,11 @@ function TripConversationDetailLoaded({
         }
         isEdited={Boolean(m.edited_at)}
         onEdit={own ? (newContent) => handleEditMessage(m.id, newContent) : undefined}
-        onDelete={own ? () => handleDeleteMessage(m.id) : undefined}
+        onDelete={
+          own && canUnsendOutgoing(resolveOutgoingDeliveryStatus(m))
+            ? () => handleDeleteMessage(m.id)
+            : undefined
+        }
       />
     );
   }, [
@@ -9493,6 +9467,7 @@ function TripConversationDetailLoaded({
     handleToggleReaction,
     handleEditMessage,
     handleDeleteMessage,
+    peerReads.cursors,
     onSetReply,
     currentOrgId,
     liveConv,
@@ -10028,6 +10003,7 @@ function TripConversationDetailLoaded({
               pingTimedOut={pingDriverLocationTimedOut}
               lastCityLabel={pingDriverLastCity}
               pingPhase={pingDriverPhase}
+              driverOnline={pingDriverOnline}
             />
           ) : null}
           <ChatInputBar
@@ -10220,6 +10196,8 @@ function NetworkDetailPanel({
   }, [selectedNet]);
 
   const integratedChat = useOptionalIntegratedChat();
+  const { currentOrganization } = useOrganization();
+  const [showNetDocShare, setShowNetDocShare] = useState(false);
   const [loadingOlderNet, setLoadingOlderNet] = useState(false);
   const netOlderStartDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -10353,7 +10331,38 @@ function NetworkDetailPanel({
 
   if (!selectedNet) return <EmptyDetail isDesktop={isDesktop} />;
   const netThreadAvatar = resolveNetworkPartnerAvatar(selectedNet);
+  const netPartyKind = resolveNetPartyType(selectedNet) ?? selectedNet.partnerPartyType ?? "supplier";
+  const shareNetDocument = (doc: DocumentSharePayload) => {
+    const ref = doc.trip_ref;
+    const refSuffix = ref
+      ? ` · ${ref.label}${ref.party_name ? ` (${ref.party_name})` : ""}`
+      : "";
+    integratedChat?.sendMessage(
+      selectedNet.id,
+      `Shared document: ${doc.label}${refSuffix}`,
+      "dispatcher",
+      {
+        metadata: {
+          document_type: doc.document_type ?? doc.label,
+          storage_path: doc.storage_path,
+          document_name: doc.label,
+          mime_type: doc.mime_type ?? null,
+          entity_type: doc.entity_type,
+          entity_id: doc.entity_id,
+          ...(ref
+            ? {
+                trip_id: ref.trip_id,
+                trip_label: ref.label,
+                trip_route: ref.route,
+                party_name: ref.party_name,
+              }
+            : {}),
+        },
+      },
+    );
+  };
   return (
+    <>
     <ChatConversationLayout
       isDesktop={isDesktop}
       header={
@@ -10422,10 +10431,41 @@ function NetworkDetailPanel({
               );
             }
             const m = item;
+            const shareMeta = (m.metadata ?? null) as Record<string, unknown> | null;
+            const docShare = isChatDocumentShareMessage({
+              message_type: "text",
+              content: m.content,
+              metadata: shareMeta,
+            });
+            const docRow = docShare
+              ? ({
+                  id: m.id,
+                  content: m.content,
+                  metadata: shareMeta,
+                  created_at: m.timestamp,
+                  message_type: "document_share",
+                  sender_name:
+                    m.senderId === "dispatcher-1" ? null : selectedNet.partnerName,
+                } as TripMessageRow)
+              : null;
+            const tripLabel = String(shareMeta?.trip_label ?? "").trim();
+            const partyName = String(shareMeta?.party_name ?? "").trim();
             return (
               <ChatBubble
                 isOwn={m.senderId === "dispatcher-1"}
-                content={m.content}
+                content={
+                  docRow
+                    ? tripLabel
+                      ? `${tripLabel}${partyName ? ` · ${partyName}` : ""}`
+                      : ""
+                    : m.content
+                }
+                attachment={
+                  docRow ? (
+                    <DocumentShareCard message={docRow} isOwn={m.senderId === "dispatcher-1"} inline />
+                  ) : undefined
+                }
+                attachmentKey={docRow ? `${m.id}|${String(shareMeta?.storage_path ?? "")}` : null}
                 timestamp={m.timestamp}
                 senderName={m.senderId !== "dispatcher-1" ? selectedNet.partnerName : undefined}
                 peerAvatar={
@@ -10466,6 +10506,11 @@ function NetworkDetailPanel({
                     : undefined
                 }
                 highlighted={netJumpId === m.id}
+                onDelete={
+                  m.senderId === "dispatcher-1" && !m.isRead
+                    ? () => void integratedChat?.unsendMessage?.(selectedNet.id, m.id)
+                    : undefined
+                }
               />
             );
           }}
@@ -10510,6 +10555,7 @@ function NetworkDetailPanel({
             setShowEmoji={setShowEmoji}
             showScripts={showScripts}
             setShowScripts={setShowScripts}
+            onOpenDocShare={() => setShowNetDocShare(true)}
             onSend={(text, meta) => {
               const reply = netReplyContext;
               clearNetReply();
@@ -10532,5 +10578,28 @@ function NetworkDetailPanel({
         </>
       }
     />
+    <DocumentShareSheet
+      visible={showNetDocShare}
+      tripId={null}
+      vehicleId={null}
+      driverId={null}
+      orgId={currentOrganization?.id ?? null}
+      userId={selfUid}
+      conversationId={selectedNet.id}
+      counterparty={{
+        kind: netPartyKind,
+        linkedOrganizationId: selectedNet.partnerId,
+        name: selectedNet.partnerName,
+      }}
+      onClose={() => setShowNetDocShare(false)}
+      onShare={shareNetDocument}
+      onTagTrip={(ref) => {
+        const tag = ref.label.trim();
+        if (!tag) return;
+        setMessageInput((prev) => (prev.trim() ? `${prev.trim()} ${tag}` : tag));
+        setShowNetDocShare(false);
+      }}
+    />
+    </>
   );
 }

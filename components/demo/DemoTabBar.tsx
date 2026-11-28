@@ -6,16 +6,14 @@ import { DemoTabBarMobileFooter } from "@/components/demo/DemoTabBarMobileFooter
 import { WebInvoiceShortcut, WebMarketplaceShortcut } from "@/components/demo/WebMarketplaceShortcut";
 import { WebNavMirrorToggle } from "@/components/demo/WebNavMirrorToggle";
 import { WEB_TOP_NAV_ICON } from "@/components/demo/webTopNavIcon.tokens";
+import { UserAvatar } from "@/components/Avatar";
 import { NotificationBellIcon } from "@/components/NotificationBellIcon";
 import { useMemberAccess } from "@/lib/useMemberAccess";
 import { RegistryWebDrawer } from "@/components/RegistryWebDrawer";
 import Layout from "@/constants/Layout";
 import Theme from "@/constants/Theme";
 import { platformShadow } from "@/lib/platformShadow";
-import {
-    DEFAULT_USER_2D_AVATAR_SEED,
-    getUser2DAvatarUriForSeed,
-} from "@/constants/UserAvatars";
+import { DEFAULT_USER_2D_AVATAR_SEED } from "@/constants/UserAvatars";
 import { useAuth } from "@/contexts/AuthContext";
 import { useOptionalBusinessConnectionRequestModal } from "@/contexts/BusinessConnectionRequestModalContext.shared";
 import {
@@ -44,7 +42,6 @@ import { useQueryClient } from "@tanstack/react-query";
 // signal as their counts change.
 import type { SalaryRequestWithDriverRow } from "@/features/drivers/services/salaryRequests.service";
 import { navigateToOpsAlert } from "@/lib/alertRegistry/registryOpsNavigation.util";
-import { getSignedAvatarUrl } from "@/lib/avatarUpload";
 import {
     getTotalChatUnreadCount as readTotalChatUnread,
     subscribeChatUnreadSignal,
@@ -68,7 +65,6 @@ import { usePathname, useRouter } from "expo-router";
 import { DollarSign, FileText, Inbox, LineChart, MessageSquare, ShieldCheck, Signpost, Truck } from "lucide-react-native";
 import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
-    Image,
     Platform,
     Pressable,
     StyleSheet,
@@ -241,7 +237,6 @@ export function DemoTabBar({
   const warmChatRoute = useCallback(() => {
     preloadChatRoute(orgId, { bootstrap: false });
   }, [orgId]);
-  const [profileAvatarUri, setProfileAvatarUri] = useState<string | null>(null);
   /** Operation shelf row ids the user has opened in the Alert Registry (session-only; badge excludes them). */
   const [seenRegistryOperationIds, setSeenRegistryOperationIds] = useState<
     Record<string, true>
@@ -300,40 +295,6 @@ export function DemoTabBar({
     refreshInboundProtocol,
     patchAfterAction: patchInviteAfterAction,
   } = useProtocolInvitesWithDriverSent(orgId);
-  useEffect(() => {
-    let mounted = true;
-    const resolveAvatar = async () => {
-      if (!profile) {
-        if (mounted) setProfileAvatarUri(null);
-        return;
-      }
-      if (profile.avatar_url?.startsWith("http")) {
-        if (mounted) setProfileAvatarUri(profile.avatar_url);
-        return;
-      }
-      if (profile.avatar_url?.trim()) {
-        const signed = await getSignedAvatarUrl(profile.avatar_url.trim());
-        if (mounted) setProfileAvatarUri(signed);
-        return;
-      }
-      if (profile.avatar_seed?.trim()) {
-        if (mounted)
-          setProfileAvatarUri(
-            getUser2DAvatarUriForSeed(profile.avatar_seed.trim()),
-          );
-        return;
-      }
-      if (mounted)
-        setProfileAvatarUri(
-          getUser2DAvatarUriForSeed(DEFAULT_USER_2D_AVATAR_SEED),
-        );
-    };
-    void resolveAvatar();
-    return () => {
-      mounted = false;
-    };
-  }, [profile]);
-
   useEffect(() => {
     setSeenRegistryOperationIds({});
   }, [currentOrganization?.id]);
@@ -533,14 +494,6 @@ export function DemoTabBar({
     profile?.displayName ??
     "User"
   ).trim();
-  const initials =
-    displayName
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((p) => p[0]?.toUpperCase())
-      .join("") || "US";
-
   const tabBarPlatform = resolveTabBarLayoutPlatform({
     isWeb,
     isDesktopWeb,
@@ -853,14 +806,14 @@ export function DemoTabBar({
               style={styles.webAvatarBtn}
               activeOpacity={0.88}
             >
-              {profileAvatarUri ? (
-                <Image
-                  source={{ uri: profileAvatarUri }}
-                  style={styles.webProfileAvatar}
-                />
-              ) : (
-                <Text style={styles.webAvatarText}>{initials}</Text>
-              )}
+              <UserAvatar
+                name={displayName}
+                avatarUrl={profile?.avatar_url ?? null}
+                avatarSeed={profile?.avatar_seed ?? DEFAULT_USER_2D_AVATAR_SEED}
+                context="personal"
+                size={35}
+                showBorder={false}
+              />
             </AnimatedPress>
           </View>
         </View>

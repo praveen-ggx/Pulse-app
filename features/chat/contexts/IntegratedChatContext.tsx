@@ -37,6 +37,8 @@ export interface DirectMessage {
   isRead: boolean;
   /** Client-only optimistic send lane (sending / failed). */
   deliveryStatus?: "sending" | "sent" | "failed";
+  /** Document share and other payloads. Needed to open a file preview. */
+  metadata?: Record<string, unknown> | null;
   /** WhatsApp-style quoted preview (e.g. replied-to story). */
   replyPreview?: {
     messageId: string;
@@ -84,6 +86,8 @@ interface IntegratedChatContextType {
   ) => void;
   /** Re-attempt a failed optimistic DM without inserting a duplicate bubble. */
   retryFailedMessage: (chatId: string, messageId: string) => void;
+  /** Remove an outgoing DM that the other org has not seen yet. */
+  unsendMessage: (chatId: string, messageId: string) => Promise<void>;
   markAsRead: (chatId: string) => void;
   getUnreadCount: (chatId: string) => number;
   getTotalUnreadCount: () => number;
@@ -176,6 +180,7 @@ function toIntegratedChat(
       senderId: m.sender_org_id === currentOrgId ? "dispatcher-1" : "partner-1",
       content: m.content,
       timestamp: m.created_at,
+      metadata: m.metadata ?? null,
       isRead: m.is_read_by_other,
       deliveryStatus:
         m.delivery_status === "failed"
@@ -705,6 +710,42 @@ export function IntegratedChatProvider({
     [orgId, orgName, profile]
   );
 
+  const unsendMessage = useCallback(
+    async (chatId: string, messageId: string) => {
+      const uid = profile?.uid ?? "";
+      const conv = conversations.find((c) => c.id === chatId);
+      const msg = conv?.messages.find((m) => m.id === messageId);
+      if (!msg) return;
+      if (msg.is_read_by_other) return;
+
+      setConversations((prev) =>
+        prev.map((c) =>
+          c.id === chatId
+            ? { ...c, messages: c.messages.filter((m) => m.id !== messageId) }
+            : c,
+        ),
+      );
+
+      if (messageId.startsWith("optimistic-") || msg.delivery_status === "failed") {
+        return;
+      }
+      if (!uid) return;
+      try {
+        await chatService.unsendNetworkMessage({
+          messageId,
+          senderUserId: uid,
+        });
+      } catch {
+        setConversations((prev) =>
+          prev.map((c) =>
+            c.id === chatId ? { ...c, messages: [...c.messages, msg] } : c,
+          ),
+        );
+      }
+    },
+    [conversations, profile?.uid],
+  );
+
   const retryFailedMessage = useCallback(
     (chatId: string, messageId: string) => {
       if (!orgId || !profile) return;
@@ -937,6 +978,7 @@ export function IntegratedChatProvider({
       isLoading,
       sendMessage,
       retryFailedMessage,
+      unsendMessage,
       markAsRead,
       getUnreadCount,
       getTotalUnreadCount,
@@ -952,6 +994,7 @@ export function IntegratedChatProvider({
       isLoading,
       sendMessage,
       retryFailedMessage,
+      unsendMessage,
       markAsRead,
       getUnreadCount,
       getTotalUnreadCount,

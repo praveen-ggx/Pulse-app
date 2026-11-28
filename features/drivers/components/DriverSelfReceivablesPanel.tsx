@@ -8,6 +8,7 @@ import {
   driverUIBold,
   driverUISemiBold,
 } from "@/constants/DriverTypography";
+import { FinanceTxnTypography } from "@/constants/FinanceTxnTypography";
 import Theme from "@/constants/Theme";
 import {
   EMPTY_DRIVER_PARTY_AVATAR,
@@ -357,8 +358,8 @@ const styles = StyleSheet.create({
   headerRight: { textAlign: "right", width: "100%" },
   row: {
     flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
+    paddingVertical: 8,
+    minHeight: 48,
     paddingHorizontal: 12,
     paddingVertical: 12,
     minHeight: 64,
@@ -369,13 +370,11 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-  },
-  partyMid: { flex: 1, minWidth: 0, gap: 2 },
-  partyName: {
-    ...driverUIBold,
-    fontSize: 13,
+    ...FinanceTxnTypography.partyTitle,
   },
   partySub: {
+    ...FinanceTxnTypography.dateLine,
+    marginTop: 2,
     ...driverBodySecondary,
     fontSize: 10,
     lineHeight: 13,
@@ -385,6 +384,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 2,
+    height: 22,
   },
   tripsPill: {
     minWidth: 32,
@@ -412,12 +412,14 @@ const styles = StyleSheet.create({
     width: 96,
     alignItems: "flex-end",
     justifyContent: "center",
-    gap: 2,
-  },
-  dueValue: {
-    ...driverUIBold,
     fontSize: 13,
+    fontWeight: "600",
+    fontStyle: "italic",
     letterSpacing: -0.2,
+  },
+  receivedLine: {
+    ...FinanceTxnTypography.dateLine,
+    marginTop: 2,
   },
   receivedLine: {
     ...driverBodySecondary,

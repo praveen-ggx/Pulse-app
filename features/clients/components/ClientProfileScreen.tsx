@@ -27,6 +27,9 @@ import {
   parseInvoicePodPolicy,
 } from "@/features/invoicing/utils/invoicePodPolicy.util";
 import { formatINR } from "@/lib/format";
+import { publicEntityToChromeModel } from "@/features/party/components/PartyProfileCompactChrome";
+import { clientToPublicEntity } from "@/features/public-profile/mappers";
+import { resolveOrgVerificationState } from "@/features/network/utils/orgVerification.util";
 import { useClientsQuery } from "@/lib/queries";
 import { useMemo } from "react";
 import { View } from "react-native";
@@ -130,6 +133,14 @@ export function ClientProfileScreen({ clientId, onBack }: Props) {
     const { score } = computeKycScore(bundle.kyc_documents);
     return `${score}%`;
   }, [bundle]);
+  const identityChrome = useMemo(() => {
+    if (!client) return null;
+    const model = publicEntityToChromeModel(clientToPublicEntity(client));
+    model.verificationState = resolveOrgVerificationState(client);
+    model.ratingEmpty = true;
+    model.ratingDisplay = "—";
+    return model;
+  }, [client]);
 
   if (!orgId || bundleQ.isLoading) {
     return <CenteredLoadingView />;
@@ -180,6 +191,7 @@ export function ClientProfileScreen({ clientId, onBack }: Props) {
           visible
           presentation="page"
           profileTitle="Customer Profile"
+          identityChrome={identityChrome}
           editSlot={
             <ClientInvoicePodPolicySection
               orgId={orgId}

@@ -717,3 +717,33 @@ describe("dedupeTripAuditEntries", () => {
     expect(rows[0]?.recordedBy).toBe("Rithwik");
   });
 });
+
+describe("buildTripAuditLog driver stage revoke", () => {
+  it("records stepped-back driver updates on the Journey log", () => {
+    const entries = buildTripAuditLog({
+      trip: {
+        ...trip,
+        notes:
+          "[UPDATE|transit|2026-11-28T05:01:00.000Z|Vasanth stepped back to En route — wrong drop]",
+        driver_id: "d1",
+      } as TripRow,
+      tripRef: "TRP003",
+      assignmentAuditRows: [],
+      assignmentDriverNames: {},
+      assignmentVehicleLabels: {},
+      timelineRows: [],
+      transactions: [],
+      driverDisplayName: "Vasanth",
+    });
+    const revoke = entries.find((row) => row.id.startsWith("driver-stage-revoke-"));
+    expect(revoke).toMatchObject({
+      category: "status",
+      title: "stepped back a stage",
+      recordedBy: "Vasanth",
+      detail: "Vasanth stepped back to En route — wrong drop",
+      contextLabel: "Driver update",
+    });
+    expect(matchesTripAuditTab(revoke!, "updates")).toBe(true);
+  });
+});
+

@@ -33,7 +33,7 @@ import {
   previewPrivateObject,
   storagePreviewFailureMessage,
 } from "@/features/trips/utils/storagePreviewObjectUrl.util";
-import { chunkIdsForRead, readAllPages } from "@/lib/pagination";
+import { chunkIdsForRead, mapWithConcurrency, readAllPages } from "@/lib/pagination";
 import { isRetryableStorageError } from "@/lib/supabaseHttp.util";
 import { supabase } from "@/lib/supabase";
 import {
@@ -233,11 +233,11 @@ export async function getDocumentsForEntities(
   if (!orgId || entityIds.length === 0) return { error: null, documents: [] };
   const idChunks = chunkIdsForRead(entityIds.filter(isEntityUuid));
   if (idChunks.length === 0) return { error: null, documents: [] };
-  // Sequential chunks: Promise.all of every id-chunk filled the client fetch
-  // queue and left Compliance Verification on the first-load spinner.
-  const byId = new Map<string, DocumentRow>();
-  for (const chunk of idChunks) {
-    const result = await readAllPages((afterId, limit) => {
+  // A few chunks at a time. One-at-a-time waits a full round trip per 100 ids;
+  // an unbounded Promise.all filled the fetch queue and left Compliance
+  // Verification on the first-load spinner.
+  const pages = await mapWithConcurrency(idChunks, 3, (chunk) =>
+    readAllPages((afterId, limit) => {
       let q = supabase()
         .from("entity_documents")
         .select("*")
@@ -247,7 +247,10 @@ export async function getDocumentsForEntities(
         .neq("status", "replaced");
       if (afterId) q = q.gt("id", afterId);
       return q.order("id", { ascending: true }).limit(limit);
-    });
+    }),
+  );
+  const byId = new Map<string, DocumentRow>();
+  for (const result of pages) {
     if (result.error) return { error: result.error as unknown as Error, documents: [] };
     for (const row of result.data as DocumentRow[]) byId.set(row.id, row);
   }

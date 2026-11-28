@@ -439,6 +439,8 @@ export default function RootLayout() {
                 shouldDehydrateQuery: (query) => {
                   if (query.state.status !== 'success') return false;
                   const data = query.state.data;
+                  // Maps survive persist as plain objects and crash `.get` callers.
+                  if (data instanceof Map) return false;
                   // Never persist empty entity lists — they block refetch on cold start.
                   if (Array.isArray(data) && data.length === 0) return false;
                   // Linked-org display is workspace-scoped; a persisted map can

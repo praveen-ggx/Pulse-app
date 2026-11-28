@@ -108,7 +108,7 @@ export function clientToPublicEntity(c: ClientRow): PublicProfileEntity {
         : null,
     metrics,
     facts,
-    fullDetailHref: `/client/${c.id}`,
+    fullDetailHref: `/party/customers/${c.id}`,
     primaryCtaLabel: "View Client Details",
     synergyHeadline: null,
     synergyBody: null,

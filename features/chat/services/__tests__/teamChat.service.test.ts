@@ -25,6 +25,7 @@ jest.mock("@/features/chat/services/chatPlatform.service", () => ({
 
 import { getOrganizationMembersShared } from "@/features/organization/services/members.service";
 import {
+  asTeamPeerProfileMap,
   listTeamChatMembers,
   openTeamDirectChat,
   peerUserIdFromDirectChannelKey,
@@ -105,5 +106,15 @@ describe("teamChat.service", () => {
     expect(peerUserIdFromDirectChannelKey(`dm:${a}:${b}`, a)).toBe(b);
     expect(peerUserIdFromDirectChannelKey(`dm:${a}:${b}`, b)).toBe(a);
     expect(peerUserIdFromDirectChannelKey("not-a-dm", a)).toBeNull();
+  });
+
+  it("coerces persisted peer-profile objects back into a Map", () => {
+    const fromObject = asTeamPeerProfileMap({
+      u1: { fullName: "Praveen R", avatarUrl: null, avatarSeed: "s" },
+    });
+    expect(fromObject.get("u1")?.fullName).toBe("Praveen R");
+    expect(asTeamPeerProfileMap(undefined).size).toBe(0);
+    const live = new Map([["u2", { fullName: "Sneha", avatarUrl: null, avatarSeed: null }]]);
+    expect(asTeamPeerProfileMap(live).get("u2")?.fullName).toBe("Sneha");
   });
 });

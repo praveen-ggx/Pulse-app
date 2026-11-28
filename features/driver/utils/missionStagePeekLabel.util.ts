@@ -4,6 +4,7 @@
  */
 import { compactRoutePlace } from "@/components/driver/DriverTripSheetLayout";
 import type { DriverFlowStepId as StepId } from "@/features/driver/utils/driverTripStatusNotes.util";
+import { missionPlaceHeroLabel } from "@/features/driver/utils/missionPlaceHero.util";
 
 export type MissionStagePeekCopy = {
   /** Spoken / a11y full line */

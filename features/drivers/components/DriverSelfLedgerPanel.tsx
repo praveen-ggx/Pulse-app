@@ -7,6 +7,7 @@ import {
   driverUIBold,
   driverUISemiBold,
 } from '@/constants/DriverTypography';
+import { FinanceTxnTypography } from '@/constants/FinanceTxnTypography';
 import { Theme } from '@/constants/Theme';
 import { DriverTripTypeChip } from '@/features/drivers/components/DriverTripTypeChip';
 import { phonePeMetaDate } from '@/features/driver/utils/driverGpayTransactions.util';
@@ -26,9 +27,9 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { type Href, useRouter } from 'expo-router';
 import {
   Banknote,
+  FileText,
   Pencil,
   Plus,
-  Receipt,
   Sparkles,
   Trash2,
   Truck,
@@ -565,17 +566,17 @@ export function DriverSelfLedgerPanel({
                       accessibilityRole="button"
                       accessibilityLabel={`${tripNoun} ${tripDisplay}, ${party.name}`}
                       onPress={() => {
-                        if (onMemoTrip) {
-                          onMemoTrip(trip);
-                          return;
-                        }
                         if (onOpenTrip) {
                           onOpenTrip(trip.id);
                           return;
                         }
+                        if (onMemoTrip) {
+                          onMemoTrip(trip);
+                          return;
+                        }
                         onEditTrip?.(trip);
                       }}
-                      disabled={!onMemoTrip && !onEditTrip && !onOpenTrip}
+                      disabled={!onOpenTrip && !onMemoTrip && !onEditTrip}
                       style={styles.rowMain}
                     >
                       <View style={styles.mid}>
@@ -645,7 +646,6 @@ export function DriverSelfLedgerPanel({
                     </TouchableOpacity>
 
                     <View style={styles.toolbar} pointerEvents="box-none">
-                      <View style={styles.actionPills}>
                       <TouchableOpacity
                         onPress={() =>
                           router.push(
@@ -660,50 +660,12 @@ export function DriverSelfLedgerPanel({
                         activeOpacity={0.88}
                         accessibilityRole="button"
                         accessibilityLabel={`Collect payment for ${tripDisplay}`}
-                        hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
-                        style={[
-                          styles.collectBtn,
-                          { backgroundColor: colors.emerald },
-                        ]}
+                        style={styles.chipPrimary}
                       >
-                        <Banknote size={11} color={Theme.buttonDarkText} strokeWidth={2.5} />
-                        <Text style={styles.collectBtnText}>Collect</Text>
+                        <Banknote size={11} color={Theme.buttonDarkText} strokeWidth={2.4} />
+                        <Text style={styles.chipPrimaryText}>Collect</Text>
                       </TouchableOpacity>
-                      <TouchableOpacity
-                        onPress={() =>
-                          router.push(ROUTES.tripExpenseLauncher(trip.id) as Href)
-                        }
-                        activeOpacity={0.88}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Add expense for ${tripDisplay}`}
-                        hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
-                        style={[
-                          styles.expenseBtn,
-                          {
-                            borderColor: hairline,
-                            backgroundColor: isDark
-                              ? 'rgba(255,255,255,0.04)'
-                              : Theme.screenBackground,
-                          },
-                        ]}
-                      >
-                        <Plus size={11} color={colors.emerald} strokeWidth={2.5} />
-                        <Text style={[styles.expenseBtnText, { color: colors.emerald }]}>
-                          Expense
-                        </Text>
-                      </TouchableOpacity>
-                      </View>
-                      <View
-                        style={[
-                          styles.iconCluster,
-                          {
-                            borderColor: hairline,
-                            backgroundColor: isDark
-                              ? 'rgba(255,255,255,0.04)'
-                              : Theme.screenBackground,
-                          },
-                        ]}
-                      >
+                      <View style={styles.chipGhost}>
                         {onMemoTrip ? (
                           <TouchableOpacity
                             onPress={() => onMemoTrip(trip)}
@@ -715,16 +677,13 @@ export function DriverSelfLedgerPanel({
                                 : `Create memo for ${tripDisplay}`
                             }
                             hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
-                            style={[
-                              styles.clusterBtn,
-                              memoOn
-                                ? { backgroundColor: colors.emeraldMuted }
-                                : null,
-                            ]}
+                            style={styles.clusterBtn}
                           >
-                            <Receipt
+                            <FileText
                               size={12}
-                              color={memoOn ? colors.emerald : colors.textMuted}
+                              color={
+                                memoOn ? Theme.actionBtnInk : Theme.textMuted
+                              }
                               strokeWidth={2.3}
                             />
                           </TouchableOpacity>
@@ -738,7 +697,7 @@ export function DriverSelfLedgerPanel({
                             hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
                             style={styles.clusterBtn}
                           >
-                            <Pencil size={12} color={colors.emerald} strokeWidth={2.3} />
+                            <Pencil size={12} color={Theme.actionBtnInk} strokeWidth={2.3} />
                           </TouchableOpacity>
                         ) : null}
                         {onDeleteTrip ? (
@@ -754,6 +713,18 @@ export function DriverSelfLedgerPanel({
                           </TouchableOpacity>
                         ) : null}
                       </View>
+                      <TouchableOpacity
+                        onPress={() =>
+                          router.push(ROUTES.tripExpenseLauncher(trip.id) as Href)
+                        }
+                        activeOpacity={0.88}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Add expense for ${tripDisplay}`}
+                        style={styles.chipAdd}
+                      >
+                        <Plus size={11} color={Theme.buttonPrimaryText} strokeWidth={2.4} />
+                        <Text style={styles.chipAddText}>Expense</Text>
+                      </TouchableOpacity>
                     </View>
                   </View>
                 );
@@ -854,9 +825,10 @@ const styles = StyleSheet.create({
     color: 'rgba(255,255,255,0.72)',
   },
   heroDue: {
-    ...driverUIBold,
-    fontSize: 24,
-    letterSpacing: -0.7,
+    fontSize: 22,
+    fontWeight: '600',
+    fontStyle: 'italic',
+    letterSpacing: -0.4,
     color: Theme.buttonDarkText,
     marginTop: 1,
   },
@@ -944,10 +916,7 @@ const styles = StyleSheet.create({
     borderRadius: 3,
   },
   sectionLabel: {
-    ...driverUIBold,
-    fontSize: 10,
-    letterSpacing: 0.55,
-    textTransform: 'uppercase',
+    ...FinanceTxnTypography.fieldLabel,
   },
   sectionRule: {
     flex: 1,
@@ -985,14 +954,11 @@ const styles = StyleSheet.create({
     gap: 1,
   },
   partyHeaderName: {
-    ...driverUIBold,
-    fontSize: 13,
-    letterSpacing: -0.2,
+    ...FinanceTxnTypography.partyTitle,
   },
   partyHeaderMeta: {
-    ...driverBodySecondary,
-    fontSize: 10,
-    lineHeight: 13,
+    ...FinanceTxnTypography.dateLine,
+    marginTop: 2,
   },
   statusChip: {
     alignItems: 'flex-end',
@@ -1008,8 +974,9 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
   },
   statusChipAmount: {
-    ...driverUIBold,
-    fontSize: 12,
+    fontSize: 13,
+    fontWeight: '600',
+    fontStyle: 'italic',
     letterSpacing: -0.2,
   },
   partyTrack: {
@@ -1059,17 +1026,16 @@ const styles = StyleSheet.create({
     letterSpacing: 0.15,
   },
   routeLine: {
-    ...driverUIBold,
-    fontSize: 12,
-    letterSpacing: -0.2,
+    ...FinanceTxnTypography.partyTitle,
+    textTransform: 'none',
   },
   meta: {
-    ...driverBodySecondary,
-    fontSize: 10,
+    ...FinanceTxnTypography.dateLine,
+    marginTop: 2,
   },
   pnlLine: {
-    ...driverBodySecondary,
-    fontSize: 10,
+    ...FinanceTxnTypography.dateLine,
+    marginTop: 2,
   },
   pnlMargin: {
     ...driverUIBold,
@@ -1077,65 +1043,73 @@ const styles = StyleSheet.create({
     letterSpacing: -0.1,
   },
   rowDue: {
-    ...driverUIBold,
-    fontSize: 12,
+    fontSize: 13,
+    fontWeight: '600',
+    fontStyle: 'italic',
     letterSpacing: -0.2,
     flexShrink: 0,
   },
   toolbar: {
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    alignItems: 'stretch',
+    alignSelf: 'stretch',
     gap: 6,
     zIndex: 2,
   },
-  actionPills: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 6,
+  chipPrimary: {
     flex: 1,
     minWidth: 0,
-  },
-  collectBtn: {
+    height: 26,
+    paddingHorizontal: 8,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: Theme.actionBtnInk,
+    backgroundColor: Theme.actionBtnInk,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 4,
-    height: 28,
-    paddingHorizontal: 9,
-    borderRadius: 8,
   },
-  collectBtnText: {
-    ...driverUIBold,
-    fontSize: 11,
+  chipPrimaryText: {
+    fontSize: 10,
+    fontWeight: '500',
     color: Theme.buttonDarkText,
-    letterSpacing: 0.1,
   },
-  expenseBtn: {
+  chipAdd: {
+    flex: 1,
+    minWidth: 0,
+    height: 26,
+    paddingHorizontal: 8,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: Theme.actionBtnGhostBorder,
+    backgroundColor: Theme.buttonPrimary,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 4,
-    height: 28,
-    paddingHorizontal: 9,
-    borderRadius: 8,
-    borderWidth: StyleSheet.hairlineWidth,
   },
-  expenseBtnText: {
-    ...driverUIBold,
-    fontSize: 11,
-    letterSpacing: 0.1,
+  chipAddText: {
+    fontSize: 10,
+    fontWeight: '500',
+    color: Theme.buttonPrimaryText,
   },
-  iconCluster: {
+  chipGhost: {
+    flex: 1,
+    minWidth: 0,
+    height: 26,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: Theme.actionBtnGhostBorder,
+    backgroundColor: Theme.cardWhite,
     flexDirection: 'row',
     alignItems: 'center',
-    height: 28,
-    borderRadius: 8,
-    borderWidth: StyleSheet.hairlineWidth,
+    justifyContent: 'center',
     overflow: 'hidden',
   },
   clusterBtn: {
-    width: 28,
-    height: 28,
+    width: 26,
+    height: 26,
     alignItems: 'center',
     justifyContent: 'center',
   },

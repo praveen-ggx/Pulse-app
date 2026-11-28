@@ -30,6 +30,7 @@ export function buildStageRevokeChatMetadata(
   p: StageRevokeChatPayload,
 ): Record<string, unknown> {
   return {
+    event_type: "stage_revoke",
     event_payload: {
       stage_revoke: true,
       reason: (p.reason ?? "").trim() || null,

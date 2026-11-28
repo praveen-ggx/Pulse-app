@@ -3,16 +3,12 @@
  * Tagging is what rolls the trip into that party's AR. Collect is a
  * separate step and uses the tagged party.
  */
-import { EntityAvatar } from "@/components/EntityAvatar";
+import { PartyAvatar } from "@/components/PartyAvatar";
 import {
   EMPTY_DRIVER_PARTY_AVATAR,
   type DriverPartyAvatarFields,
 } from "@/features/drivers/utils/driverPartyAvatar.util";
-import {
-  driverBodySecondary,
-  driverUIBold,
-  driverUISemiBold,
-} from "@/constants/DriverTypography";
+import { FinanceTxnTypography } from "@/constants/FinanceTxnTypography";
 import Theme from "@/constants/Theme";
 import { listTagPartyChoices } from "@/features/drivers/utils/driverSelectableParties.util";
 import { useAuth } from "@/contexts/AuthContext";
@@ -217,12 +213,15 @@ export function DriverCollectFromSheet({
   useEffect(() => {
     if (!visible || !editingYield) return;
     if (!isTripTaggedToParty(trip)) return;
-    const name = tripReceivablePartyName(trip).trim();
+    const name =
+      tripReceivablePartyName(trip).trim() ||
+      String(trip.client_name ?? "").trim();
     const id =
       taggedPartyId ||
       parseDcoPartyTagFromNotes(trip.notes)?.id ||
-      "";
-    if (!id || !name || name === "Untagged") return;
+      String(trip.client_id ?? "").trim() ||
+      "tagged";
+    if (!name || name === "Untagged") return;
     setBilledForTag(null);
     setPendingParty(null);
     setSuccessParty(null);
@@ -416,16 +415,16 @@ export function DriverCollectFromSheet({
             >
               {fleetAssignerName ? (
                 <TouchableOpacity
-                  style={styles.addPrimary}
+                  style={styles.primaryBtn}
                   onPress={() => void handleTagAssigner()}
                   disabled={!!busyId}
                   accessibilityRole="button"
                   accessibilityLabel={`Tag ${fleetAssignerName} as party`}
                 >
                   {busyId === "assigner" ? (
-                    <ActivityIndicator size="small" color={Theme.buttonDarkText} />
+                    <ActivityIndicator size="small" color={Theme.buttonPrimaryText} />
                   ) : (
-                    <Text style={styles.addPrimaryText} numberOfLines={1}>
+                    <Text style={styles.primaryBtnText} numberOfLines={1}>
                       Tag {fleetAssignerName} as party
                     </Text>
                   )}
@@ -433,16 +432,16 @@ export function DriverCollectFromSheet({
               ) : null}
               {activeFleet ? (
                 <TouchableOpacity
-                  style={[styles.addSecondary, { marginTop: 10 }]}
+                  style={styles.primaryBtn}
                   onPress={() => void handleMarkMyFleet()}
                   disabled={!!busyId}
                   accessibilityRole="button"
                   accessibilityLabel={`Mark as ${activeFleet.name} fleet trip`}
                 >
                   {busyId === "fleet" ? (
-                    <ActivityIndicator size="small" color={Theme.primary} />
+                    <ActivityIndicator size="small" color={Theme.buttonPrimaryText} />
                   ) : (
-                    <Text style={styles.addSecondaryText} numberOfLines={1}>
+                    <Text style={styles.primaryBtnText} numberOfLines={1}>
                       Mark as {activeFleet.name} fleet trip
                     </Text>
                   )}
@@ -450,80 +449,74 @@ export function DriverCollectFromSheet({
               ) : null}
               <Text style={styles.sectionLabel}>Your parties</Text>
               {parties.length === 0 ? (
-                <View style={styles.emptyCard}>
-                  <Text style={styles.emptyTitle}>No parties yet</Text>
-                  <Text style={styles.empty}>
-                    Add the shipper or middleman, then tag this trip.
-                  </Text>
-                </View>
+                <Text style={styles.hint}>
+                  No saved parties yet. Add one, then tag this trip.
+                </Text>
               ) : (
-                parties.map((party) => (
-                  <TouchableOpacity
-                    key={party.id}
-                    style={[
-                      styles.row,
-                      party.linkedToTrip && styles.rowActive,
-                      !isDco && party.matchesAssigner && !party.linkedToTrip && styles.rowRecommended,
-                    ]}
-                    onPress={() => void handlePick(party)}
-                    disabled={!!busyId}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Tag trip to ${party.name}`}
-                  >
-                    <EntityAvatar
-                      name={party.name}
-                      initialsColorSeed={party.id}
-                      avatarUrl={party.avatar.avatarUrl}
-                      avatarSeed={party.avatar.avatarSeed}
-                      organizationImageUrl={party.avatar.organizationImageUrl}
-                      organizationAvatarSeed={party.avatar.organizationAvatarSeed}
-                      entityType="client"
-                      isIntegrated={party.avatar.isIntegrated}
-                      size={40}
-                      showIntegrationBadge={false}
-                    />
-                    <View style={{ flex: 1, minWidth: 0 }}>
-                      <Text style={styles.rowName} numberOfLines={1}>
-                        {party.name}
-                      </Text>
-                      <Text style={styles.rowMeta} numberOfLines={1}>
-                        {tagPartyListDetail({
-                          phone: party.phone,
-                          contactPerson: party.contactPerson,
-                          linkedOrganizationId: party.linkedOrganizationId,
-                          matchesAssigner: party.matchesAssigner,
-                          linkedToTrip: party.linkedToTrip,
-                          recommendFleet: !isDco,
-                        })}
-                      </Text>
-                    </View>
-                    {busyId === party.id ? (
-                      <ActivityIndicator size="small" color={Theme.primary} />
-                    ) : (
-                      <View style={[styles.tagPill, party.linkedToTrip && styles.tagPillActive]}>
-                        <Text
-                          style={[styles.tagPillText, party.linkedToTrip && styles.tagPillTextActive]}
-                        >
-                          {party.linkedToTrip ? "Tagged" : "Tag"}
+                <View style={styles.listCard}>
+                  {parties.map((party, idx) => (
+                    <TouchableOpacity
+                      key={party.id}
+                      style={[
+                        styles.row,
+                        idx < parties.length - 1 && styles.rowRule,
+                        party.linkedToTrip && styles.rowActive,
+                        busyId === party.id && styles.rowBusy,
+                      ]}
+                      onPress={() => void handlePick(party)}
+                      disabled={!!busyId}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Select ${party.name}`}
+                    >
+                      <PartyAvatar
+                        name={party.name}
+                        initialsColorSeed={party.id}
+                        avatarUrl={party.avatar.avatarUrl}
+                        avatarSeed={party.avatar.avatarSeed}
+                        organizationImageUrl={party.avatar.organizationImageUrl}
+                        organizationAvatarSeed={party.avatar.organizationAvatarSeed}
+                        entityType="client"
+                        isIntegrated={party.avatar.isIntegrated}
+                        size={32}
+                        shape="rounded"
+                      />
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={styles.rowName} numberOfLines={1}>
+                          {party.name}
+                        </Text>
+                        <Text style={styles.rowMeta} numberOfLines={1}>
+                          {tagPartyListDetail({
+                            phone: party.phone,
+                            contactPerson: party.contactPerson,
+                            linkedOrganizationId: party.linkedOrganizationId,
+                            matchesAssigner: party.matchesAssigner,
+                            linkedToTrip: party.linkedToTrip,
+                            recommendFleet: !isDco,
+                          })}
                         </Text>
                       </View>
-                    )}
-                  </TouchableOpacity>
-                ))
+                      {busyId === party.id ? (
+                        <ActivityIndicator size="small" color={Theme.primary} />
+                      ) : (
+                        <Text style={styles.rowAction}>
+                          {party.linkedToTrip ? "Tagged" : "Select"}
+                        </Text>
+                      )}
+                    </TouchableOpacity>
+                  ))}
+                </View>
               )}
 
               {canTagOfflineParty ? (
-                <View style={styles.addBlock}>
-                  <TouchableOpacity
-                    style={styles.addSecondary}
-                    onPress={openAddParty}
-                    accessibilityRole="button"
-                    accessibilityLabel="Add new party"
-                  >
-                    <Plus size={16} color={Theme.textPrimary} strokeWidth={2.4} />
-                    <Text style={styles.addSecondaryText}>Add new party</Text>
-                  </TouchableOpacity>
-                </View>
+                <TouchableOpacity
+                  style={styles.primaryBtn}
+                  onPress={openAddParty}
+                  accessibilityRole="button"
+                  accessibilityLabel="Add new party"
+                >
+                  <Plus size={16} color={Theme.buttonPrimaryText} strokeWidth={2.3} />
+                  <Text style={styles.primaryBtnText}>Add new party</Text>
+                </TouchableOpacity>
               ) : null}
             </ScrollView>
           )}
@@ -636,175 +629,105 @@ const styles = StyleSheet.create({
     backgroundColor: Theme.surfaceBorder,
   },
   kicker: {
-    ...driverUISemiBold,
-    fontSize: 10,
-    letterSpacing: 1.1,
-    textTransform: "uppercase",
-    color: Theme.textMuted,
+    ...FinanceTxnTypography.fieldLabel,
   },
   title: {
-    ...driverUIBold,
+    ...FinanceTxnTypography.partyTitle,
     marginTop: 4,
-    fontSize: 22,
-    letterSpacing: -0.4,
-    color: Theme.textPrimary,
+    fontSize: 18,
   },
   hint: {
-    ...driverBodySecondary,
+    ...FinanceTxnTypography.dateLine,
+    textTransform: "none",
+    letterSpacing: 0.2,
+    lineHeight: 14,
     marginTop: 8,
-    fontSize: 13,
-    lineHeight: 19,
-    color: Theme.textSecondary,
+    marginBottom: 4,
   },
   assignerChip: {
-    marginTop: 12,
+    marginTop: 10,
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: 6,
     alignSelf: "flex-start",
     maxWidth: "100%",
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
     borderRadius: 999,
     backgroundColor: Theme.surface,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: Theme.surfaceBorder,
+    borderColor: Theme.borderLight,
   },
   assignerKicker: {
-    ...driverUISemiBold,
-    fontSize: 10,
-    letterSpacing: 0.6,
-    textTransform: "uppercase",
-    color: Theme.textMuted,
+    ...FinanceTxnTypography.fieldLabel,
   },
   assignerName: {
-    ...driverUIBold,
+    ...FinanceTxnTypography.partyTitle,
     flexShrink: 1,
-    fontSize: 13,
-    color: Theme.textPrimary,
   },
   list: {
-    marginTop: 16,
+    marginTop: 12,
   },
   listContent: {
-    gap: 8,
+    gap: 10,
     paddingBottom: 8,
   },
   sectionLabel: {
-    ...driverUISemiBold,
-    fontSize: 11,
-    letterSpacing: 0.8,
-    textTransform: "uppercase",
-    color: Theme.textMuted,
-    marginBottom: 4,
+    ...FinanceTxnTypography.fieldLabel,
+  },
+  listCard: {
+    backgroundColor: Theme.surface,
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+    overflow: "hidden",
   },
   row: {
-    minHeight: 64,
-    borderRadius: 16,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: Theme.surfaceBorder,
-    backgroundColor: Theme.cardWhite,
+    minHeight: 56,
+    backgroundColor: Theme.surface,
     paddingHorizontal: 12,
     paddingVertical: 10,
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
+    gap: 10,
+  },
+  rowRule: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Theme.borderLight,
   },
   rowActive: {
-    borderColor: Theme.driverEmeraldBorder,
     backgroundColor: Theme.driverEmeraldMuted,
   },
-  rowRecommended: {
-    borderColor: Theme.primaryLight,
-    backgroundColor: Theme.brandBlueSoft,
+  rowBusy: {
+    opacity: 0.7,
   },
   rowName: {
-    ...driverUIBold,
-    fontSize: 15,
-    color: Theme.textPrimary,
+    ...FinanceTxnTypography.partyTitle,
   },
   rowMeta: {
-    ...driverBodySecondary,
-    marginTop: 2,
-    fontSize: 12,
-    color: Theme.textMuted,
+    ...FinanceTxnTypography.dateLine,
+    marginTop: 1,
   },
-  tagPill: {
-    minHeight: 32,
-    minWidth: 56,
-    paddingHorizontal: 12,
-    borderRadius: 999,
-    backgroundColor: Theme.actionBtnInk,
-    alignItems: "center",
-    justifyContent: "center",
+  rowAction: {
+    ...FinanceTxnTypography.tripId,
   },
-  tagPillActive: {
-    backgroundColor: Theme.driverEmerald,
-  },
-  tagPillText: {
-    ...driverUIBold,
-    fontSize: 12,
-    color: Theme.buttonDarkText,
-  },
-  tagPillTextActive: {
-    color: Theme.buttonDarkText,
-  },
-  addBlock: {
-    marginTop: 8,
-    gap: 8,
-  },
-  addPrimary: {
-    minHeight: 48,
-    borderRadius: 14,
-    backgroundColor: Theme.actionBtnInk,
+  primaryBtn: {
+    minHeight: 44,
+    borderRadius: 12,
+    backgroundColor: Theme.buttonPrimary,
+    borderWidth: Theme.buttonPrimaryBorderWidth,
+    borderColor: Theme.buttonPrimaryBorder,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
     paddingHorizontal: 14,
   },
-  addPrimaryText: {
-    ...driverUIBold,
-    flexShrink: 1,
-    fontSize: 14,
-    color: Theme.buttonDarkText,
-  },
-  addSecondary: {
-    minHeight: 48,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: Theme.surfaceBorder,
-    backgroundColor: Theme.surface,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    paddingHorizontal: 14,
-  },
-  addSecondaryText: {
-    ...driverUIBold,
-    fontSize: 14,
-    color: Theme.textPrimary,
-  },
-  emptyCard: {
-    borderRadius: 16,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: Theme.surfaceBorder,
-    backgroundColor: Theme.surface,
-    paddingHorizontal: 14,
-    paddingVertical: 16,
-  },
-  emptyTitle: {
-    ...driverUIBold,
-    fontSize: 14,
-    color: Theme.textPrimary,
-  },
-  empty: {
-    ...driverBodySecondary,
-    marginTop: 4,
+  primaryBtnText: {
     fontSize: 13,
-    lineHeight: 18,
-    color: Theme.textSecondary,
+    fontWeight: "600",
+    fontStyle: "italic",
+    color: Theme.buttonPrimaryText,
   },
   closeBtn: {
     marginTop: 4,
@@ -813,8 +736,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   closeText: {
-    ...driverUISemiBold,
-    fontSize: 15,
+    ...FinanceTxnTypography.dateLine,
+    fontSize: 13,
     color: Theme.textSecondary,
   },
 });

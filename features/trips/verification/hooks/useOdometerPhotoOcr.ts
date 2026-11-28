@@ -321,19 +321,30 @@ export function useOdometerPhotoOcr({
     ],
   );
 
-  const handleCapture = useCallback(async () => {
-    const picked = await captureOrPickImage({
-      permissionTitle: "Camera required",
-      permissionMessage,
-      preferCamera: true,
-      source: "camera",
-    });
-    if (!picked) return;
+  const acceptPhoto = useCallback(
+    async (uri: string) => {
+      const trimmed = uri.trim();
+      if (!trimmed) return;
+      setPhotoUri(trimmed);
+      detectedKmRef.current = null;
+      await runOcrPipeline(trimmed, false);
+    },
+    [runOcrPipeline],
+  );
 
-    setPhotoUri(picked.uri);
-    detectedKmRef.current = null;
-    await runOcrPipeline(picked.uri, false);
-  }, [permissionMessage, runOcrPipeline]);
+  const handleCapture = useCallback(
+    async (source: "camera" | "library" = "camera") => {
+      const picked = await captureOrPickImage({
+        permissionTitle: "Camera required",
+        permissionMessage,
+        preferCamera: source === "camera",
+        source,
+      });
+      if (!picked) return;
+      await acceptPhoto(picked.uri);
+    },
+    [acceptPhoto, permissionMessage],
+  );
 
   const reopenOcrReview = useCallback(() => {
     const detected = detectedKmRef.current?.trim();
@@ -448,6 +459,7 @@ export function useOdometerPhotoOcr({
     scanState,
     persistedJob,
     handleCapture,
+    acceptPhoto,
     rescanPhoto,
     reopenOcrReview,
     clearPhoto,

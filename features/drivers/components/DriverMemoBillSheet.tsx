@@ -2,6 +2,7 @@
  * Create / view / edit Self tip transport memo — professional bill + WhatsApp share.
  * To = tagged party only; Value = tagged yield only.
  */
+import { DocumentDateCalendar } from '@/components/DocumentDateCalendar';
 import Layout from '@/constants/Layout';
 import Theme from '@/constants/Theme';
 import {
@@ -198,7 +199,7 @@ export function DriverMemoBillSheet({
       });
       return;
     }
-    setIosDateOpen(true);
+    setIosDateOpen((open) => !open);
   }, [tripDateYmd]);
 
   const handleSave = useCallback(async () => {
@@ -571,6 +572,29 @@ export function DriverMemoBillSheet({
                   </Text>
                 </View>
               </TouchableOpacity>
+              {Platform.OS === 'web' && iosDateOpen ? (
+                <View
+                  style={[
+                    styles.iosDateWrap,
+                    { borderColor: colors.border, backgroundColor: colors.surface },
+                  ]}
+                >
+                  <DocumentDateCalendar
+                    selectedIso={tripDateYmd}
+                    maxDate={todayTripDateYmd()}
+                    onSelect={(iso) => {
+                      const ymd = normalizeTripDateYmd(iso);
+                      if (ymd) {
+                        setTripDateYmd(ymd);
+                        setSyncNote(
+                          'Trip date will sync to the Self tip when you save.',
+                        );
+                      }
+                      setIosDateOpen(false);
+                    }}
+                  />
+                </View>
+              ) : null}
               {Platform.OS === 'ios' && iosDateOpen ? (
                 <View
                   style={[

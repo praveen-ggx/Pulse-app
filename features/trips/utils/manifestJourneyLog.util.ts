@@ -1,4 +1,8 @@
 import { formatTrackingDateTime } from "@/features/trips/utils/formatTrackingTimestamp.util";
+import {
+  isDriverStageRevokeUpdate,
+  parseTripDriverUpdateNotes,
+} from "@/lib/trips/parseTripDriverUpdateNotes.util";
 import type { TripAssignmentAuditRow } from "@/features/trips/services/trip-assignment-audit.service";
 import type { TripRow } from "@/features/trips/services/trips.service";
 import {
@@ -1027,22 +1031,55 @@ export function buildManifestJourneyLogs(input: {
     };
   })();
 
+  const driverRevokeHistory: Record<ManifestJourneyStepKey, ManifestJourneyHistoryLine[]> = {
+    assigned: [],
+    driver_accepted: [],
+    pickup: [],
+    loading: [],
+    in_transit: [],
+    drop_off: [],
+    unloading: [],
+    delivered: [],
+  };
+  for (const row of parseTripDriverUpdateNotes(tr.notes)) {
+    if (!isDriverStageRevokeUpdate(row.message)) continue;
+    if (!Number.isFinite(new Date(row.timestamp).getTime())) continue;
+    const key = journeyKeyForDriverFlowStep(row.step);
+    driverRevokeHistory[key].push({
+      atIso: row.timestamp,
+      time: formatTrackingDateTime(row.timestamp),
+      actor: driver,
+      action: row.message.trim(),
+    });
+  }
+
   const historyByStep: Record<ManifestJourneyStepKey, ManifestJourneyHistoryLine[]> = {
     assigned: sortHistory([
       ...auditHistory.filter((line) => !line.action.startsWith("Driver accepted")),
       ...fallbackAssigned,
       ...simHistory(["pending_acceptance", "assigned"]),
+      ...driverRevokeHistory.assigned,
     ]),
     driver_accepted: sortHistory([
       ...auditHistory.filter((line) => line.action.startsWith("Driver accepted")),
       ...(acceptanceEdits.length === 0 ? acceptHistoryExtra : []),
       ...(acceptanceEdits.length === 0 ? simHistory(["assigned"]) : []),
+      ...driverRevokeHistory.driver_accepted,
     ]),
-    pickup: sortHistory(lastPickupEdit ? [lastPickupEdit] : []),
-    loading: [],
-    in_transit: sortHistory(lastTransitEdit ? [lastTransitEdit] : []),
-    drop_off: sortHistory(simHistory(["at_drop"])),
-    unloading: [],
+    pickup: sortHistory([
+      ...(lastPickupEdit ? [lastPickupEdit] : []),
+      ...driverRevokeHistory.pickup,
+    ]),
+    loading: sortHistory(driverRevokeHistory.loading),
+    in_transit: sortHistory([
+      ...(lastTransitEdit ? [lastTransitEdit] : []),
+      ...driverRevokeHistory.in_transit,
+    ]),
+    drop_off: sortHistory([
+      ...simHistory(["at_drop"]),
+      ...driverRevokeHistory.drop_off,
+    ]),
+    unloading: sortHistory(driverRevokeHistory.unloading),
     delivered: sortHistory([
       ...(tr.completed_at
         ? [
@@ -1064,6 +1101,7 @@ export function buildManifestJourneyLogs(input: {
           ]
         : []),
       ...simHistory(["completed", "delivered", "done"]),
+      ...driverRevokeHistory.delivered,
     ]),
   };
 

@@ -12,6 +12,8 @@ import {
 } from "react-native";
 
 import { PartyAvatar, type PartyEntityType } from "@/components/PartyAvatar";
+import { FinanceTxnTypography } from "@/constants/FinanceTxnTypography";
+import Theme from "@/constants/Theme";
 import { LEDGER_RECEIPT } from "@/components/ledger/ledgerEntryReceiptPalette";
 import { formatINR } from "@/lib/format";
 import { LEDGER_RECON_LOTTIE } from "@/lib/ledgerReconLottieAssets";
@@ -219,14 +221,34 @@ function ReceiptTagPills({
   const textStyle = compact ? styles.statusPillSmallText : styles.statusPillText;
   return (
     <View style={compact ? styles.heroTopRow : styles.statusPillRow}>
-      {pills.map((tag, idx) => (
-        <View
-          key={tag}
-          style={[pillStyle, idx > 0 ? styles.typePill : null]}
-        >
-          <Text style={[textStyle, idx > 0 ? styles.typePillText : null]}>{tag}</Text>
-        </View>
-      ))}
+      {pills.map((tag, idx) => {
+        const key = tag.toLowerCase();
+        const due = key === "due" || key === "pending";
+        const ok = key === "settled" || key === "collected";
+        const kind = idx > 0 || key.includes("self") || key.includes("managed");
+        return (
+          <View
+            key={tag}
+            style={[
+              pillStyle,
+              kind ? styles.typePill : null,
+              due && styles.statusPillDue,
+              ok && styles.statusPillOk,
+            ]}
+          >
+            <Text
+              style={[
+                textStyle,
+                kind ? styles.typePillText : null,
+                due && styles.statusPillDueText,
+                ok && styles.statusPillOkText,
+              ]}
+            >
+              {tag}
+            </Text>
+          </View>
+        );
+      })}
     </View>
   );
 }
@@ -304,8 +326,8 @@ export const LedgerEntryReceiptCard = memo(function LedgerEntryReceiptCard(
                   organizationImageUrl={props.partyAvatar.organizationImageUrl}
                   organizationAvatarSeed={props.partyAvatar.organizationAvatarSeed}
                   isIntegrated={props.partyAvatar.isIntegrated}
-                  size={48}
-                  shape="circle"
+                  size={32}
+                  shape="rounded"
                 />
                 <Text style={styles.partyNameInline} numberOfLines={2}>
                   {props.partyAvatar.name}
@@ -667,6 +689,20 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
     textTransform: "uppercase",
     color: LEDGER_RECEIPT.statusText,
+  },
+  statusPillDue: {
+    backgroundColor: Theme.negativeMuted,
+    borderColor: "rgba(220,38,38,0.28)",
+  },
+  statusPillDueText: {
+    color: Theme.teslaRed,
+  },
+  statusPillOk: {
+    backgroundColor: Theme.driverEmeraldMuted,
+    borderColor: Theme.driverEmeraldBorderSoft,
+  },
+  statusPillOkText: {
+    color: Theme.driverEmeraldDark,
   },
   typePill: {
     backgroundColor: LEDGER_RECEIPT.typeTagBg,

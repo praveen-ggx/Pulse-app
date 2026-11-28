@@ -59,6 +59,7 @@ import {
   TRIP_COMPLETED_MODAL_HANDOFF_MS,
 } from '@/features/driver/components/DriverTripCompletedModal';
 import { getTripDisplayLabel } from '@/lib/globalId';
+import { supabase } from '@/lib/supabase';
 import { findLatestMissionDebriefMessage } from '@/features/chat/utils/missionDebrief.util';
 import { DriverDocumentGalleryPreview } from '@/features/driver/components/DriverDocumentGalleryPreview';
 import { DriverPodCompletionPage } from '@/features/driver/components/DriverPodCompletionPage';
@@ -114,6 +115,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
     ActivityIndicator,
     Alert,
+    Image,
     Linking,
     Modal,
     Platform,
@@ -125,6 +127,8 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+
+const PULSE_MASCOT_WATERMARK = require('@/assets/illustrations/pulse_mascot_cutout.png');
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   compressLocalImageForUpload,
@@ -998,10 +1002,30 @@ export function DriverTripFlowCard({
     return tripDistanceLabel;
   }, [step, distanceToTargetKm, tripDistanceLabel]);
 
-  const pickupLabel = localTrip.pickup_area?.trim() || '—';
+  const pickupExtra = localTrip as {
+    pickup_address?: string | null;
+    pickup_location?: string | null;
+  };
+  const dropExtra = localTrip as {
+    drop_area?: string | null;
+    dropoff_address?: string | null;
+  };
+  const pickupLabel =
+    [
+      localTrip.pickup_area,
+      pickupExtra.pickup_address,
+      pickupExtra.pickup_location,
+    ]
+      .map((part) => String(part ?? "").trim())
+      .find((part) => part.length > 0 && part !== "—") || "—";
   const dropLabel =
-    (localTrip.drop_location || (localTrip as { drop_area?: string }).drop_area)?.trim() ||
-    '—';
+    [
+      localTrip.drop_location,
+      dropExtra.drop_area,
+      dropExtra.dropoff_address,
+    ]
+      .map((part) => String(part ?? "").trim())
+      .find((part) => part.length > 0 && part !== "—") || "—";
   const missionPlan = useMemo(() => {
     if (executionStops.length < 2) {
       if (ftlExtraStops.length === 0) return null;
@@ -1349,36 +1373,43 @@ export function DriverTripFlowCard({
     setRevokeOpen(false);
     setRevokeReason('');
     setStepLoading(false);
-    const noted = await appendDriverStatusNote(id, target.step, `Stage revoked — ${reason}`);
+    const driverName =
+      (profile as { full_name?: string; displayName?: string })?.full_name ||
+      (profile as { displayName?: string })?.displayName ||
+      'Driver';
+    const payload = {
+      reason,
+      toStep: target.step,
+      toLabel: target.label,
+      fromStep,
+      newStatus: nextStatus,
+      driverName,
+    };
+    const content = buildStageRevokeChatContent(payload);
+    const noted = await appendDriverStatusNote(id, target.step, content);
     if (noted.error) setStepError(noted.error);
 
-    // Mirror into trip chat so the client sees a smart system activity card.
+    // Pulse Core: system update on every trip chat lane (mirrors into the trip room).
     try {
-      const conversation = await ensureDriverTripConversation(id);
-      const uid = profile?.uid;
-      if (conversation && uid) {
-        const driverName =
-          (profile as { full_name?: string; displayName?: string })?.full_name ||
-          (profile as { displayName?: string })?.displayName ||
-          'Driver';
-        const payload = {
-          reason,
-          toStep: target.step,
-          toLabel: target.label,
-          fromStep,
-          newStatus: nextStatus,
-          driverName,
-        };
-        await sendChatMessage({
-          conversationId: conversation.convId,
-          organizationId: conversation.orgId || localTrip.organization_id,
-          content: buildStageRevokeChatContent(payload),
-          senderRole: 'driver',
-          senderName: driverName,
-          senderUserId: uid,
-          messageType: 'system',
-          metadata: buildStageRevokeChatMetadata(payload),
-        });
+      const { error: broadcastError } = await supabase().rpc(
+        'fn_post_system_message_to_trip_chats',
+        { p_trip_id: id, p_content: content },
+      );
+      if (broadcastError) {
+        const conversation = await ensureDriverTripConversation(id);
+        const uid = profile?.uid;
+        if (conversation && uid) {
+          await sendChatMessage({
+            conversationId: conversation.convId,
+            organizationId: conversation.orgId || localTrip.organization_id,
+            content,
+            senderRole: 'system',
+            senderName: 'Trip System',
+            senderUserId: uid,
+            messageType: 'system',
+            metadata: buildStageRevokeChatMetadata(payload),
+          });
+        }
       }
     } catch {
       // Undo already succeeded; chat trail is best-effort.
@@ -2158,6 +2189,21 @@ export function DriverTripFlowCard({
               </Text>
             </Pressable>
           ) : null}
+          {step !== 'completed' ? (
+            <View
+              style={styles.mascotWatermarkSlot}
+              pointerEvents="none"
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+            >
+              <Image
+                source={PULSE_MASCOT_WATERMARK}
+                style={styles.mascotWatermark}
+                resizeMode="contain"
+                accessibilityIgnoresInvertColors
+              />
+            </View>
+          ) : null}
         </ScrollView>
         )
       ) : (
@@ -2677,12 +2723,17 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     paddingBottom: 4,
   },
-  pageActionDock: {
-    paddingHorizontal: TRIP_SHEET_BODY_PAD.horizontal,
-    paddingTop: 10,
-    paddingBottom: 10,
-    gap: 8,
-    borderTopWidth: StyleSheet.hairlineWidth,
+  mascotWatermarkSlot: {
+    flexGrow: 1,
+    minHeight: 140,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 12,
+  },
+  mascotWatermark: {
+    width: 168,
+    height: 168,
+    opacity: 0.14,
     backgroundColor: Theme.surface,
   },
   /** Legacy — sheet chrome now lives on `sheet` for page/map mode too. */

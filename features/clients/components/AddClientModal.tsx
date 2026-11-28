@@ -4,6 +4,7 @@
  * When searchInviteeByPhone and onSendInvitation are provided, phone is auto-fetched (debounced)
  * like Add Driver: match auto-fills contact person/phone and shows "Found on platform".
  */
+import { FinanceTxnTypography } from "@/constants/FinanceTxnTypography";
 import Layout from "@/constants/Layout";
 import Theme from "@/constants/Theme";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -666,7 +667,7 @@ export function AddClientModal({
           showsVerticalScrollIndicator={false}
           contentContainerStyle={[
             styles.screenScrollContent,
-            { paddingBottom: insets.bottom + 140 },
+            { paddingBottom: insets.bottom + 96 },
           ]}
         >
           <View style={styles.screenSection}>
@@ -708,75 +709,110 @@ export function AddClientModal({
               </View>
             ) : null}
 
-            <Pressable
-              onPress={() => phoneInputRef.current?.focus()}
-              style={styles.screenInputCard}
-            >
-              <Text style={styles.screenInputLabel}>
-                Phone number <Text style={styles.screenRequiredMark}>*</Text>
-              </Text>
-              <TextInput
-                ref={phoneInputRef}
-                style={styles.screenInput}
-                placeholder="+91 98765 43210"
-                placeholderTextColor={Theme.textMutedDemo}
-                value={phone}
-                onChangeText={handlePhoneChangeText}
-                keyboardType="phone-pad"
-                autoCorrect={false}
-                spellCheck={false}
-                autoComplete="off"
-              />
-            </Pressable>
+            <View style={styles.screenDetailsCard}>
+              <TouchableOpacity
+                style={styles.screenActionCard}
+                onPress={handleImportFromContacts}
+                disabled={importLoading}
+                activeOpacity={0.8}
+              >
+                <View style={styles.screenActionIconWrap}>
+                  {importLoading ? (
+                    <ActivityIndicator size="small" color={Theme.primary} />
+                  ) : (
+                    <BookUser size={16} color={Theme.primary} strokeWidth={2.2} />
+                  )}
+                </View>
+                <View style={styles.screenActionTextWrap}>
+                  <Text style={styles.screenActionTitle}>
+                    {importLoading ? "Opening contacts…" : t("importFromContacts")}
+                  </Text>
+                  <Text style={styles.screenActionSubtitle}>
+                    Fill name and phone from the address book
+                  </Text>
+                </View>
+              </TouchableOpacity>
 
-            <View
-              style={[
-                styles.screenTwoCol,
-                useSingleColumnFields && styles.screenTwoColStack,
-              ]}
-            >
+              <View style={styles.screenFieldRule} />
+
               <Pressable
-                onPress={() => contactInputRef.current?.focus()}
-                style={styles.screenFieldCard}
+                onPress={() => phoneInputRef.current?.focus()}
+                style={styles.screenInputCard}
               >
                 <Text style={styles.screenInputLabel}>
-                  Contact person name <Text style={styles.screenRequiredMark}>*</Text>
+                  Phone number <Text style={styles.screenRequiredMark}>*</Text>
                 </Text>
                 <TextInput
-                  ref={contactInputRef}
+                  ref={phoneInputRef}
                   style={styles.screenInput}
-                  placeholder={t("nameLabel")}
+                  placeholder="+91 98765 43210"
                   placeholderTextColor={Theme.textMutedDemo}
-                  value={contactPerson}
-                  onChangeText={setContactPerson}
-                  autoCapitalize="words"
+                  value={phone}
+                  onChangeText={handlePhoneChangeText}
+                  keyboardType="phone-pad"
                   autoCorrect={false}
                   spellCheck={false}
                   autoComplete="off"
                 />
               </Pressable>
 
-              <Pressable
-                onPress={() => orgInputRef.current?.focus()}
-                style={styles.screenFieldCard}
+              <View style={styles.screenFieldRule} />
+
+              <View
+                style={[
+                  styles.screenTwoCol,
+                  useSingleColumnFields && styles.screenTwoColStack,
+                ]}
               >
-                <Text style={styles.screenInputLabel}>
-                  {t("organizationName")}{" "}
-                  <Text style={styles.screenRequiredMark}>*</Text>
-                </Text>
-                <TextInput
-                  ref={orgInputRef}
-                  style={styles.screenInput}
-                  placeholder={t("company")}
-                  placeholderTextColor={Theme.textMutedDemo}
-                  value={organizationName}
-                  onChangeText={setOrganizationName}
-                  autoCapitalize="words"
-                  autoCorrect={false}
-                  spellCheck={false}
-                  autoComplete="off"
-                />
-              </Pressable>
+                <Pressable
+                  onPress={() => contactInputRef.current?.focus()}
+                  style={styles.screenFieldCard}
+                >
+                  <Text style={styles.screenInputLabel}>
+                    Contact person <Text style={styles.screenRequiredMark}>*</Text>
+                  </Text>
+                  <TextInput
+                    ref={contactInputRef}
+                    style={styles.screenInput}
+                    placeholder={t("nameLabel")}
+                    placeholderTextColor={Theme.textMutedDemo}
+                    value={contactPerson}
+                    onChangeText={setContactPerson}
+                    autoCapitalize="words"
+                    autoCorrect={false}
+                    spellCheck={false}
+                    autoComplete="off"
+                  />
+                </Pressable>
+
+                {!useSingleColumnFields ? (
+                  <View style={styles.screenColRule} />
+                ) : (
+                  <View style={styles.screenFieldRule} />
+                )}
+
+                <Pressable
+                  onPress={() => orgInputRef.current?.focus()}
+                  style={styles.screenFieldCard}
+                >
+                  <Text style={styles.screenInputLabel}>
+                    {t("organizationName")}{" "}
+                    <Text style={styles.screenRequiredMark}>*</Text>
+                  </Text>
+                  <TextInput
+                    ref={orgInputRef}
+                    style={styles.screenInput}
+                    placeholder={t("company")}
+                    placeholderTextColor={Theme.textMutedDemo}
+                    value={organizationName}
+                    onChangeText={setOrganizationName}
+                    autoCapitalize="words"
+                    autoCorrect={false}
+                    spellCheck={false}
+                    autoComplete="off"
+                  />
+                </Pressable>
+              </View>
             </View>
 
             {phoneError && (
@@ -784,34 +820,6 @@ export function AddClientModal({
                 <Text style={styles.screenErrorText}>{phoneError}</Text>
               </View>
             )}
-
-            <TouchableOpacity
-              style={styles.screenActionCard}
-              onPress={handleImportFromContacts}
-              disabled={importLoading}
-              activeOpacity={0.8}
-            >
-              <View style={styles.screenActionIconWrap}>
-                {importLoading ? (
-                  <ActivityIndicator size="small" color={Theme.buttonMatteBlackText} />
-                ) : (
-                  <FontAwesome
-                    name="address-book-o"
-                    size={16}
-                    color={Theme.buttonMatteBlackText}
-                  />
-                )}
-              </View>
-              <View style={styles.screenActionTextWrap}>
-                <Text style={styles.screenActionTitle}>
-                  {importLoading ? "Opening contacts..." : t("importFromContacts")}
-                </Text>
-                <Text style={styles.screenActionSubtitle}>
-                  Fill contact name and phone from your address book.
-                </Text>
-              </View>
-            </TouchableOpacity>
-
             {hasInviteSearch && phone.trim().length > 0 ? (
               <Text style={styles.screenHintText}>
                 Search by this number to find a person on the platform and invite
@@ -1293,94 +1301,88 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 16,
+    paddingHorizontal: Layout.screenPaddingHorizontal,
     paddingBottom: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: "rgba(0,0,0,0.06)",
-    backgroundColor: Theme.screenBackground,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.03,
-    shadowRadius: 4,
-    elevation: 1,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Theme.borderLight,
+    backgroundColor: Theme.surface,
   },
   screenHeaderButton: {
-    width: 40,
-    height: 40,
-    backgroundColor: Theme.surface,
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: Theme.surfaceLight,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
     alignItems: "center",
     justifyContent: "center",
-    marginRight: 8,
+    marginRight: 10,
   },
   screenHeaderTitleWrap: {
     flex: 1,
     minWidth: 0,
   },
   screenTitle: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: Theme.textPrimaryDark,
-    letterSpacing: 0.4,
-    textTransform: "uppercase",
+    ...FinanceTxnTypography.partyTitle,
   },
   screenSection: {
     gap: 10,
   },
   screenSectionLabel: {
-    fontSize: 10,
-    fontWeight: "800",
-    color: Theme.textMutedDemo,
-    textTransform: "uppercase",
-    letterSpacing: 1.2,
-    marginTop: 4,
+    ...FinanceTxnTypography.fieldLabel,
+    marginTop: 2,
+  },
+  screenDetailsCard: {
+    backgroundColor: Theme.surface,
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+    overflow: "hidden",
   },
   screenInputCard: {
-    backgroundColor: Theme.screenBackground,
-    paddingHorizontal: 14,
+    backgroundColor: Theme.surface,
+    paddingHorizontal: 12,
     paddingVertical: 10,
-    minHeight: 64,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.03,
-    shadowRadius: 4,
-    elevation: 1,
+    minHeight: 56,
   },
   screenTwoCol: {
     flexDirection: "row",
-    gap: 12,
+    alignItems: "stretch",
+    gap: 0,
   },
   screenTwoColStack: {
     flexDirection: "column",
   },
+  screenColRule: {
+    width: StyleSheet.hairlineWidth,
+    backgroundColor: Theme.borderLight,
+  },
+  screenFieldRule: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: Theme.borderLight,
+  },
   screenFieldCard: {
     flex: 1,
     minWidth: 0,
-    backgroundColor: Theme.screenBackground,
-    paddingHorizontal: 16,
-    paddingVertical: 16,
-    minHeight: 88,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.03,
-    shadowRadius: 4,
-    elevation: 1,
+    backgroundColor: Theme.surface,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    minHeight: 56,
   },
   screenInputLabel: {
-    fontSize: 10,
-    fontWeight: "800",
-    color: Theme.textMutedDemo,
-    textTransform: "uppercase",
-    letterSpacing: 0.8,
-    marginBottom: 10,
+    ...FinanceTxnTypography.fieldLabel,
+    marginBottom: 4,
   },
   screenRequiredMark: {
     color: Theme.negative,
   },
   screenInput: {
-    fontSize: 16,
+    fontSize: 13,
     fontWeight: "600",
+    fontStyle: "italic",
     color: Theme.textPrimaryDark,
     paddingVertical: 0,
-    minHeight: 28,
+    minHeight: 22,
     ...Platform.select({
       web: {
         outlineStyle: "none",
@@ -1390,20 +1392,19 @@ const styles = StyleSheet.create({
   screenActionCard: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
-    backgroundColor: Theme.screenBackground,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.03,
-    shadowRadius: 4,
-    elevation: 1,
+    gap: 10,
+    backgroundColor: Theme.surfaceLight,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    minHeight: 52,
   },
   screenActionIconWrap: {
-    width: 38,
-    height: 38,
-    backgroundColor: Theme.buttonMatteBlack,
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: Theme.pulseIndigoWash,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1412,14 +1413,14 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   screenActionTitle: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: Theme.textPrimaryDark,
+    ...FinanceTxnTypography.partyTitle,
+    textTransform: "none",
   },
   screenActionSubtitle: {
-    fontSize: 11,
-    color: Theme.textSecondary,
-    marginTop: 2,
+    ...FinanceTxnTypography.dateLine,
+    textTransform: "none",
+    letterSpacing: 0.2,
+    marginTop: 1,
   },
   screenHintText: {
     fontSize: 12,
@@ -1519,36 +1520,28 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     paddingHorizontal: Layout.screenPaddingHorizontal,
-    paddingTop: 16,
-    backgroundColor: Theme.screenBackground,
-    borderTopWidth: 1,
-    borderTopColor: "rgba(0,0,0,0.06)",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: -2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    elevation: 4,
+    paddingTop: 10,
+    backgroundColor: Theme.surface,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: Theme.borderLight,
   },
   screenSubmitButton: {
-    minHeight: Layout.minTouchTargetSize + 12,
-    borderRadius: 16,
-    backgroundColor: Theme.buttonMatteBlack,
+    minHeight: 44,
+    borderRadius: 12,
+    backgroundColor: Theme.buttonPrimary,
+    borderWidth: Theme.buttonPrimaryBorderWidth,
+    borderColor: Theme.buttonPrimaryBorder,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 16,
-    paddingVertical: 16,
-    shadowColor: Theme.buttonMatteBlack,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.16,
-    shadowRadius: 10,
-    elevation: 3,
+    paddingVertical: 12,
   },
   screenSubmitButtonText: {
     fontSize: 13,
-    fontWeight: "700",
-    color: Theme.buttonMatteBlackText,
-    textTransform: "uppercase",
-    letterSpacing: 1.4,
+    fontWeight: "600",
+    fontStyle: "italic",
+    color: Theme.buttonPrimaryText,
+    letterSpacing: 0.2,
   },
   screenButtonDisabled: {
     opacity: 0.5,

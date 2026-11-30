@@ -916,19 +916,14 @@ export function DriverTripHistoryDetailScreen({
                 >
                   <View style={styles.tdHeroGlow} pointerEvents="none" />
                   <View style={styles.tdHeroWatermark} pointerEvents="none">
-                    <Route size={128} color="rgba(255,255,255,0.08)" />
+                    <Route size={72} color="rgba(255,255,255,0.08)" />
                   </View>
                   <View style={styles.tdHeroInner}>
                     <Text style={styles.tdHeroKicker}>Route Logic History</Text>
                     <View style={styles.tdHeroRouteRow}>
                       <View style={styles.tdHeroRouteLane}>
                         <Text style={styles.tdHeroLaneKicker}>Origin</Text>
-                        <Text
-                          style={styles.tdHeroCity}
-                          numberOfLines={1}
-                          adjustsFontSizeToFit
-                          minimumFontScale={0.7}
-                        >
+                        <Text style={styles.tdHeroCity} numberOfLines={1}>
                           {(pickupHero.city || "Origin").toUpperCase()}
                         </Text>
                         {pickupHero.address ? (
@@ -951,8 +946,6 @@ export function DriverTripHistoryDetailScreen({
                         <Text
                           style={[styles.tdHeroCity, styles.tdHeroCityRight]}
                           numberOfLines={1}
-                          adjustsFontSizeToFit
-                          minimumFontScale={0.7}
                         >
                           {(dropHero.city || "Destination").toUpperCase()}
                         </Text>
@@ -968,11 +961,11 @@ export function DriverTripHistoryDetailScreen({
                     <View style={styles.tdHeroMetaRow}>
                       <View style={styles.tdHeroMetaItem}>
                         <View style={styles.tdHeroMetaIconWrap}>
-                          <Navigation size={16} color={Theme.driverPrimary} />
+                          <Navigation size={13} color={Theme.driverPrimary} />
                         </View>
-                        <View>
+                        <View style={styles.tdHeroMetaCopy}>
                           <Text style={styles.tdHeroMetaKicker}>Distance</Text>
-                          <Text style={styles.tdHeroMetaValue}>
+                          <Text style={styles.tdHeroMetaValue} numberOfLines={1}>
                             {distanceDisplay}
                           </Text>
                           {distanceComparisonHint ? (
@@ -984,11 +977,11 @@ export function DriverTripHistoryDetailScreen({
                       </View>
                       <View style={styles.tdHeroMetaItem}>
                         <View style={styles.tdHeroMetaIconWrap}>
-                          <Clock size={16} color={Theme.driverPrimary} />
+                          <Clock size={13} color={Theme.driverPrimary} />
                         </View>
-                        <View>
+                        <View style={styles.tdHeroMetaCopy}>
                           <Text style={styles.tdHeroMetaKicker}>Duration</Text>
-                          <Text style={styles.tdHeroMetaValue}>
+                          <Text style={styles.tdHeroMetaValue} numberOfLines={1}>
                             {durationDisplay}
                           </Text>
                         </View>
@@ -1016,9 +1009,9 @@ export function DriverTripHistoryDetailScreen({
                         }
                       >
                         <View style={styles.tdHeroMetaIconWrap}>
-                          <IndianRupee size={16} color={Theme.driverPrimary} />
+                          <IndianRupee size={13} color={Theme.driverPrimary} />
                         </View>
-                        <View style={styles.tdHeroAssignerCopy}>
+                        <View style={styles.tdHeroMetaCopy}>
                           <Text style={styles.tdHeroMetaKicker}>Yield</Text>
                           <View style={styles.tdHeroYieldValueRow}>
                             <Text style={styles.tdHeroMetaValue} numberOfLines={1}>
@@ -1026,7 +1019,7 @@ export function DriverTripHistoryDetailScreen({
                             </Text>
                             {isOfflinePartyTrip ? (
                               <Pencil
-                                size={11}
+                                size={10}
                                 color={Theme.driverPrimary}
                                 strokeWidth={2.6}
                               />
@@ -1037,7 +1030,7 @@ export function DriverTripHistoryDetailScreen({
                     </View>
                     <View style={styles.tdHeroAssignerRow}>
                       <View style={styles.tdHeroAssignerPair}>
-                        <ShieldCheck size={14} color={Theme.driverPrimary} />
+                        <ShieldCheck size={12} color={Theme.driverPrimary} />
                         <View style={styles.tdHeroAssignerCopy}>
                           <Text style={styles.tdHeroAssignerLabel}>Assigned by</Text>
                           <Text style={styles.tdHeroAssignerValue} numberOfLines={1}>
@@ -1072,7 +1065,7 @@ export function DriverTripHistoryDetailScreen({
                             }
                           >
                             <Tag
-                              size={14}
+                              size={12}
                               color={
                                 taggedOfflineParty
                                   ? Theme.driverEmerald
@@ -1101,7 +1094,7 @@ export function DriverTripHistoryDetailScreen({
                               </Text>
                             </View>
                             <ChevronRight
-                              size={14}
+                              size={12}
                               color="rgba(148,163,184,0.95)"
                               strokeWidth={2.4}
                             />

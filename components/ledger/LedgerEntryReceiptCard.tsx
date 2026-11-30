@@ -46,39 +46,38 @@ function CompactToolbarAction({
   label,
   onPress,
   primary = false,
-  evenThird = false,
 }: {
   label: string;
   onPress: () => void;
   primary?: boolean;
-  /** Three actions → equal thirds on one row (avoids wrap overlap). */
-  evenThird?: boolean;
 }) {
   const meta = compactActionMeta(label);
   return (
     <Pressable
-      hitSlop={6}
+      hitSlop={4}
       style={({ pressed }) => [
         styles.toolbarBtn,
-        evenThird ? styles.toolbarBtnThird : styles.toolbarBtnHalf,
-        primary && styles.toolbarBtnPrimary,
         pressed && (primary ? styles.primaryBtnPressed : styles.pressed),
       ]}
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={label}
     >
-      <Feather
-        name={meta.icon}
-        size={13}
-        color={primary ? LEDGER_RECEIPT.primaryBtnText : LEDGER_RECEIPT.subtle}
-      />
-      <Text
-        style={primary ? styles.toolbarBtnTextPrimary : styles.toolbarBtnText}
-        numberOfLines={1}
-      >
-        {meta.short}
-      </Text>
+      <View style={[styles.toolbarInner, primary && styles.toolbarInnerPrimary]}>
+        <View style={[styles.toolbarIconWell, primary && styles.toolbarIconWellPrimary]}>
+          <Feather
+            name={meta.icon}
+            size={11}
+            color={primary ? LEDGER_RECEIPT.primaryBtnText : LEDGER_RECEIPT.subtle}
+          />
+        </View>
+        <Text
+          style={primary ? styles.toolbarBtnTextPrimary : styles.toolbarBtnText}
+          numberOfLines={1}
+        >
+          {meta.short}
+        </Text>
+      </View>
     </Pressable>
   );
 }
@@ -433,14 +432,12 @@ export const LedgerEntryReceiptCard = memo(function LedgerEntryReceiptCard(
                     primary: true,
                   });
                 }
-                const even = items.length === 3;
                 return items.map((item) => (
                   <CompactToolbarAction
                     key={item.key}
                     label={item.label}
                     onPress={item.onPress}
                     primary={item.primary}
-                    evenThird={even}
                   />
                 ));
               })()}
@@ -819,59 +816,62 @@ const styles = StyleSheet.create({
   actionsToolbar: {
     flexDirection: "row",
     flexWrap: "nowrap",
-    alignItems: "stretch",
-    gap: 0,
+    alignItems: "center",
+    gap: 4,
     width: "100%",
     alignSelf: "stretch",
-    backgroundColor: LEDGER_RECEIPT.detailBg,
-    borderRadius: 0,
-    overflow: "hidden",
+    backgroundColor: Theme.surface,
+    paddingHorizontal: 8,
+    paddingVertical: 8,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: "rgba(148,163,184,0.28)",
+    borderTopColor: LEDGER_RECEIPT.border,
     zIndex: 3,
   },
   toolbarBtn: {
-    minHeight: 52,
-    borderRadius: 0,
-    borderWidth: 0,
-    borderRightWidth: StyleSheet.hairlineWidth,
-    borderBottomWidth: 0,
-    borderColor: "rgba(148,163,184,0.22)",
-    backgroundColor: "transparent",
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 0,
+    minWidth: 0,
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
+    zIndex: 4,
+  },
+  toolbarInner: {
+    width: "100%",
+    minHeight: 44,
     alignItems: "center",
     justifyContent: "center",
     gap: 3,
-    paddingHorizontal: 6,
-    paddingVertical: 10,
-    zIndex: 4,
+    paddingVertical: 6,
+    paddingHorizontal: 4,
+    borderRadius: 10,
   },
-  toolbarBtnHalf: {
-    flexGrow: 1,
-    flexShrink: 1,
-    flexBasis: 0,
-    minWidth: 0,
-  },
-  toolbarBtnThird: {
-    flexGrow: 1,
-    flexShrink: 1,
-    flexBasis: 0,
-    minWidth: 0,
-  },
-  toolbarBtnPrimary: {
+  toolbarInnerPrimary: {
     backgroundColor: LEDGER_RECEIPT.primaryBtn,
-    borderColor: LEDGER_RECEIPT.primaryBtn,
+  },
+  toolbarIconWell: {
+    width: 22,
+    height: 22,
+    borderRadius: 7,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: Theme.cardWhite,
+  },
+  toolbarIconWellPrimary: {
+    backgroundColor: "rgba(255,255,255,0.12)",
   },
   toolbarBtnText: {
-    fontSize: 9,
-    fontWeight: "700",
+    fontSize: 8,
+    fontWeight: "600",
     letterSpacing: 0.15,
     color: LEDGER_RECEIPT.subtle,
     textAlign: "center",
   },
   toolbarBtnTextPrimary: {
-    fontSize: 9,
-    fontWeight: "800",
-    letterSpacing: 0.25,
+    fontSize: 8,
+    fontWeight: "700",
+    letterSpacing: 0.2,
     color: LEDGER_RECEIPT.primaryBtnText,
     textAlign: "center",
     textTransform: "uppercase",

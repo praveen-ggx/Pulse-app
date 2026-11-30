@@ -379,28 +379,33 @@ const styles = StyleSheet.create({
   },
 
   fieldCompact: {
-    borderRadius: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 6,
-    minHeight: 40,
-    backgroundColor: Theme.whiteMuted,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    minHeight: 42,
+    backgroundColor: Theme.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
   },
   fieldLabelCompact: {
-    fontSize: 8,
-    fontWeight: '800',
+    fontSize: 9,
+    fontWeight: '400',
     letterSpacing: 0.5,
-    marginBottom: 2,
+    marginBottom: 4,
   },
   fieldPrefixCompact: {
-    fontSize: 11,
+    fontSize: 13,
+    fontWeight: '600',
   },
   fieldValueCompact: {
     fontSize: 13,
-    fontWeight: '700',
+    fontWeight: '600',
+    fontStyle: 'italic',
   },
   fieldPlaceholderCompact: {
-    fontSize: 10,
+    fontSize: 13,
     fontWeight: '500',
+    fontStyle: 'italic',
   },
   fieldSuffixCompact: {
     fontSize: 10,
@@ -436,8 +441,8 @@ const styles = StyleSheet.create({
     marginRight: 2,
   },
   heroPrefixCompact: {
-    fontSize: 26,
-    lineHeight: 30,
+    fontSize: 20,
+    lineHeight: 24,
   },
   heroValue: {
     fontSize: 44,
@@ -448,9 +453,9 @@ const styles = StyleSheet.create({
     lineHeight: 48,
   },
   heroValueCompact: {
-    fontSize: 32,
-    lineHeight: 36,
-    letterSpacing: -0.6,
+    fontSize: 28,
+    lineHeight: 32,
+    letterSpacing: -0.5,
   },
   heroPlaceholder: {
     color: Theme.textMuted,

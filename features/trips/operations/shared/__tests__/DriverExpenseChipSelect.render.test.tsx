@@ -31,6 +31,7 @@ describe('DriverExpenseChipSelect render (Expense page crash: `inline` was used 
     const { getByText } = renderSelect();
     expect(getByText('Category')).toBeTruthy();
     expect(getByText('Fuel')).toBeTruthy();
+    expect(getByText('Change')).toBeTruthy();
   });
 
   it('renders the inline layout without throwing', () => {

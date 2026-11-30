@@ -541,7 +541,7 @@ export function DriverPodCompletionPage({
                   {uploading ? (
                     <LoadingIndicator size="small" color={FLOW_EMERALD} />
                   ) : (
-                    <Camera size={16} color={FLOW_EMERALD} strokeWidth={2.3} />
+                    <Camera size={18} color={FLOW_EMERALD} strokeWidth={2.3} />
                   )}
                 </View>
                 <View style={styles.uploadCopy}>
@@ -551,6 +551,8 @@ export function DriverPodCompletionPage({
                   </Text>
                 </View>
               </TouchableOpacity>
+
+              <View style={styles.uploadSplit} />
 
               <TouchableOpacity
                 style={[styles.uploadTile, uploading && styles.uploadZoneBusy]}
@@ -564,7 +566,7 @@ export function DriverPodCompletionPage({
                   {uploading ? (
                     <LoadingIndicator size="small" color={FLOW_EMERALD} />
                   ) : (
-                    <Images size={16} color={FLOW_EMERALD} strokeWidth={2.3} />
+                    <Images size={18} color={FLOW_EMERALD} strokeWidth={2.3} />
                   )}
                 </View>
                 <View style={styles.uploadCopy}>
@@ -1087,26 +1089,34 @@ const styles = StyleSheet.create({
     color: Theme.negative,
   },
   uploadTilesRow: {
-    flexDirection: 'column',
-    alignItems: 'stretch',
-    gap: 8,
-  },
-  uploadTile: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    borderRadius: 14,
+    alignItems: 'stretch',
+    borderRadius: 16,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: Theme.driverEmeraldBorderSoft,
     backgroundColor: Theme.driverEmeraldMuted,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    minHeight: 56,
+    overflow: 'hidden',
   },
-  uploadCopy: {
+  uploadTile: {
     flex: 1,
     minWidth: 0,
-    gap: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 14,
+    paddingHorizontal: 10,
+    minHeight: 92,
+  },
+  uploadSplit: {
+    width: StyleSheet.hairlineWidth,
+    alignSelf: 'stretch',
+    marginVertical: 12,
+    backgroundColor: Theme.driverEmeraldBorderSoft,
+  },
+  uploadCopy: {
+    alignItems: 'center',
+    gap: 2,
+    minWidth: 0,
   },
   uploadZoneBusy: {
     opacity: 0.72,
@@ -1125,9 +1135,11 @@ const styles = StyleSheet.create({
   uploadTitle: {
     ...FinanceTxnTypography.partyTitle,
     textTransform: 'none',
+    textAlign: 'center',
   },
   uploadHint: {
     ...FinanceTxnTypography.dateLine,
+    textAlign: 'center',
   },
   secondaryActions: {
     flexDirection: 'row',

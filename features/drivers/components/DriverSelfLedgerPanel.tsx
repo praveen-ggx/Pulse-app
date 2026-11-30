@@ -23,6 +23,7 @@ import {
 import { selfManagedTripPnlFromTrip } from '@/features/drivers/utils/selfManagedTripReceipt.util';
 import type { TripRow } from '@/features/trips/services/trips.service';
 import { ROUTES } from '@/lib/routes';
+import { pushDriverTripExpense } from '@/features/trips/operations/shared/driverExpenseCategoryNav.util';
 import { LinearGradient } from 'expo-linear-gradient';
 import { type Href, useRouter } from 'expo-router';
 import {
@@ -597,17 +598,33 @@ export function DriverSelfLedgerPanel({
                             </Text>
                           </View>
                           <DriverTripTypeChip type="self" />
-                          <View style={styles.routeWrap}>
+                          {showTripDue ? (
                             <Text
-                              style={[styles.routeLine, { color: colors.text }]}
+                              style={[
+                                styles.rowDue,
+                                {
+                                  color:
+                                    tripStatus === 'settled'
+                                      ? colors.emerald
+                                      : Theme.negative,
+                                },
+                              ]}
                               numberOfLines={1}
                             >
-                              {from}
-                              <Text style={{ color: colors.textMuted }}> → </Text>
-                              {to}
+                              {tripStatus === 'settled' ? 'Settled' : inr(due)}
                             </Text>
-                          </View>
+                          ) : null}
                         </View>
+                        <Text
+                          style={[styles.routeLine, { color: colors.text }]}
+                          numberOfLines={1}
+                        >
+                          {from}
+                          <Text style={[styles.routeArrow, { color: colors.textMuted }]}>
+                            {'  →  '}
+                          </Text>
+                          {to}
+                        </Text>
                         <Text
                           style={[styles.meta, { color: colors.textMuted }]}
                           numberOfLines={1}
@@ -616,115 +633,148 @@ export function DriverSelfLedgerPanel({
                           {received > 0 ? ` · ${inr(received)} in` : ''}
                           {showTripDue && billed > 0 ? ` · ${inr(billed)} billed` : ''}
                         </Text>
-                        <Text
-                          style={[styles.pnlLine, { color: colors.textMuted }]}
-                          numberOfLines={1}
-                          accessibilityLabel={`P and L: sales ${inr(pnl.sales)}, spend ${inr(pnl.expenses)}, margin ${inr(pnl.margin)}`}
-                        >
-                          {`Sales ${inr(pnl.sales)} · Spend ${inr(pnl.expenses)} · `}
-                          <Text style={[styles.pnlMargin, { color: marginColor }]}>
-                            {`P&L ${inr(pnl.margin)}`}
-                          </Text>
-                        </Text>
-                      </View>
-                      {showTripDue ? (
-                        <Text
+                        <View
                           style={[
-                            styles.rowDue,
+                            styles.pnlStrip,
                             {
-                              color:
-                                tripStatus === 'settled'
-                                  ? colors.emerald
-                                  : Theme.negative,
+                              backgroundColor: isDark
+                                ? 'rgba(255,255,255,0.06)'
+                                : Theme.surface,
+                              borderColor: hairline,
                             },
                           ]}
-                          numberOfLines={1}
+                          accessibilityLabel={`P and L: sales ${inr(pnl.sales)}, spend ${inr(pnl.expenses)}, margin ${inr(pnl.margin)}`}
                         >
-                          {tripStatus === 'settled' ? 'Settled' : inr(due)}
-                        </Text>
-                      ) : null}
+                          <View style={styles.pnlCell}>
+                            <Text style={[styles.pnlLabel, { color: colors.textMuted }]}>
+                              Sales
+                            </Text>
+                            <Text style={[styles.pnlValue, { color: colors.text }]} numberOfLines={1}>
+                              {inr(pnl.sales)}
+                            </Text>
+                          </View>
+                          <View style={[styles.pnlRule, { backgroundColor: hairline }]} />
+                          <View style={styles.pnlCell}>
+                            <Text style={[styles.pnlLabel, { color: colors.textMuted }]}>
+                              Spend
+                            </Text>
+                            <Text style={[styles.pnlValue, { color: colors.text }]} numberOfLines={1}>
+                              {inr(pnl.expenses)}
+                            </Text>
+                          </View>
+                          <View style={[styles.pnlRule, { backgroundColor: hairline }]} />
+                          <View style={styles.pnlCell}>
+                            <Text style={[styles.pnlLabel, { color: colors.textMuted }]}>
+                              P&L
+                            </Text>
+                            <Text
+                              style={[styles.pnlValue, { color: marginColor }]}
+                              numberOfLines={1}
+                            >
+                              {inr(pnl.margin)}
+                            </Text>
+                          </View>
+                        </View>
+                      </View>
                     </TouchableOpacity>
 
-                    <View style={styles.toolbar} pointerEvents="box-none">
-                      <TouchableOpacity
-                        onPress={() =>
-                          router.push(
-                            ROUTES.driverCapturePayment({
-                              tripId: trip.id,
-                              due,
-                              lane: 'shipper',
-                              partyName: party.name,
-                            }) as Href,
-                          )
-                        }
-                        activeOpacity={0.88}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Collect payment for ${tripDisplay}`}
-                        style={styles.chipPrimary}
-                      >
-                        <Banknote size={11} color={Theme.buttonDarkText} strokeWidth={2.4} />
-                        <Text style={styles.chipPrimaryText}>Collect</Text>
-                      </TouchableOpacity>
-                      <View style={styles.chipGhost}>
-                        {onMemoTrip ? (
-                          <TouchableOpacity
-                            onPress={() => onMemoTrip(trip)}
-                            activeOpacity={0.85}
-                            accessibilityRole="button"
-                            accessibilityLabel={
-                              memoOn
-                                ? `View memo for ${tripDisplay}`
-                                : `Create memo for ${tripDisplay}`
-                            }
-                            hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
-                            style={styles.clusterBtn}
-                          >
-                            <FileText
-                              size={12}
-                              color={
-                                memoOn ? Theme.actionBtnInk : Theme.textMuted
-                              }
-                              strokeWidth={2.3}
-                            />
-                          </TouchableOpacity>
-                        ) : null}
-                        {onEditTrip ? (
-                          <TouchableOpacity
-                            onPress={() => onEditTrip(trip)}
-                            activeOpacity={0.85}
-                            accessibilityRole="button"
-                            accessibilityLabel={`Edit ${tripNoun} ${tripDisplay}`}
-                            hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
-                            style={styles.clusterBtn}
-                          >
-                            <Pencil size={12} color={Theme.actionBtnInk} strokeWidth={2.3} />
-                          </TouchableOpacity>
-                        ) : null}
-                        {onDeleteTrip ? (
-                          <TouchableOpacity
-                            onPress={() => void onDeleteTrip(trip)}
-                            activeOpacity={0.85}
-                            accessibilityRole="button"
-                            accessibilityLabel={`Delete ${tripNoun} ${tripDisplay}`}
-                            hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
-                            style={styles.clusterBtn}
-                          >
-                            <Trash2 size={12} color={Theme.negative} strokeWidth={2.3} />
-                          </TouchableOpacity>
-                        ) : null}
+                    <View
+                      style={[
+                        styles.toolbar,
+                        {
+                          backgroundColor: isDark
+                            ? 'rgba(255,255,255,0.06)'
+                            : Theme.surface,
+                          borderColor: hairline,
+                        },
+                      ]}
+                      pointerEvents="box-none"
+                    >
+                      <View style={styles.toolbarSlotStart}>
+                        <TouchableOpacity
+                          onPress={() =>
+                            router.push(
+                              ROUTES.driverCapturePayment({
+                                tripId: trip.id,
+                                due,
+                                lane: 'shipper',
+                                partyName: party.name,
+                              }) as Href,
+                            )
+                          }
+                          activeOpacity={0.88}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Collect payment for ${tripDisplay}`}
+                          hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+                          style={styles.chipPrimary}
+                        >
+                          <Banknote size={13} color={Theme.buttonDarkText} strokeWidth={2.4} />
+                          <Text style={styles.chipPrimaryText}>Collect</Text>
+                        </TouchableOpacity>
                       </View>
-                      <TouchableOpacity
-                        onPress={() =>
-                          router.push(ROUTES.tripExpenseLauncher(trip.id) as Href)
-                        }
-                        activeOpacity={0.88}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Add expense for ${tripDisplay}`}
-                        style={styles.chipAdd}
-                      >
-                        <Plus size={11} color={Theme.buttonPrimaryText} strokeWidth={2.4} />
-                        <Text style={styles.chipAddText}>Expense</Text>
-                      </TouchableOpacity>
+                      {onMemoTrip || onEditTrip || onDeleteTrip ? (
+                        <View style={styles.chipGhost}>
+                          {onMemoTrip ? (
+                            <TouchableOpacity
+                              onPress={() => onMemoTrip(trip)}
+                              activeOpacity={0.85}
+                              accessibilityRole="button"
+                              accessibilityLabel={
+                                memoOn
+                                  ? `View memo for ${tripDisplay}`
+                                  : `Create memo for ${tripDisplay}`
+                              }
+                              style={styles.clusterBtn}
+                            >
+                              <FileText
+                                size={14}
+                                color={
+                                  memoOn ? Theme.actionBtnInk : Theme.textMuted
+                                }
+                                strokeWidth={2.2}
+                              />
+                            </TouchableOpacity>
+                          ) : null}
+                          {onEditTrip ? (
+                            <TouchableOpacity
+                              onPress={() => onEditTrip(trip)}
+                              activeOpacity={0.85}
+                              accessibilityRole="button"
+                              accessibilityLabel={`Edit ${tripNoun} ${tripDisplay}`}
+                              style={styles.clusterBtn}
+                            >
+                              <Pencil size={14} color={Theme.actionBtnInk} strokeWidth={2.2} />
+                            </TouchableOpacity>
+                          ) : null}
+                          {onDeleteTrip ? (
+                            <TouchableOpacity
+                              onPress={() => void onDeleteTrip(trip)}
+                              activeOpacity={0.85}
+                              accessibilityRole="button"
+                              accessibilityLabel={`Delete ${tripNoun} ${tripDisplay}`}
+                              style={styles.clusterBtn}
+                            >
+                              <Trash2 size={14} color={Theme.negative} strokeWidth={2.2} />
+                            </TouchableOpacity>
+                          ) : null}
+                        </View>
+                      ) : null}
+                      <View style={styles.toolbarSlotEnd}>
+                        <TouchableOpacity
+                          onPress={(event) => {
+                            event.stopPropagation?.();
+                            pushDriverTripExpense(router, trip.id);
+                          }}
+                          activeOpacity={0.88}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Add expense for ${tripDisplay}`}
+                          hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+                          style={styles.chipAdd}
+                        >
+                          <Plus size={13} color={Theme.buttonPrimaryText} strokeWidth={2.5} />
+                          <Text style={styles.chipAddText}>Expense</Text>
+                        </TouchableOpacity>
+                      </View>
                     </View>
                   </View>
                 );
@@ -992,57 +1042,79 @@ const styles = StyleSheet.create({
   },
   row: {
     paddingHorizontal: 10,
-    paddingTop: 8,
-    paddingBottom: 8,
-    gap: 8,
+    paddingTop: 10,
+    paddingBottom: 10,
+    gap: 10,
   },
   rowMain: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+    alignItems: 'flex-start',
     minWidth: 0,
   },
-  mid: { flex: 1, minWidth: 0, gap: 2 },
+  mid: { flex: 1, minWidth: 0, gap: 6 },
   tripIdRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     minWidth: 0,
   },
-  routeWrap: {
-    flex: 1,
-    minWidth: 0,
-  },
   tripChip: {
-    paddingHorizontal: 6,
-    paddingVertical: 1,
-    borderRadius: 5,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 6,
     borderWidth: StyleSheet.hairlineWidth,
     flexShrink: 0,
   },
   tripChipText: {
     ...driverUIBold,
-    fontSize: 9,
-    letterSpacing: 0.15,
+    fontSize: 10,
+    letterSpacing: 0.2,
   },
   routeLine: {
-    ...FinanceTxnTypography.partyTitle,
-    textTransform: 'none',
+    fontSize: 14,
+    fontWeight: '600',
+    letterSpacing: -0.25,
+    lineHeight: 18,
+  },
+  routeArrow: {
+    fontSize: 13,
+    fontWeight: '500',
   },
   meta: {
     ...FinanceTxnTypography.dateLine,
-    marginTop: 2,
   },
-  pnlLine: {
-    ...FinanceTxnTypography.dateLine,
-    marginTop: 2,
+  pnlStrip: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: 'hidden',
   },
-  pnlMargin: {
-    ...driverUIBold,
-    fontSize: 10,
-    letterSpacing: -0.1,
+  pnlCell: {
+    flex: 1,
+    minWidth: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+    paddingVertical: 8,
+    paddingHorizontal: 4,
+  },
+  pnlRule: {
+    width: StyleSheet.hairlineWidth,
+    alignSelf: 'stretch',
+    marginVertical: 6,
+  },
+  pnlLabel: {
+    ...FinanceTxnTypography.fieldLabel,
+  },
+  pnlValue: {
+    fontSize: 12,
+    fontWeight: '600',
+    fontStyle: 'italic',
+    letterSpacing: -0.2,
   },
   rowDue: {
+    marginLeft: 'auto',
     fontSize: 13,
     fontWeight: '600',
     fontStyle: 'italic',
@@ -1051,36 +1123,50 @@ const styles = StyleSheet.create({
   },
   toolbar: {
     flexDirection: 'row',
-    alignItems: 'stretch',
+    alignItems: 'center',
     alignSelf: 'stretch',
     gap: 6,
+    padding: 4,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
     zIndex: 2,
   },
-  chipPrimary: {
+  toolbarSlotStart: {
     flex: 1,
     minWidth: 0,
-    height: 26,
-    paddingHorizontal: 8,
-    borderRadius: 4,
+    alignItems: 'flex-start',
+  },
+  toolbarSlotEnd: {
+    flex: 1,
+    minWidth: 0,
+    alignItems: 'flex-end',
+  },
+  chipPrimary: {
+    flexGrow: 0,
+    flexShrink: 0,
+    height: 34,
+    paddingHorizontal: 12,
+    borderRadius: 9,
     borderWidth: 1,
     borderColor: Theme.actionBtnInk,
     backgroundColor: Theme.actionBtnInk,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 4,
+    gap: 5,
   },
   chipPrimaryText: {
-    fontSize: 10,
-    fontWeight: '500',
+    fontSize: 12,
+    fontWeight: '600',
+    letterSpacing: 0.15,
     color: Theme.buttonDarkText,
   },
   chipAdd: {
-    flex: 1,
-    minWidth: 0,
-    height: 26,
-    paddingHorizontal: 8,
-    borderRadius: 4,
+    flexGrow: 0,
+    flexShrink: 0,
+    height: 34,
+    paddingHorizontal: 12,
+    borderRadius: 9,
     borderWidth: 1,
     borderColor: Theme.actionBtnGhostBorder,
     backgroundColor: Theme.buttonPrimary,
@@ -1090,26 +1176,27 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   chipAddText: {
-    fontSize: 10,
-    fontWeight: '500',
+    fontSize: 12,
+    fontWeight: '600',
+    letterSpacing: 0.15,
     color: Theme.buttonPrimaryText,
   },
   chipGhost: {
-    flex: 1,
-    minWidth: 0,
-    height: 26,
-    borderRadius: 4,
+    flexGrow: 0,
+    flexShrink: 0,
+    height: 34,
+    paddingHorizontal: 2,
+    borderRadius: 9,
     borderWidth: 1,
     borderColor: Theme.actionBtnGhostBorder,
     backgroundColor: Theme.cardWhite,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    overflow: 'hidden',
   },
   clusterBtn: {
-    width: 26,
-    height: 26,
+    width: 34,
+    height: 34,
     alignItems: 'center',
     justifyContent: 'center',
   },

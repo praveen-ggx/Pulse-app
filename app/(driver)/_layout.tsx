@@ -96,6 +96,13 @@ function DriverTabsNavigator() {
         }}
       />
       <Tabs.Screen
+        name="trip-expense"
+        options={{
+          title: 'Add expense',
+          tabBarStyle: { display: 'none' },
+        }}
+      />
+      <Tabs.Screen
         name="chat"
         options={{
           title: "Trip chat",

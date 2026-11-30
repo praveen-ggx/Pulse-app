@@ -81,6 +81,8 @@ export interface FullscreenNumericEntryProps {
   quickFill?: { label: string; amount: number } | null;
   /** Drawn above the keypad inside this modal (e.g. confirm sheet). Avoids a second RN Modal. */
   overlay?: ReactNode;
+  /** Optional step plan / chrome under the close bar. */
+  headerSlot?: ReactNode;
   /** Text chip under the load card (e.g. Cancel bid), not a filled CTA. */
   footerLink?: ReactNode;
 }
@@ -105,6 +107,7 @@ export function FullscreenNumericEntry({
   targetRateMax = null,
   quickFill = null,
   overlay = null,
+  headerSlot = null,
   footerLink = null,
 }: FullscreenNumericEntryProps) {
   const [raw, setRaw] = useState(initialValue);
@@ -261,6 +264,7 @@ export function FullscreenNumericEntry({
       </View>
 
       <View style={styles.payBody}>
+        {headerSlot ? <View style={styles.headerSlot}>{headerSlot}</View> : null}
         <View style={styles.payMeta}>
           {partyPreview ? (
             <NumericEntryRecipientHero
@@ -358,6 +362,8 @@ export function FullscreenNumericEntry({
           />
         </View>
       </View>
+
+      {headerSlot ? <View style={styles.headerSlot}>{headerSlot}</View> : null}
 
       {partyPreview ? (
         <View style={styles.summaryCard}>
@@ -505,6 +511,10 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     zIndex: 40,
     elevation: 40,
+  },
+  headerSlot: {
+    paddingHorizontal: 12,
+    paddingBottom: 8,
   },
   payTopBar: {
     flexDirection: 'row',

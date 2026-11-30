@@ -303,9 +303,10 @@ export default function DriverCapturePaymentScreen() {
   return (
     <DetailPageLayout
       title={lane === "fleet" ? "Collect commission" : "Collect payment"}
-     
+      titleAlign="left"
       onBack={onBack}
       titleSubline={<Text style={styles.kicker}>{kicker}</Text>}
+      compact
     >
       <View style={styles.hero}>
         {needsPartyTag ? (
@@ -337,10 +338,6 @@ export default function DriverCapturePaymentScreen() {
             max: dueHint > 0 ? dueHint : 100000000,
           }}
         />
-        <Text style={styles.heroHint} numberOfLines={2}>
-          {partyName} · {tripDisplay}
-          {dueHint > 0 ? ` · due ${inr(dueHint)}` : ""}
-        </Text>
         <LedgerSettlementPctDock
           dueTotalInr={dueHint}
           amountStr={amount}
@@ -354,7 +351,7 @@ export default function DriverCapturePaymentScreen() {
       <View style={styles.card}>
         <View style={styles.sectionHead}>
           <View style={[styles.sectionIcon, { backgroundColor: "#dcfce7" }]}>
-            <Banknote size={15} color={Theme.darkGreen} strokeWidth={2.2} />
+            <Banknote size={13} color={Theme.darkGreen} strokeWidth={2.2} />
           </View>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={styles.sectionTitle}>Payment mode</Text>
@@ -381,7 +378,7 @@ export default function DriverCapturePaymentScreen() {
       <View style={styles.refCard}>
         <View style={styles.sectionHead}>
           <View style={[styles.sectionIcon, { backgroundColor: Theme.avatarIndigo }]}>
-            <Hash size={15} color={Theme.primary} strokeWidth={2.2} />
+            <Hash size={13} color={Theme.primary} strokeWidth={2.2} />
           </View>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={styles.sectionTitle}>Reference / UTR</Text>
@@ -441,7 +438,26 @@ export default function DriverCapturePaymentScreen() {
         >
           <Text style={styles.submitText}>Tag party first</Text>
         </TouchableOpacity>
-      ) : null}
+      ) : (
+        <TouchableOpacity
+          style={[styles.submit, !canSubmit && styles.submitDisabled]}
+          onPress={() => {
+            if (canSubmit) setConfirmOpen(true);
+          }}
+          disabled={!canSubmit}
+          activeOpacity={0.88}
+          accessibilityRole="button"
+          accessibilityLabel="Capture payment"
+        >
+          {submitting ? (
+            <ActivityIndicator size="small" color={Theme.buttonDarkText} />
+          ) : (
+            <Text style={styles.submitText}>
+              Collect {amountNum > 0 ? inr(Math.min(amountNum, cap || amountNum)) : lane === "fleet" ? "commission" : "payment"}
+            </Text>
+          )}
+        </TouchableOpacity>
+      )}
 
       <DriverCollectFromSheet
         visible={tagOpen}
@@ -456,24 +472,6 @@ export default function DriverCapturePaymentScreen() {
         }}
       />
 
-      <TouchableOpacity
-        style={[styles.submit, !canSubmit && styles.submitDisabled]}
-        onPress={() => {
-          if (canSubmit) setConfirmOpen(true);
-        }}
-        disabled={!canSubmit}
-        activeOpacity={0.88}
-        accessibilityRole="button"
-        accessibilityLabel="Capture payment"
-      >
-        {submitting ? (
-          <ActivityIndicator size="small" color={Theme.buttonPrimaryText} />
-        ) : (
-          <Text style={styles.submitText}>
-            Collect {amountNum > 0 ? inr(Math.min(amountNum, cap || amountNum)) : lane === "fleet" ? "commission" : "payment"}
-          </Text>
-        )}
-        </TouchableOpacity>
       <DriverCaptureConfirmModal
         visible={confirmOpen || !!recorded}
         phase={recorded ? "success" : "confirm"}
@@ -510,36 +508,38 @@ const styles = StyleSheet.create({
   },
   hero: {
     backgroundColor: Theme.surfaceLight,
-    borderRadius: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: Theme.borderLight,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    marginBottom: 8,
-  },
-  heroLabel: {
-    ...FinanceTxnTypography.fieldLabel,
-    marginBottom: 4,
-  },
-  card: {
-    backgroundColor: Theme.surfaceLight,
-    borderRadius: 14,
+    borderRadius: 12,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: Theme.borderLight,
     paddingHorizontal: 10,
-    paddingVertical: 10,
+    paddingVertical: 8,
     marginBottom: 8,
+    width: "100%",
+  },
+  heroLabel: {
+    ...FinanceTxnTypography.fieldLabel,
+    marginBottom: 2,
+  },
+  card: {
+    backgroundColor: Theme.surfaceLight,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    marginBottom: 8,
+    width: "100%",
   },
   sectionHead: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    marginBottom: 8,
+    marginBottom: 6,
   },
   sectionIcon: {
-    width: 24,
-    height: 24,
-    borderRadius: 7,
+    width: 22,
+    height: 22,
+    borderRadius: 6,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -557,6 +557,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "stretch",
     gap: 6,
+    width: "100%",
   },
   modeCell: {
     flex: 1,
@@ -564,27 +565,30 @@ const styles = StyleSheet.create({
   },
   refCard: {
     backgroundColor: Theme.surfaceLight,
-    borderRadius: 14,
+    borderRadius: 12,
     borderWidth: 0,
     paddingHorizontal: 10,
-    paddingVertical: 10,
+    paddingVertical: 8,
     marginBottom: 8,
+    width: "100%",
   },
   refRow: {
     flexDirection: "row",
     alignItems: "stretch",
     gap: 8,
+    width: "100%",
   },
   fieldWell: {
     backgroundColor: Theme.screenBackground,
     borderRadius: 10,
     paddingHorizontal: 10,
-    paddingTop: 6,
-    paddingBottom: 8,
-    minHeight: 52,
+    paddingTop: 5,
+    paddingBottom: 6,
+    minHeight: 48,
+    justifyContent: "center",
   },
   refWell: {
-    flex: 1.35,
+    flex: 1.25,
     minWidth: 0,
   },
   dateWell: {
@@ -619,25 +623,23 @@ const styles = StyleSheet.create({
     textTransform: "none",
   },
   submit: {
-    minHeight: 44,
-    borderRadius: 12,
+    alignSelf: "stretch",
+    width: "100%",
+    minHeight: 48,
+    marginTop: 4,
+    borderRadius: 10,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: Theme.buttonPrimary,
-    borderWidth: Theme.buttonPrimaryBorderWidth,
-    borderColor: Theme.buttonPrimaryBorder,
+    backgroundColor: Theme.actionBtnInk,
+    borderWidth: 1,
+    borderColor: Theme.actionBtnInk,
   },
   submitDisabled: {
-    opacity: 0.55,
+    opacity: 0.45,
   },
   submitText: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "600",
-    fontStyle: "italic",
-  },
-  submitText: {
-    fontSize: 13,
-    fontWeight: "800",
-    color: Theme.buttonPrimaryText,
+    color: Theme.buttonDarkText,
   },
 });

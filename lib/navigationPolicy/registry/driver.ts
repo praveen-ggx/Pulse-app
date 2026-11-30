@@ -38,6 +38,13 @@ export const DRIVER_POLICIES: readonly PolicyRecord[] = [
     onDeny: { type: 'experience_home', experience: 'driver' },
   },
   {
+    id: 'driver.trip-expense',
+    pattern: '/(driver)/trip-expense',
+    experience: 'driver',
+    priority: 90,
+    onDeny: { type: 'experience_home', experience: 'driver' },
+  },
+  {
     id: 'driver.stories',
     pattern: '/(driver)/stories',
     experience: 'driver',

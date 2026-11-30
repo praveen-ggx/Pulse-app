@@ -116,6 +116,20 @@ export const ROUTES = {
     if (opts.reference) params.set("reference", opts.reference);
     return `/(driver)/capture-payment?${params.toString()}` as const;
   },
+  /** Driver expense form — stays in the driver tab tree (same pattern as capture-payment). */
+  driverTripExpense: (opts: {
+    tripId: string;
+    entryId?: string;
+    kind?: string;
+    category?: string;
+  }) => {
+    const params = new URLSearchParams();
+    params.set("tripId", opts.tripId);
+    if (opts.entryId?.trim()) params.set("entryId", opts.entryId.trim());
+    if (opts.kind?.trim()) params.set("kind", opts.kind.trim());
+    if (opts.category?.trim()) params.set("category", opts.category.trim());
+    return `/(driver)/trip-expense?${params.toString()}` as const;
+  },
   /** My Fleet list (DCO personal owner vehicles). */
   driverMyFleet: () => '/(driver)/my-fleet' as const,
   driverMyFleetAdd: () => '/(driver)/my-fleet/add' as const,

@@ -1,0 +1,14 @@
+# Trips search skips unmatchable LR / e-way documents.
+# APPLIED to production nafxpivddesgsrthmosv 2026-11-26 10:12:40 UTC on explicit owner approval, via
+#   PULSE_ALLOW_PROD_LINK=1 MIGRATION_APPLY_CONFIRM=trips-search-document-prefilter npm run db:push-set -- trips-search-document-prefilter
+#   from a clean checkout of V1.0.1 51010d79f (migration merged in PR #150). Only 20271126104500 was pushed.
+# Verified after apply (read-only): of the versions pending before the PR #150 release, only 20271126101500 (set
+#   membership-checks-once-per-query) and 20271126104500 are now present; search_trips_for_org(uuid,text,integer)
+#   body md5 8cf1e16b29c3dd33429b40cac8aab622 (the reviewed body), owner postgres, SECURITY DEFINER, STABLE,
+#   search_path=public, EXECUTE for postgres / authenticated / service_role only, one overload; live function vs the
+#   20270918100002 body, complete ordered output: 545 searches, 5 viewers, 8,892 rows, 0 differences.
+# Not applied to preproduction.
+# Function body only, no data; drift guard refuses any body other than 20270918100002's.
+# Rollback: re-run the function and grant statements of 20270918100002.
+# sha256 a9fcc0eca9c0799b4b659476f9c4f3172fa4ba4feeb121892e7315038f56616e  20271126104500_trips_search_skips_unmatchable_documents.sql
+20271126104500

@@ -1,4 +1,5 @@
 import Theme from "@/constants/Theme";
+import { partyPageChrome } from "@/features/party/components/partyProfilePageChrome";
 import type {
   ClientLaneRate,
   ClientWarehouseExtended,
@@ -15,7 +16,7 @@ import { ClientProfileDateField } from "@/features/clients/components/desktop/Cl
 import { LocationSearchField } from "@/features/trips/components/add-trip/LocationSearchField";
 import { TripCommodityFields } from "@/features/trips/components/add-trip/TripCommodityFields";
 import { LoadingIndicator } from "@/components/LoadingIndicator";
-import { formatINRChip } from "@/lib/format";
+import { PartyLaneRouteCard } from "@/features/party/components/PartyLaneRouteCard";
 import { formatCityStateLabel } from "@/lib/placeCityState.util";
 import { coordsOrUnset } from "@/lib/maps/placeSearch.util";
 import { getLaneDistanceKm, type LatLon } from "@/lib/routingService";
@@ -240,16 +241,6 @@ export function ClientProfileLanesEditSection({
     }));
   };
 
-  /** Apply an existing hub lane into the form for update (management) or duplicate-as-new. */
-  const applyLaneTag = (lane: ClientLaneRate) => {
-    setEditingId(lane.id);
-    setAddingLane(false);
-    // A saved lane's distance is authoritative — treat it as user-set so the
-    // auto-fill cannot overwrite it.
-    distanceTouchedRef.current = lane.distance_km != null;
-    setDraft(laneToDraft(lane, warehouses));
-  };
-
   /** Valid To before Valid From would silently hide the lane from every picker. */
   const validityError = useMemo(() => {
     const from = draft.valid_from.trim();
@@ -431,7 +422,6 @@ export function ClientProfileLanesEditSection({
   return (
     <View style={styles.root}>
       <View style={styles.headerRow}>
-        <View style={styles.editSectionBarNavy} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={styles.sectionTitle}>Route Contracts</Text>
           <Text style={styles.sectionHint}>
@@ -440,8 +430,95 @@ export function ClientProfileLanesEditSection({
         </View>
       </View>
 
-      <View style={[styles.workspace, !sideBySide && styles.workspaceStack]}>
-        <View style={[styles.sideNav, !sideBySide && styles.sideNavStack]}>
+      {!sideBySide ? (
+        <View style={styles.phoneWorkspace}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.phoneHubChips}
+          >
+            {warehouses.map((wh) => {
+              const on = navHubId === wh.id;
+              return (
+                <View key={wh.id} style={[styles.phoneHubChip, on && styles.phoneHubChipOn]}>
+                  <TouchableOpacity
+                    onPress={() => selectNavHub(wh.id)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: on }}
+                    style={styles.phoneHubChipMain}
+                  >
+                    <Text
+                      style={[styles.phoneHubChipText, on && styles.phoneHubChipTextOn]}
+                      numberOfLines={1}
+                    >
+                      {wh.name}
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => startAdd(wh.id)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Add lane for ${wh.name}`}
+                    hitSlop={8}
+                    style={[styles.phoneHubPlus, on && styles.phoneHubPlusOn]}
+                  >
+                    <FontAwesome
+                      name="plus"
+                      size={10}
+                      color={Theme.textPrimaryDark}
+                    />
+                  </TouchableOpacity>
+                </View>
+              );
+            })}
+          </ScrollView>
+          {hubLanes.length === 0 ? (
+            <Text style={styles.emptyMuted}>No lanes on this hub yet. Tap + to add one.</Text>
+          ) : (
+            <View style={styles.phoneLaneDeck}>
+              {hubLanes.map((lane, idx) => {
+                const price = lanePrice(lane);
+                return (
+                  <PartyLaneRouteCard
+                    key={lane.id}
+                    origin={
+                      formatCityStateLabel(lane.origin_label) || lane.origin_label
+                    }
+                    destination={
+                      formatCityStateLabel(lane.destination_label) ||
+                      lane.destination_label
+                    }
+                    vehicleLabel={(lane.vehicle_type ?? "").trim() || "Any"}
+                    rateLabel={
+                      price > 0
+                        ? `₹${Math.round(price).toLocaleString("en-IN")}`
+                        : "TBD"
+                    }
+                    last={idx === hubLanes.length - 1}
+                    onPress={() => startEdit(lane)}
+                    trailing={
+                      <TouchableOpacity
+                        onPress={() => void handleDelete(lane.id)}
+                        disabled={deletingId === lane.id}
+                        accessibilityLabel="Delete lane"
+                        hitSlop={8}
+                        style={styles.phoneLaneTrash}
+                      >
+                        {deletingId === lane.id ? (
+                          <LoadingIndicator size="small" color={Theme.negative} />
+                        ) : (
+                          <FontAwesome name="trash-o" size={12} color={Theme.negative} />
+                        )}
+                      </TouchableOpacity>
+                    }
+                  />
+                );
+              })}
+            </View>
+          )}
+        </View>
+      ) : (
+      <View style={styles.workspace}>
+        <View style={styles.sideNav}>
           <Text style={styles.sideNavLabel}>Pickup hub</Text>
           {warehouses.map((wh) => {
             const on = navHubId === wh.id;
@@ -467,40 +544,12 @@ export function ClientProfileLanesEditSection({
                   <FontAwesome
                     name="plus"
                     size={10}
-                    color={on ? Theme.analyticsHeroBg : Theme.textOnPrimary}
+                    color={on ? Theme.brandBlueInk : Theme.buttonPrimaryText}
                   />
                 </TouchableOpacity>
               </View>
             );
           })}
-          {hubLanes.length === 0 ? (
-            <Text style={styles.sideNavEmpty}>No lanes on this hub yet</Text>
-          ) : (
-            hubLanes.map((lane) => {
-              const active = editingId === lane.id;
-              const price = lanePrice(lane);
-              return (
-                <TouchableOpacity
-                  key={lane.id}
-                  style={[styles.navLane, active && styles.navLaneOn]}
-                  onPress={() => applyLaneTag(lane)}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: active }}
-                >
-                  <Text style={[styles.navLaneDest, active && styles.navLaneDestOn]} numberOfLines={1}>
-                    {formatCityStateLabel(lane.destination_label) ||
-                      (lane.destination_label ?? "").trim() ||
-                      "Destination"}
-                  </Text>
-                  <Text style={[styles.navLaneMeta, active && styles.navLaneMetaOn]} numberOfLines={1}>
-                    {(lane.vehicle_type ?? "").trim() || "Any vehicle"}
-                    {" · "}
-                    {price > 0 ? formatINRChip(price) : "TBD"}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })
-          )}
         </View>
 
         <View style={styles.mainPane}>
@@ -656,6 +705,7 @@ export function ClientProfileLanesEditSection({
         </View>
         </View>
       </View>
+      )}
 
       <Modal
         visible={showForm}
@@ -935,58 +985,19 @@ function Field({
 const styles = StyleSheet.create({
   laneWarehouseRequired: { fontSize: 12, color: Theme.warning, marginTop: 4 },
   root: { width: "100%", alignSelf: "stretch" },
-  headerRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 10, flexWrap: "wrap" },
-  editSectionBarNavy: { width: 2, height: 12, borderRadius: 1, backgroundColor: Theme.textPrimaryDark },
-  sectionTitle: {
-    fontSize: 9,
-    fontWeight: "700",
-    color: Theme.textRouteCard,
-    textTransform: "uppercase",
-    letterSpacing: 0.6,
-  },
-  sectionHint: {
-    marginTop: 2,
-    fontSize: 9,
-    fontWeight: "500",
-    color: Theme.textMuted,
-    letterSpacing: 0.2,
-  },
-  smallCtaNavy: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 6,
-    backgroundColor: Theme.textPrimaryDark,
-  },
-  smallCtaNavyText: { fontSize: 9, fontWeight: "700", color: Theme.textOnPrimary, textTransform: "uppercase", letterSpacing: 0.3 },
-  backCta: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 6,
-    backgroundColor: Theme.cardWhite,
-    borderWidth: 1,
-    borderColor: Theme.borderInput,
-  },
-  backCtaText: {
-    fontSize: 9,
-    fontWeight: "700",
-    color: Theme.textPrimaryDark,
-    textTransform: "uppercase",
-    letterSpacing: 0.3,
-  },
+  headerRow: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 14, flexWrap: "wrap" },
+  sectionTitle: partyPageChrome.sectionTitle,
+  sectionHint: { ...partyPageChrome.hint, marginTop: 3 },
+  smallCtaNavy: partyPageChrome.ghostBtn,
+  smallCtaNavyText: partyPageChrome.ghostBtnText,
+  backCta: partyPageChrome.ghostBtn,
+  backCtaText: partyPageChrome.ghostBtnText,
   tableWrap: {
     overflow: "hidden",
-    backgroundColor: Theme.cardWhite,
     marginBottom: 10,
     width: "100%",
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: Theme.borderInput,
+    flex: 1,
+    ...partyPageChrome.card,
   },
   tableScroll: { width: "100%" },
   tableScrollContent: { flexGrow: 1 },
@@ -995,18 +1006,14 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     width: "100%",
-    backgroundColor: Theme.textPrimaryDark,
-    paddingVertical: 11,
-    paddingHorizontal: 14,
+    backgroundColor: Theme.surfaceForm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Theme.borderLight,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
     gap: 10,
   },
-  th: {
-    fontSize: 9,
-    fontWeight: "800",
-    color: Theme.textOnDark,
-    textTransform: "uppercase",
-    letterSpacing: 0.55,
-  },
+  th: partyPageChrome.label,
   colPickup: { flex: 1.35, minWidth: 140 },
   colDest: { flex: 1.2, minWidth: 120 },
   colVehicle: { flex: 0.85, minWidth: 88 },
@@ -1021,7 +1028,7 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
     gap: 6,
   },
-  emptyMuted: { fontSize: 12, fontWeight: "600", color: Theme.textMuted, padding: 16 },
+  emptyMuted: { ...partyPageChrome.empty, padding: 16 },
   tr: {
     flexDirection: "row",
     alignItems: "center",
@@ -1033,11 +1040,7 @@ const styles = StyleSheet.create({
     borderBottomColor: Theme.borderInput,
     backgroundColor: Theme.cardWhite,
   },
-  td: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: Theme.textPrimaryDark,
-  },
+  td: partyPageChrome.value,
   tdPickup: { fontWeight: "700" },
   tdDest: { fontWeight: "600", color: Theme.textRouteCard },
   tdVehicle: {
@@ -1066,9 +1069,7 @@ const styles = StyleSheet.create({
   perPillTextTrip: { color: Theme.aggregatePillText },
   perPillTextTon: { color: Theme.warning },
   laneRate: {
-    fontSize: 13,
-    fontWeight: "800",
-    color: Theme.textPrimaryDark,
+    ...partyPageChrome.value,
     fontVariant: ["tabular-nums"],
     textAlign: "right",
   },
@@ -1088,12 +1089,67 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  phoneWorkspace: {
+    width: "100%",
+    gap: 10,
+    marginTop: 4,
+  },
+  phoneHubChips: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingVertical: 2,
+    paddingRight: 8,
+  },
+  phoneHubChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    minHeight: 32,
+    paddingLeft: 10,
+    paddingRight: 4,
+    paddingVertical: 4,
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+    backgroundColor: Theme.screenBackground,
+  },
+  phoneHubChipOn: {
+    backgroundColor: Theme.textPrimaryDark,
+    borderColor: Theme.textPrimaryDark,
+  },
+  phoneHubChipMain: { maxWidth: 140, minHeight: 28, justifyContent: "center" },
+  phoneHubChipText: {
+    ...partyPageChrome.pillText,
+    color: Theme.textPrimaryDark,
+  },
+  phoneHubChipTextOn: { color: Theme.buttonDarkText },
+  phoneHubPlus: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: Theme.surfaceForm,
+  },
+  phoneHubPlusOn: { backgroundColor: Theme.cardWhite },
+  phoneLaneDeck: {
+    overflow: "hidden",
+    ...partyPageChrome.card,
+  },
+  phoneLaneTrash: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   workspace: {
     flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 12,
+    alignItems: "stretch",
+    gap: 16,
     width: "100%",
-    marginTop: 4,
+    marginTop: 8,
   },
   workspaceStack: {
     flexDirection: "column",
@@ -1104,24 +1160,14 @@ const styles = StyleSheet.create({
     maxWidth: "100%",
   },
   sideNav: {
-    width: 232,
+    width: 248,
     flexShrink: 0,
-    padding: 10,
+    padding: 12,
     gap: 6,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: Theme.borderInput,
-    backgroundColor: Theme.cardWhite,
+    ...partyPageChrome.card,
   },
   sideNavStack: { width: "100%" },
-  sideNavLabel: {
-    fontSize: 10,
-    fontWeight: "800",
-    color: Theme.textMuted,
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-    marginBottom: 2,
-  },
+  sideNavLabel: { ...partyPageChrome.label, marginBottom: 2 },
   sideNavDivider: {
     height: 1,
     backgroundColor: Theme.borderInput,
@@ -1160,32 +1206,36 @@ const styles = StyleSheet.create({
     borderRadius: 7,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: Theme.analyticsHeroBg,
+    backgroundColor: Theme.brandBlue,
+    borderWidth: 1,
+    borderColor: Theme.buttonPrimaryBorder,
   },
   navPlusOn: { backgroundColor: Theme.cardWhite },
   navItemOn: {
-    backgroundColor: Theme.analyticsHeroBg,
-    borderColor: Theme.analyticsHeroBg,
+    backgroundColor: Theme.brandBlue,
+    borderColor: Theme.buttonPrimaryBorder,
   },
   navItemText: {
     fontSize: 12,
     fontWeight: "700",
     color: Theme.textPrimaryDark,
   },
-  navItemTextOn: { color: Theme.textOnPrimary },
+  navItemTextOn: { color: Theme.buttonPrimaryText },
   navNewBtn: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    minHeight: 28,
-    paddingHorizontal: 10,
-    borderRadius: 8,
-    backgroundColor: Theme.analyticsHeroBg,
+    minHeight: 32,
+    paddingHorizontal: 12,
+    borderRadius: Theme.buttonPrimaryRadius,
+    backgroundColor: Theme.brandBlue,
+    borderWidth: Theme.buttonPrimaryBorderWidth,
+    borderColor: Theme.buttonPrimaryBorder,
   },
   navNewBtnText: {
     fontSize: 11,
     fontWeight: "800",
-    color: Theme.textOnPrimary,
+    color: Theme.buttonPrimaryText,
   },
   navLane: {
     paddingHorizontal: 8,
@@ -1197,22 +1247,22 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   navLaneOn: {
-    borderColor: Theme.analyticsHeroBg,
-    backgroundColor: Theme.cardWhite,
+    borderColor: Theme.buttonPrimaryBorder,
+    backgroundColor: Theme.brandBlueMist,
   },
   navLaneDest: {
     fontSize: 12,
     fontWeight: "700",
     color: Theme.textPrimaryDark,
   },
-  navLaneDestOn: { color: Theme.analyticsHeroBg },
+  navLaneDestOn: { color: Theme.brandBlueInk },
   navLaneMeta: {
     fontSize: 10,
     fontWeight: "600",
     color: Theme.textMuted,
   },
   navLaneMetaOn: { color: Theme.textRouteCard },
-  mainPane: { flex: 1, minWidth: 0, width: "100%" },
+  mainPane: { flex: 1, minWidth: 0, width: "100%", gap: 8 },
   dialogBackdrop: {
     flex: 1,
     backgroundColor: Theme.overlayBackdrop,
@@ -1375,9 +1425,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Theme.borderInput,
   },
-  chipSelected: { backgroundColor: Theme.textPrimaryDark, borderColor: Theme.textPrimaryDark },
+  chipSelected: { backgroundColor: Theme.brandBlue, borderColor: Theme.buttonPrimaryBorder },
   chipText: { fontSize: 11, fontWeight: "700", color: Theme.textSecondary },
-  chipTextSelected: { color: Theme.textOnPrimary },
+  chipTextSelected: { color: Theme.buttonPrimaryText },
   laneTagBlock: {
     marginTop: 8,
     gap: 5,

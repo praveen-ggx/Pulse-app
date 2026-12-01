@@ -238,16 +238,20 @@ export const slackMobileStyles = withWebSafeShadows(
     borderColor: PULSE_CHAT.matteBlack,
   },
   bottomNav: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 20,
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
     paddingHorizontal: 12,
-    paddingTop: 6,
+    paddingTop: 8,
     paddingBottom: 4,
     flexShrink: 0,
-    backgroundColor: "#FFFFFF",
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: SLACK_MOBILE.listDivider,
+    backgroundColor: "transparent",
+    borderTopWidth: 0,
   },
   bottomNavPill: {
     flex: 1,
@@ -333,6 +337,14 @@ export const slackMobileStyles = withWebSafeShadows(
     backgroundColor: "#FFFFFF",
     alignSelf: "stretch",
     width: "100%",
+    maxWidth: "100%",
+  },
+  peopleStripScroll: {
+    width: "100%",
+    maxWidth: "100%",
+    flexGrow: 0,
+    // Nested in the team inbox scroller — without a height the row collapses to 0.
+    height: 86,
   },
   peopleStripHeader: {
     flexDirection: "row",
@@ -351,8 +363,8 @@ export const slackMobileStyles = withWebSafeShadows(
   },
   peopleStripHint: {
     fontSize: SLACK_TYPE.peopleSection,
-    fontWeight: "500",
-    color: PULSE_CHAT.accent,
+    fontWeight: "600",
+    color: "#C9A227",
   },
   peopleStripContent: {
     paddingHorizontal: PEOPLE_STRIP_PAD_H,

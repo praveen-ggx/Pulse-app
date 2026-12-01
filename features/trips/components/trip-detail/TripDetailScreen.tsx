@@ -85,6 +85,7 @@ import { useOptionalActiveWorkspace } from "@/contexts/ActiveWorkspaceContext";
 import { useSourcingScope } from "@/features/organization/hooks/useSourcingScope";
 import { getGroundOpsDocUploadEnabled } from "@/features/organization/services/organization.service";
 import { useDocumentPreview } from "@/features/chat/components/DocumentPreviewModal";
+import { mapTripRowForCompose } from "@/features/chat/services/chat.service";
 import { releaseStoragePreviewUrl } from "@/features/trips/utils/storagePreviewObjectUrl.util";
 import {
   pushTripLedgerQuickEntry,
@@ -676,6 +677,7 @@ export default function TripDetailScreen({
   const { t } = useLanguage();
   const { width: screenWidth } = useWindowDimensions();
   const [activeTab, setActiveTab] = useState<Tab>(initialTab ?? "trip");
+  const [showFullMap, setShowFullMap] = useState(false);
   const tripOperationsSummaryQuery = useTripOperationsSummary(tripId || null, {
     enabled: shouldFetchOperationsSummary(tripId, activeTab),
   });
@@ -5557,6 +5559,8 @@ export default function TripDetailScreen({
               neoStyles.laneActionBtnPrimary,
               financeLayout === "mobile" && neoStyles.laneActionBtnMobile,
             ]}
+            accessibilityRole="button"
+            accessibilityLabel="Capture payment"
             onPress={() => {
               const dueHint = Math.max(0, Math.round(receivableAfterAdjustments));
               pushTripLedgerQuickEntry(
@@ -5573,7 +5577,7 @@ export default function TripDetailScreen({
           >
             <Feather
               name="credit-card"
-              size={financeLayout === "mobile" ? 13 : 14}
+              size={11}
               color={Theme.buttonPrimaryText}
             />
             <Text
@@ -5581,9 +5585,9 @@ export default function TripDetailScreen({
                 neoStyles.laneActionBtnText,
                 financeLayout === "mobile" && neoStyles.laneActionBtnTextMobile,
               ]}
-              numberOfLines={2}
+              numberOfLines={1}
             >
-              Capture payment
+              {financeLayout === "mobile" ? "Capture" : "Capture payment"}
             </Text>
           </TouchableOpacity>
           )
@@ -5596,6 +5600,8 @@ export default function TripDetailScreen({
                 neoStyles.laneActionBtnDark,
                 financeLayout === "mobile" && neoStyles.laneActionBtnMobile,
               ]}
+              accessibilityRole="button"
+              accessibilityLabel="Record supplier payout"
               onPress={() => {
                 const dueOut = Math.max(0, Math.round(supplierDueAfterAdjustments));
                 pushTripLedgerQuickEntry(
@@ -5610,16 +5616,16 @@ export default function TripDetailScreen({
               }}
               activeOpacity={0.88}
             >
-              <Feather name="arrow-up-right" size={financeLayout === "mobile" ? 13 : 14} color="#fff" />
+              <Feather name="arrow-up-right" size={11} color="#fff" />
               <Text
                 style={[
                   neoStyles.laneActionBtnText,
                   neoStyles.laneActionBtnDarkText,
                   financeLayout === "mobile" && neoStyles.laneActionBtnTextMobile,
                 ]}
-                numberOfLines={2}
+                numberOfLines={1}
               >
-                Record supplier payout
+                {financeLayout === "mobile" ? "Payout" : "Record supplier payout"}
               </Text>
             </TouchableOpacity>
           ) : showRecordDriverPayoutCta ? (
@@ -5629,6 +5635,8 @@ export default function TripDetailScreen({
                 neoStyles.laneActionBtnDark,
                 financeLayout === "mobile" && neoStyles.laneActionBtnMobile,
               ]}
+              accessibilityRole="button"
+              accessibilityLabel="Record driver payout"
               onPress={() => {
                 const dueOut = Math.max(0, Math.round(supplierDueAfterAdjustments));
                 pushTripLedgerQuickEntry(
@@ -5643,16 +5651,16 @@ export default function TripDetailScreen({
               }}
               activeOpacity={0.88}
             >
-              <Feather name="arrow-up-right" size={financeLayout === "mobile" ? 13 : 14} color="#fff" />
+              <Feather name="arrow-up-right" size={11} color="#fff" />
               <Text
                 style={[
                   neoStyles.laneActionBtnText,
                   neoStyles.laneActionBtnDarkText,
                   financeLayout === "mobile" && neoStyles.laneActionBtnTextMobile,
                 ]}
-                numberOfLines={2}
+                numberOfLines={1}
               >
-                Record driver payout
+                {financeLayout === "mobile" ? "Payout" : "Record driver payout"}
               </Text>
             </TouchableOpacity>
           ) : null
@@ -6994,10 +7002,10 @@ export default function TripDetailScreen({
                 activeOpacity={0.85}
                 onPress={() => setShowTripAuditLog(true)}
                 accessibilityRole="button"
-                accessibilityLabel="Help and activity"
+                accessibilityLabel="Activity"
               >
-                <Feather name="help-circle" size={15} color="#2874F0" />
-                <Text style={styles.navHelpText}>Help</Text>
+                <Feather name="activity" size={15} color="#2874F0" />
+                <Text style={styles.navHelpText}>Activity</Text>
               </TouchableOpacity>
               {canManageHardCopyPod ||
               hardCopyPodStatusResolved !== "PENDING" ? (
@@ -7203,11 +7211,14 @@ export default function TripDetailScreen({
                           detail.supplierPartyRes?.orgId ??
                           trip.supplier_id ??
                           supplierNameForParty,
-                        avatarUrl: detail.supplierPartyAvatarFields?.avatarUrl,
+                        avatarUrl:
+                          detail.supplierPartyAvatarFields?.avatarUrl ??
+                          detail.supplierAvatarUri,
                         avatarSeed: detail.supplierPartyAvatarFields?.avatarSeed,
                         organizationImageUrl:
                           detail.supplierPartyAvatarFields
-                            ?.organizationImageUrl,
+                            ?.organizationImageUrl ??
+                          detail.supplierAvatarUri,
                         organizationAvatarSeed:
                           detail.supplierPartyAvatarFields
                             ?.organizationAvatarSeed,
@@ -7258,6 +7269,10 @@ export default function TripDetailScreen({
                 }}
                 canChangeAssets={canChangeManifestAssets}
                 onChangeAssets={(focus) => openAssignmentFlow(focus)}
+                driverAvatarUrl={detail.driverAvatarUri}
+                driverId={trip.driver_id}
+                organizationId={currentOrganization?.id ?? trip.organization_id}
+                vehicleId={trip.vehicle_id ?? trip.owner_vehicle_id}
                 onOpenFinance={
                   canTripFinanceTab
                     ? () => setActiveTab("finance")
@@ -8096,6 +8111,25 @@ export default function TripDetailScreen({
                           />
                         ) : null}
                       </View>
+                      {Platform.OS === "web" ? (
+                        <TouchableOpacity
+                          style={[
+                            neoStyles.radarFullViewBtn,
+                            {
+                              top:
+                                trackingState?.broadcastActive || driverMapTrackingEligible
+                                  ? 76
+                                  : 24,
+                            },
+                          ]}
+                          onPress={() => setShowFullMap(true)}
+                          activeOpacity={0.8}
+                          accessibilityRole="button"
+                          accessibilityLabel="View map full screen"
+                        >
+                          <Feather name="maximize-2" size={18} color={Theme.textPrimaryDark} />
+                        </TouchableOpacity>
+                      ) : null}
                       {trackingState?.broadcastActive ? (
                         <View style={neoStyles.radarLive} pointerEvents="none">
                           <View style={neoStyles.radarLiveDot} />
@@ -8513,6 +8547,7 @@ export default function TripDetailScreen({
                         Manifest Assets
                       </Text>
                     </View>
+                    <View style={neoStyles.assetPair}>
                     <ManifestRefAssetCard
                       desktop
                       roleLabel="Driver"
@@ -8550,6 +8585,7 @@ export default function TripDetailScreen({
                       onChange={() => openAssignmentFlow("vehicle")}
                       style={neoStyles.assetCardWrap}
                     />
+                    </View>
                     <HardCopyPodStatusCard
                       state={hardCopyPodState}
                       canManage={canManageHardCopyPod}
@@ -10885,6 +10921,42 @@ export default function TripDetailScreen({
         }
       />
 
+      {Platform.OS === "web" && showFullMap ? (
+        <Modal
+          visible
+          animationType="fade"
+          onRequestClose={() => setShowFullMap(false)}
+        >
+          <View style={neoStyles.fullMapRoot}>
+            <DeferredTripMap
+              source={(trip.pickup_area ?? "").trim() || undefined}
+              destination={(trip.drop_location ?? "").trim() || undefined}
+              sourceCoords={detail.trackingMapOriginCoordinate ?? undefined}
+              destCoords={detail.trackingMapDestinationCoordinate ?? undefined}
+              truckLocation={mapTruckLocation}
+              dbLocationTrail={mapDbLocationTrail}
+              completedTrip={detail.tripCompleted}
+              truckStatus={mapTruckStatus}
+              height="100%"
+              tripId={trip.id}
+              trackingEnabled={trackingState?.broadcastActive ?? false}
+              driverAvatarUri={detail.driverAvatarUri}
+              driverAvatarSeed={trip.driver_id}
+              driverOnline={trackingState?.broadcastActive ?? false}
+            />
+            <TouchableOpacity
+              style={[neoStyles.fullMapClose, { top: insets.top + 12 }]}
+              onPress={() => setShowFullMap(false)}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel="Close full screen map"
+            >
+              <Feather name="x" size={20} color={Theme.textPrimaryDark} />
+            </TouchableOpacity>
+          </View>
+        </Modal>
+      ) : null}
+
       <Suspense fallback={null}>
         <LiveTrackingModal
           visible={detail.showTrackingModal ?? false}
@@ -10932,6 +11004,8 @@ export default function TripDetailScreen({
             visible
             tripId={trip.id}
             tripLabel={getTripDisplayNumber(trip, currentOrganization?.id)}
+            composeTrip={mapTripRowForCompose(trip as unknown as Record<string, unknown>)}
+            organizationId={currentOrganization?.id ?? trip.organization_id ?? null}
             onClose={() => setTripRoomOpen(false)}
             onViewTrip={() => setTripRoomOpen(false)}
           />

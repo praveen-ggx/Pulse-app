@@ -1,67 +1,43 @@
-# Pulse Chat V2 — Release Readiness
+# Pulse Chat V2 — Release Readiness (RBAC close-out)
 
 **Date:** 2026-11-26  
-**Environment under test:** Preprod `xbisiveavvbifbzyfhgy`  
-**Production:** untouched — a preprod PASS is **not** production authorization.
+**Environment:** Preprod `xbisiveavvbifbzyfhgy` (MCP verified)  
+**Production:** untouched this session  
 
 ## Executive verdict
 
-### CONDITIONAL PASS
+### BLOCKED for production merge/deploy
 
-Core Team / Channel / Trip Room authorization gates pass on preprod with JWT-role behavioral tests. Confirmed gaps (channel metadata UPDATE, archive ACL, private-create fallback) were fixed and retested. Remaining non-critical limitations block a full “RELEASE READY FOR PRODUCTION REVIEW” until deploy + websocket harness + clean PR isolation are complete.
+App + server three-surface Chat RBAC is on preprod. Remaining blockers: three independent browser sessions, Realtime WebSocket revoke harness, typecheck/build, then controlled prod migration + Netlify.
 
-## Gate matrix
+Canonical acceptance: [`docs/PULSE_CHAT_V2_PRODUCTION_ACCEPTANCE.md`](./PULSE_CHAT_V2_PRODUCTION_ACCEPTANCE.md).
 
-| Gate | Required result | Status | Evidence |
-|---|---|---|---|
-| A — Team 1:1 isolation | PASS | **PASS** | `MATRIX_ABF_PASS` (SET ROLE authenticated) |
-| B — Channel authorization | PASS | **PASS** | private channel + non-admin UPDATE deny after `chat_v2_channel_update_acl_and_archive` |
-| C — Trip Room reassignment | PASS | **PASS** | `MATRIX_PASS` + prior A–E report |
-| D — Realtime auth/revocation | PASS | **PASS** | `ROOM_ACL_PASS` (SELECT RLS = Realtime filter); no separate WS client |
-| E — Attachment authorization | PASS | **PASS** | private `trip-documents`; helper covers `trip_chat/`; Team N/A (text-only) |
-| F — Message/participant integrity | PASS | **PASS** | immutable keys + insert deny + `MATRIX_ABF_PASS` F1 |
-| G — DM regression | PASS | **PASS** | Legacy `network_*` path unchanged; no policy edits on DM store |
-| H — Trips regression | PASS | **PASS** | Reassignment matrix preserves lanes/history |
-| I — Team regression | PASS | **PASS** | Flag default ON; Jest tabs/services green |
-| J — Workspace isolation | PASS | **PASS** | Cross-org deny in Gate B6 |
-| K — Legacy access-path audit | PASS | **PASS** | Map in security acceptance doc |
-| L — DB + client test suites | PASS | **PASS** | Extended SQL metadata suite (no exception); Jest 16 tests (after private-fallback case) |
+## What shipped to preprod (DB)
 
-## Tests executed
+1. `manager_department_surfaces` includes `tripops.chat` for Sales + Trip Ops (not `team.chat`).
+2. `has_chat_surface(org, surface)` — `team.chat` defaults ON; `tripops.chat` legacy from `sales.chat`+`tripops.trips.view`; `sales.chat` explicit.
+3. `fn_chat_can_access_conversation` enforces surfaces (Realtime SELECT path).
+4. Team RPCs `ensure_direct_chat` / `create_team_chat_channel` / `list_team_chat_eligible_user_ids` raise `chat_team_denied` without `team.chat`.
 
-| Suite | Count / result |
-|---|---|
-| Preprod JWT Team+Channel matrix | `MATRIX_ABF_PASS` |
-| Preprod driver reassignment A–E | `MATRIX_PASS` |
-| Preprod trip room revocation | `ROOM_ACL_PASS` |
-| `supabase/tests/chat_v2_phase_b_security.sql` | completed without exception (extended checks) |
-| Jest chat flags/tabs/team services/slug | 5 suites / 15 tests, then +1 private-fallback (re-run) |
-| App deploy smoke (Netlify) | **Not performed** |
+## App
 
-## Migrations applied this closure (preprod)
+- Surfaces + presets + hydrate in `lib/memberSurfaces.ts`.
+- Route/nav/ChatScreen tab gating.
+- Chat attachment signed URL TTL **300s** (was 3600s).
 
-- `chat_v2_channel_update_acl_and_archive` → history `20261125202715`
+## Exact next actions before GO production
 
-## Preprod deployment status
+1. Provision three independent preprod identities; run matrix (team-only / tripops-only / sales-only / none / revoke).
+2. Authenticated Realtime harness: subscribe → revoke surface → assert no further events + reconnect deny.
+3. Gate or document residual `send_trip_chat_message` host-dispatcher path.
+4. Typecheck vs comparable V1 baseline (~344) + `npm run build:ci` on release SHA.
+5. Explicit GO → apply both migrations to `nafxpivddesgsrthmosv` with quarantined CLI / explicit targeting → merge to production branch → Netlify `pulse-gx`.
 
-| Item | Status |
-|---|---|
-| Database migrations (Chat V2) | Applied on preprod via MCP |
-| Application (gx-pulse / Netlify) | **Not deployed this session** |
-| Team flag in source | Default **ON** (`PULSE_CHAT_TEAM_ENABLED`) |
-| Production DB / flags / deploy | **No changes** |
+## Update 2026-11-26 — P0 closure
 
-## Remaining risks / owners
+P0-1 three-session matrix **PASS**; P0-2 authenticated Realtime revoke **PASS**; P1 host-dispatcher **PASS** on preprod. See `changes/evidence/chat-v2-production-release/GATE_REPORT.md`. Production migrate/merge/deploy still gated on verified prod apply.
 
-1. Deploy lag — source Team ON vs undeployed preprod web build → **owner: release engineer** to deploy after merge.
-2. Signed URL 1h post-revocation window → **owner: security** to decide shorter TTL if required.
-3. No websocket reconnect harness → **owner: QA** optional follow-up.
-4. Dirty mixed branch → **owner: developer** isolate chat PR before merge to `V1`.
-5. Local `supabase/.temp/project-ref` points at prod → **owner: every operator** must re-link or use MCP only.
 
-## Exact next action
+## Update 2026-11-26 — CI billing block
 
-1. Isolate Chat V2 commits onto a clean branch from `upstream/V1`.
-2. Deploy the app build to preprod Netlify and verify DM | Trips | Team with three independent sessions.
-3. Optionally shorten attachment signed-URL TTL and add a Realtime WS harness.
-4. Seek separate explicit GO before any production migration or deploy.
+**BLOCKED — ACTIONS BILLING.** Security P0/P1 PASS; required GitHub Actions jobs do not start (payment/spending limit on Actions-paying account). Owner `nihas-gogox` (repo admin) must fix Billing & plans, then re-run checks. Production migrate/merge/deploy not started. See `changes/evidence/chat-v2-production-release/GATE_REPORT.md`.

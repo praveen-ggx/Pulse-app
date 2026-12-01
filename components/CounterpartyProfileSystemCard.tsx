@@ -1,3 +1,4 @@
+import { PartyAvatar } from "@/components/PartyAvatar";
 import Layout from "@/constants/Layout";
 import Theme from "@/constants/Theme";
 import { LinearGradient } from "expo-linear-gradient";
@@ -28,8 +29,13 @@ import { resolveSupplierVaultDocType } from "@/features/suppliers/utils/supplier
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import FontAwesome from "@expo/vector-icons/FontAwesome";
 import { ClientProfileHubsEditSection } from "@/features/clients/components/ClientProfileHubsEditSection";
+import {
+  PartyProfileCompactChrome,
+  type PartyProfileChromeModel,
+} from "@/features/party/components/PartyProfileCompactChrome";
 import { ClientProfileAgreementSection } from "@/features/clients/components/ClientProfileAgreementSection";
 import { ClientProfileLanesEditSection } from "@/features/clients/components/ClientProfileLanesEditSection";
+import { PartyLaneRouteCard } from "@/features/party/components/PartyLaneRouteCard";
 import { ClientProfileFinanceStatementSection } from "@/features/clients/components/ClientProfileFinanceStatementSection";
 import { ClientProfileMarginAnalysisSection } from "@/features/clients/components/ClientProfileMarginAnalysisSection";
 import { ClientProfilePerformanceSection } from "@/features/clients/components/ClientProfilePerformanceSection";
@@ -97,6 +103,37 @@ function spocContactValue(phone: string | null | undefined): string {
   const value = (phone ?? "").trim();
   if (/^linked-/i.test(value)) return "";
   return value;
+}
+
+function dedupeCommaParts(value: string): string {
+  const parts = value
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const seen = new Set<string>();
+  const unique: string[] = [];
+  for (const part of parts) {
+    const key = part.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    unique.push(part);
+  }
+  return unique.join(", ");
+}
+
+function hubOverviewPlace(
+  hub: ProfileWarehouse,
+  ext?: ClientWarehouseExtended,
+): { title: string; place: string; pin: string } {
+  const title = (hub.name || ext?.name || "Hub").trim();
+  const city = (ext?.city ?? "").trim();
+  const state = (ext?.state ?? "").trim();
+  const pin = (ext?.pincode ?? "").trim();
+  const cityState = [city, state].filter(Boolean).join(", ");
+  const raw = dedupeCommaParts((hub.address || ext?.address || "").trim());
+  const place = cityState || raw || "Location not set";
+  const pinFromRaw = !pin && /\b\d{6}\b/.test(raw) ? (raw.match(/\b\d{6}\b/)?.[0] ?? "") : pin;
+  return { title, place, pin: pinFromRaw };
 }
 
 function dateDraft(value: string | null | undefined): string {
@@ -296,10 +333,18 @@ export type CounterpartyProfileSystemCardProps = {
   /** Selected invoice POD policy, shown after the Core badge. */
   podStatusLabel?: string | null;
   isIntegrated?: boolean;
+  /** Resolved logo / profile photo for the identity card (linked org or offline). */
+  organizationImageUrl?: string | null;
+  organizationAvatarSeed?: string | null;
+  /** Offline client logo fields (when not integrated). */
+  avatarUrl?: string | null;
+  avatarSeed?: string | null;
   entityDisplayId?: string | null;
   warehouses?: ProfileWarehouse[];
   contracts?: ProfileContract[];
   kycDocs?: ProfileKycDoc[];
+  /** Public-profile hero (ROLE CLIENT / TRUST TIER) in place of the compact identity strip. */
+  identityChrome?: PartyProfileChromeModel | null;
   /** Page header accessory, rendered beside the customer name. */
   headerSlot?: ReactNode;
   /** Extra fields rendered inside the Edit profile dialog (client page). */
@@ -503,11 +548,16 @@ export function CounterpartyProfileSystemCard({
   networkTrustLabel = "94.2%",
   podStatusLabel = null,
   isIntegrated,
+  organizationImageUrl = null,
+  organizationAvatarSeed = null,
+  avatarUrl = null,
+  avatarSeed = null,
   entityDisplayId,
   warehouses = [],
   contracts = [],
   kycDocs = [],
   headerSlot,
+  identityChrome = null,
   editSlot,
   onClose,
   onEditPress,
@@ -521,32 +571,68 @@ export function CounterpartyProfileSystemCard({
   supplierVaultSlot,
 }: CounterpartyProfileSystemCardProps) {
   const insets = useSafeAreaInsets();
-  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const { width: windowWidth } = useWindowDimensions();
   const isPage = presentation === "page";
   const isWide = windowWidth >= 900;
-  /** Desktop page: wider canvas + breathable side padding (not the mobile 16px). */
+  /** Explore rail for party pages from tablet width up (driver-style preview). */
+  const useExploreRail = isPage && windowWidth >= 720;
+  const profileImageUri = useMemo(() => {
+    const primary = (organizationImageUrl ?? "").trim();
+    if (primary) return primary;
+    return (avatarUrl ?? "").trim() || null;
+  }, [organizationImageUrl, avatarUrl]);
+  void organizationAvatarSeed;
+  void avatarSeed;
+  /** Page mode: full viewport width with comfortable side padding (no centered max-width gutter). */
   const pagePad = isPage
     ? isWide
-      ? Math.max(28, Math.min(48, Math.round(windowWidth * 0.03)))
+      ? Math.max(24, Math.min(40, Math.round(windowWidth * 0.028)))
       : Layout.screenPaddingHorizontal
     : Layout.screenPaddingHorizontal;
-  const pageMaxWidth = isPage && isWide ? 1520 : isPage ? 720 : 960;
-  const pageScrollContentStyle = useMemo(
-    () => [
-      styles.viewScrollContent,
-      isPage && styles.viewScrollContentPage,
-      isPage && !isWide && styles.viewScrollContentPageNarrow,
-      isPage ? { paddingHorizontal: pagePad, maxWidth: pageMaxWidth } : null,
-    ],
-    [isPage, isWide, pagePad, pageMaxWidth],
-  );
-  const editDialogScrollStyle = useMemo(
-    () => ({ maxHeight: Math.max(280, windowHeight - 180) }),
-    [windowHeight],
-  );
+  const pageScrollContentStyle = useMemo(() => {
+    if (isPage) {
+      const besideRail = isPage && windowWidth >= 720;
+      return [
+        styles.viewScrollContentPage,
+        !isWide && styles.viewScrollContentPageNarrow,
+        {
+          maxWidth: "100%" as const,
+          width: "100%" as const,
+          alignSelf: "stretch" as const,
+          paddingLeft: besideRail ? 12 : pagePad,
+          paddingRight: pagePad,
+        },
+      ];
+    }
+    return [styles.viewScrollContent];
+  }, [isPage, isWide, pagePad, windowWidth]);
   const analyticsPartyId =
     type === "client" ? clientId : type === "supplier" ? supplierId : undefined;
   const showAnalyticsTabs = Boolean(organizationId && analyticsPartyId);
+  const isPhonePage = isPage && !useExploreRail;
+  /** Phone party page: hero scrolls with body (public-profile pattern), tabs stick. */
+  const scrollHeroWithPage = isPhonePage && Boolean(identityChrome);
+
+  const compactPartyTabLabel = useCallback((id: ViewTab, label: string) => {
+    if (!isPhonePage) return label;
+    switch (id) {
+      case "HUBS":
+        return "Hubs";
+      case "CONTRACTS":
+        return "Lanes";
+      case "VAULT":
+        return "Docs";
+      case "FINANCE":
+        return "Finance";
+      case "PERFORMANCE":
+        return "Performance";
+      case "MARGIN":
+        return "Margin";
+      default:
+        return label;
+    }
+  }, [isPhonePage]);
+
   const analyticsPartyRole: "client" | "supplier" =
     type === "supplier" ? "supplier" : "client";
   const pageViewTabs = useMemo(
@@ -578,6 +664,15 @@ export function CounterpartyProfileSystemCard({
   const [isAsideResizing, setIsAsideResizing] = useState(false);
   const asideWidthRef = useRef(ASIDE_DEFAULT);
   const asideDragStartWidthRef = useRef(ASIDE_DEFAULT);
+  const tabScrollRef = useRef<ScrollView>(null);
+  const tabOffsetRef = useRef<Partial<Record<ViewTab, number>>>({});
+
+  useEffect(() => {
+    if (!isPhonePage) return;
+    const x = tabOffsetRef.current[viewTab];
+    if (x == null) return;
+    tabScrollRef.current?.scrollTo({ x: Math.max(0, x - 16), animated: true });
+  }, [isPhonePage, viewTab]);
 
   const clampAsideWidth = useCallback(
     (next: number) => {
@@ -638,9 +733,7 @@ export function CounterpartyProfileSystemCard({
     isPrimaryRegion(primaryRegion) ? primaryRegion : "",
   );
   const [regionMenuOpen, setRegionMenuOpen] = useState(false);
-  const [regionMenuBox, setRegionMenuBox] = useState<{ top: number; left: number; width: number } | null>(null);
   const regionFieldRef = useRef<View>(null);
-  const editDialogCardRef = useRef<View>(null);
   const [draftAdmin, setDraftAdmin] = useState((adminName ?? "").trim());
   const [draftEmail, setDraftEmail] = useState((email ?? "").trim());
   const [draftPhone, setDraftPhone] = useState(spocContactValue(phone));
@@ -691,6 +784,15 @@ export function CounterpartyProfileSystemCard({
     validTo,
   ]);
 
+  /** Page inline edit only lives on Overview — leave edit when switching tabs. */
+  useEffect(() => {
+    if (!isPage || mode !== "edit") return;
+    if (viewTab !== "OVERVIEW") {
+      setEditError(null);
+      setMode("view");
+    }
+  }, [isPage, mode, viewTab]);
+
   const completion = useMemo(
     () =>
       completionPercent({
@@ -736,6 +838,10 @@ export function CounterpartyProfileSystemCard({
   const typeBadge = type === "client" ? "CLIENT" : "SUPPLIER";
   const headerTitle =
     profileTitle ?? (type === "client" ? "Customer Profile" : "Partner Profile");
+  /** Page mode sticky shows the party name (driver-hub parity); sheet keeps the generic title. */
+  const stickyTitle = isPage
+    ? organizationName.trim() || headerTitle
+    : headerTitle;
 
   const contractWarehouseOptions = useMemo(() => {
     const byId = new Map<string, string>();
@@ -959,24 +1065,7 @@ export function CounterpartyProfileSystemCard({
       draftPrimaryRegion !== (isPrimaryRegion(primaryRegion) ? primaryRegion : ""));
 
   const toggleRegionMenu = () => {
-    if (regionMenuOpen) {
-      setRegionMenuOpen(false);
-      return;
-    }
-    const field = regionFieldRef.current;
-    const card = editDialogCardRef.current;
-    if (field == null || card == null) return;
-    field.measureInWindow((fieldX, fieldY, fieldWidth, fieldHeight) => {
-      card.measureInWindow((cardX, cardY) => {
-        if (fieldWidth <= 0) return;
-        setRegionMenuBox({
-          top: fieldY - cardY + fieldHeight + 4,
-          left: fieldX - cardX,
-          width: fieldWidth,
-        });
-        setRegionMenuOpen(true);
-      });
-    });
+    setRegionMenuOpen((open) => !open);
   };
 
   const closeEditDialog = () => {
@@ -1141,7 +1230,6 @@ export function CounterpartyProfileSystemCard({
               <View style={styles.supplierBasicStack}>
                 <View style={styles.supplierBasicCard}>
                   <View style={styles.editSectionHeadingRow}>
-                    <View style={styles.accentNavy} />
                     <View style={{ flex: 1, minWidth: 0 }}>
                       <Text style={[styles.editSectionTitle, isPage && styles.editSectionTitlePage]}>
                         Admin Registry
@@ -1202,7 +1290,6 @@ export function CounterpartyProfileSystemCard({
                 </View>
                 <View style={styles.supplierBasicCard}>
                   <View style={styles.editSectionHeadingRow}>
-                    <View style={styles.accentNavy} />
                     <View style={{ flex: 1, minWidth: 0 }}>
                       <Text style={[styles.editSectionTitle, isPage && styles.editSectionTitlePage]}>
                         Tax Identity
@@ -1243,7 +1330,6 @@ export function CounterpartyProfileSystemCard({
             {editPanel === "BASIC" && type === "client" ? (
               <View style={[styles.editSection, isPage && styles.editSectionPage]}>
                 <View style={styles.editSectionHeadingRow}>
-                  <View style={styles.accentNavy} />
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={[styles.editSectionTitle, isPage && styles.editSectionTitlePage]}>
                       Admin Registry
@@ -1363,7 +1449,6 @@ export function CounterpartyProfileSystemCard({
                 </View>
 
                 <View style={[styles.editSectionHeadingRow, { marginTop: isPage ? 10 : 20 }]}>
-                  <View style={styles.accentNavy} />
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={[styles.editSectionTitle, isPage && styles.editSectionTitlePage]}>
                       Tax Identity
@@ -1423,7 +1508,6 @@ export function CounterpartyProfileSystemCard({
             {editPanel === "WAREHOUSES" && type === "client" && !isPage && !canEditEntities ? (
               <View style={styles.editSection}>
                 <View style={styles.editSectionRow}>
-                  <View style={styles.editSectionBarAmber} />
                   <View style={{ flex: 1 }}>
                     <Text style={styles.editSectionTitle}>Operations Hubs</Text>
                     <Text style={styles.editSectionHint}>Register pickup and distribution nodes</Text>
@@ -1477,7 +1561,6 @@ export function CounterpartyProfileSystemCard({
             {editPanel === "CONTRACTS" && type === "client" && !isPage && !canEditEntities ? (
               <View style={styles.editSection}>
                 <View style={styles.editSectionRow}>
-                  <View style={styles.editSectionBarNavy} />
                   <View style={{ flex: 1 }}>
                     <Text style={styles.editSectionTitle}>Route Contracts</Text>
                     <Text style={styles.editSectionHint}>Defined lane protocols and rate cards</Text>
@@ -1597,7 +1680,6 @@ export function CounterpartyProfileSystemCard({
 
             {editPanel === "KYC" && type === "supplier" && (
               <View style={styles.editSection}>
-                <View style={styles.editSectionBarEmerald} />
                 <Text style={styles.editSectionTitle}>Verification Vault</Text>
                 <Text style={styles.editSectionHint}>Supplier regulatory compliance records</Text>
                 {supplierVaultSlot ?? (
@@ -1626,14 +1708,23 @@ export function CounterpartyProfileSystemCard({
         { paddingTop: isPage ? 0 : insets.top },
       ]}
     >
+      {scrollHeroWithPage ? null : isPage && identityChrome ? (
+        <PartyProfileCompactChrome
+          model={identityChrome}
+          onBack={onClose}
+          horizontalInset={pagePad}
+        />
+      ) : (
       <View style={[styles.viewStickyHeader, isPage && styles.viewStickyHeaderPage]}>
         <View
           style={[
             styles.viewStickyHeaderInner,
             isPage && {
               paddingHorizontal: pagePad,
-              paddingVertical: isWide ? 6 : 8,
-              maxWidth: pageMaxWidth,
+              paddingVertical: isWide ? 8 : 10,
+              maxWidth: undefined,
+              width: "100%",
+              alignSelf: "stretch",
             },
             isPage && !isWide && styles.viewStickyHeaderInnerNarrow,
           ]}
@@ -1647,56 +1738,9 @@ export function CounterpartyProfileSystemCard({
             >
               <FontAwesome name="chevron-left" size={isPage ? 14 : 22} color={Theme.textPrimaryDark} />
             </TouchableOpacity>
-            {isPage ? (
-              <>
-                <View style={[styles.avatarCircle, styles.avatarCirclePage]}>
-                  <Text style={[styles.avatarInitials, styles.avatarInitialsPage]}>{initials}</Text>
-                </View>
-                <View
-                  style={[
-                    styles.pageHeaderIdentity,
-                    !isWide && styles.pageHeaderIdentityNarrow,
-                  ]}
-                >
-                  <Text style={styles.pageHeaderName} numberOfLines={isWide ? 1 : 2}>
-                    {organizationName}
-                  </Text>
-                  <View style={styles.identityMetaInline}>
-                    {shortId ? (
-                      <Text style={[styles.identityId, styles.identityIdPage]}>#{shortId}</Text>
-                    ) : null}
-                    <View style={styles.pillEmerald}>
-                      <Text style={[styles.pillEmeraldText, styles.pillTextPage]}>Active</Text>
-                    </View>
-                    <View style={[styles.pillIndigo, !isIntegrated && styles.pillIndigoMuted]}>
-                      <Text
-                        style={[
-                          styles.pillIndigoText,
-                          !isIntegrated && styles.pillIndigoTextMuted,
-                          styles.pillTextPage,
-                        ]}
-                      >
-                        {isIntegrated ? "Integrated" : "Core"}
-                      </Text>
-                    </View>
-                    {podStatusLabel ? (
-                      <View style={styles.pillEmerald}>
-                        <Text
-                          style={[styles.pillEmeraldText, styles.pillTextPage, styles.pillPodText]}
-                          numberOfLines={1}
-                        >
-                          {podStatusLabel}
-                        </Text>
-                      </View>
-                    ) : null}
-                  </View>
-                </View>
-              </>
-            ) : (
-              <Text style={styles.viewStickyTitle} numberOfLines={1}>
-                {headerTitle}
-              </Text>
-            )}
+            <Text style={[styles.viewStickyTitle, isPage && styles.viewStickyTitlePage]} numberOfLines={1}>
+              {stickyTitle}
+            </Text>
           </View>
           <View
             style={[
@@ -1717,7 +1761,7 @@ export function CounterpartyProfileSystemCard({
                 {headerSlot}
               </View>
             ) : null}
-            {canEdit ? (
+            {canEdit && !isPage ? (
               <Pressable
                 onPress={() => {
                   setEditPanel("BASIC");
@@ -1725,46 +1769,140 @@ export function CounterpartyProfileSystemCard({
                 }}
                 style={(state) => [
                   styles.editProfileBtn,
-                  isPage && styles.editProfileBtnPage,
-                  isPage &&
-                    (state.pressed || Boolean((state as { hovered?: boolean }).hovered)) &&
+                  (state.pressed || Boolean((state as { hovered?: boolean }).hovered)) &&
                     styles.editProfileBtnHover,
                 ]}
                 accessibilityRole="button"
                 accessibilityLabel="Edit profile"
               >
                 <FontAwesome name="pencil" size={12} color={Theme.textOnPrimary} />
-                <Text style={[styles.editProfileBtnText, isPage && styles.editProfileBtnTextPage]}>
-                  Edit Profile
-                </Text>
+                <Text style={styles.editProfileBtnText}>Edit Profile</Text>
               </Pressable>
             ) : null}
           </View>
         </View>
       </View>
+      )}
 
-      {showAnalyticsTabs ? (
+      {/* Compact identity chrome on all page tabs (including Overview) */}
+      {isPage && identityChrome ? null : isPage ? (
+        <View
+          style={[
+            styles.pageCompactChrome,
+            !isWide && styles.pageCompactChromePhone,
+            {
+              paddingHorizontal: pagePad,
+              width: "100%",
+              alignSelf: "stretch",
+            },
+          ]}
+        >
+          <View
+            style={
+              !isWide
+                ? styles.pageCompactIdentityPhone
+                : styles.pageCompactIdentityWide
+            }
+          >
+          <View style={styles.pageCompactAvatarRing}>
+            <View style={[styles.avatarCircle, styles.pageCompactAvatar]}>
+              {profileImageUri ? (
+                <PartyAvatar
+                  name={organizationName}
+                  entityType={type}
+                  organizationImageUrl={profileImageUri}
+                  avatarUrl={profileImageUri}
+                  isIntegrated
+                  size={52}
+                  shape="circle"
+                />
+              ) : (
+                <Text style={styles.pageCompactAvatarInitials}>{initials}</Text>
+              )}
+            </View>
+          </View>
+          <View style={styles.pageCompactCopy}>
+            <Text style={styles.pageCompactEyebrow} numberOfLines={1}>
+              {headerTitle}
+            </Text>
+            <Text
+              style={[styles.pageCompactName, !isWide && styles.pageCompactNamePhone]}
+              numberOfLines={isPhonePage ? 2 : 1}
+            >
+              {organizationName}
+            </Text>
+            <View style={styles.pageCompactPillRow}>
+              <View style={styles.pillEmerald}>
+                <Text style={[styles.pillEmeraldText, styles.pillTextPage]}>Active</Text>
+              </View>
+              <View
+                style={[styles.pillIndigo, !isIntegrated && styles.pillIndigoMuted]}
+              >
+                <Text
+                  style={[
+                    styles.pillIndigoText,
+                    !isIntegrated && styles.pillIndigoTextMuted,
+                    styles.pillTextPage,
+                  ]}
+                >
+                  {isIntegrated ? "Integrated" : "Core"}
+                </Text>
+              </View>
+              {podStatusLabel ? (
+                <View style={styles.pillEmerald}>
+                  <Text
+                    style={[styles.pillEmeraldText, styles.pillTextPage, styles.pillPodText]}
+                    numberOfLines={1}
+                  >
+                    {podStatusLabel}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+          </View>
+          </View>
+          <View style={[styles.pageCompactStats, !isWide && styles.pageCompactStatsPhone]}>
+            <View style={[styles.pageCompactStat, !isWide && styles.pageCompactStatPhone]}>
+              <Text style={styles.pageCompactStatLabel}>Hubs</Text>
+              <Text style={styles.pageCompactStatValue}>{warehouses.length}</Text>
+            </View>
+            <View style={[styles.pageCompactStat, !isWide && styles.pageCompactStatPhone]}>
+              <Text style={styles.pageCompactStatLabel}>Lanes</Text>
+              <Text style={styles.pageCompactStatValue}>{contracts.length}</Text>
+            </View>
+            <View style={[styles.pageCompactStat, !isWide && styles.pageCompactStatPhone]}>
+              <Text style={styles.pageCompactStatLabel}>Ready</Text>
+              <Text style={styles.pageCompactStatValue}>{completion}%</Text>
+            </View>
+          </View>
+        </View>
+      ) : null}
+
+      {showAnalyticsTabs && !useExploreRail && !scrollHeroWithPage ? (
         <View
           style={[
             styles.viewTabBar,
             isPage && styles.viewTabBarPage,
             isPage && {
               paddingHorizontal: pagePad,
-              maxWidth: pageMaxWidth,
-              alignSelf: "center",
+              maxWidth: undefined,
+              alignSelf: "stretch",
               width: "100%",
             },
             isPage && !isWide && styles.viewTabBarPageNarrow,
           ]}
         >
           {isPage ? (
-          !isWide ? (
           <ScrollView
+            ref={tabScrollRef}
             horizontal
             nestedScrollEnabled
-            showsHorizontalScrollIndicator
+            showsHorizontalScrollIndicator={false}
             style={[styles.viewTabScroll, styles.viewTabScrollPage]}
-            contentContainerStyle={styles.viewTabScrollPageContent}
+            contentContainerStyle={[
+              styles.viewTabScrollPageContent,
+              isPhonePage && styles.viewTabScrollPageContentPhone,
+            ]}
             keyboardShouldPersistTaps="handled"
           >
           {pageViewTabs.map((tab) => {
@@ -1772,9 +1910,13 @@ export function CounterpartyProfileSystemCard({
             return (
               <Pressable
                 key={tab.id}
+                onLayout={(event) => {
+                  tabOffsetRef.current[tab.id] = event.nativeEvent.layout.x;
+                }}
                 style={(state) => [
                   styles.viewTabChip,
                   styles.viewTabChipPage,
+                  isPhonePage && styles.viewTabChipPagePhone,
                   active && styles.viewTabChipActivePage,
                   !active &&
                     (state.pressed || Boolean((state as { hovered?: boolean }).hovered)) &&
@@ -1788,49 +1930,17 @@ export function CounterpartyProfileSystemCard({
                   style={[
                     styles.viewTabChipText,
                     styles.viewTabChipTextPage,
+                    isPhonePage && styles.viewTabChipTextPagePhone,
                     active && styles.viewTabChipTextActivePage,
                   ]}
                   numberOfLines={1}
                 >
-                  {tab.label}
+                  {compactPartyTabLabel(tab.id, tab.label)}
                 </Text>
               </Pressable>
             );
           })}
           </ScrollView>
-          ) : (
-          <View style={styles.viewTabTrackPage}>
-          {pageViewTabs.map((tab) => {
-            const active = viewTab === tab.id;
-            return (
-              <Pressable
-                key={tab.id}
-                style={(state) => [
-                  styles.viewTabChip,
-                  styles.viewTabChipPage,
-                  active && styles.viewTabChipActivePage,
-                  !active &&
-                    (state.pressed || Boolean((state as { hovered?: boolean }).hovered)) &&
-                    styles.viewTabChipHover,
-                ]}
-                onPress={() => setViewTab(tab.id)}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: active }}
-              >
-                <Text
-                  style={[
-                    styles.viewTabChipText,
-                    styles.viewTabChipTextPage,
-                    active && styles.viewTabChipTextActivePage,
-                  ]}
-                >
-                  {tab.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-          </View>
-          )
           ) : (
           <ScrollView
             horizontal
@@ -1877,13 +1987,143 @@ export function CounterpartyProfileSystemCard({
         </View>
       ) : null}
 
+      <View
+        style={[
+          styles.pageBodyRow,
+          !useExploreRail && styles.pageBodyRowStack,
+          isPage && {
+            maxWidth: undefined,
+            alignSelf: "stretch",
+            width: "100%",
+            paddingHorizontal: useExploreRail || scrollHeroWithPage ? 0 : pagePad,
+          },
+        ]}
+      >
+      {showAnalyticsTabs && useExploreRail ? (
+        <View style={[styles.pageSideNav, { marginLeft: pagePad }]}>
+          <Text style={styles.pageSideNavEyebrow}>Explore</Text>
+          {pageViewTabs.map((tab) => {
+            const active = viewTab === tab.id;
+            return (
+              <Pressable
+                key={tab.id}
+                style={(state) => [
+                  styles.pageSideNavItem,
+                  active && styles.pageSideNavItemActive,
+                  !active &&
+                    (state.pressed ||
+                      Boolean((state as { hovered?: boolean }).hovered)) &&
+                    styles.pageSideNavItemHover,
+                ]}
+                onPress={() => setViewTab(tab.id)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+              >
+                <Text
+                  style={[
+                    styles.pageSideNavText,
+                    active && styles.pageSideNavTextActive,
+                  ]}
+                  numberOfLines={2}
+                >
+                  {tab.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
+
       <ScrollView
         style={styles.viewScroll}
-        contentContainerStyle={pageScrollContentStyle}
+        stickyHeaderIndices={scrollHeroWithPage && showAnalyticsTabs ? [1] : undefined}
+        contentContainerStyle={[
+          pageScrollContentStyle,
+          useExploreRail && styles.viewScrollContentBesideNav,
+          scrollHeroWithPage && { paddingTop: 0 },
+        ]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
       >
+        {scrollHeroWithPage && identityChrome ? (
+          <View
+            style={{
+              marginHorizontal: -pagePad,
+            }}
+          >
+            <PartyProfileCompactChrome
+              model={identityChrome}
+              onBack={onClose}
+              horizontalInset={pagePad}
+            />
+          </View>
+        ) : null}
+        {scrollHeroWithPage && showAnalyticsTabs ? (
+          <View
+            style={[
+              styles.viewTabBar,
+              styles.viewTabBarPage,
+              {
+                marginHorizontal: -pagePad,
+                paddingHorizontal: pagePad,
+                maxWidth: undefined,
+                alignSelf: "stretch",
+                width: "100%",
+              },
+              !isWide && styles.viewTabBarPageNarrow,
+            ]}
+          >
+            <ScrollView
+              ref={tabScrollRef}
+              horizontal
+              nestedScrollEnabled
+              showsHorizontalScrollIndicator={false}
+              style={[styles.viewTabScroll, styles.viewTabScrollPage]}
+              contentContainerStyle={[
+                styles.viewTabScrollPageContent,
+                isPhonePage && styles.viewTabScrollPageContentPhone,
+              ]}
+              keyboardShouldPersistTaps="handled"
+            >
+              {pageViewTabs.map((tab) => {
+                const active = viewTab === tab.id;
+                return (
+                  <Pressable
+                    key={tab.id}
+                    onLayout={(event) => {
+                      tabOffsetRef.current[tab.id] = event.nativeEvent.layout.x;
+                    }}
+                    style={(state) => [
+                      styles.viewTabChip,
+                      styles.viewTabChipPage,
+                      isPhonePage && styles.viewTabChipPagePhone,
+                      active && styles.viewTabChipActivePage,
+                      !active &&
+                        (state.pressed || Boolean((state as { hovered?: boolean }).hovered)) &&
+                        styles.viewTabChipHover,
+                    ]}
+                    onPress={() => setViewTab(tab.id)}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: active }}
+                  >
+                    <Text
+                      style={[
+                        styles.viewTabChipText,
+                        styles.viewTabChipTextPage,
+                        isPhonePage && styles.viewTabChipTextPagePhone,
+                        active && styles.viewTabChipTextActivePage,
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {compactPartyTabLabel(tab.id, tab.label)}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
+        ) : null}
         {showAnalyticsTabs && organizationId && analyticsPartyId && viewTab === "FINANCE" ? (
           <>
             <ClientProfileFinanceStatementSection
@@ -1958,7 +2198,19 @@ export function CounterpartyProfileSystemCard({
           <View style={styles.identityBlob} />
           <View style={styles.avatarRing}>
             <View style={styles.avatarCircle}>
-              <Text style={styles.avatarInitials}>{initials}</Text>
+              {profileImageUri ? (
+                <PartyAvatar
+                  name={organizationName}
+                  entityType={type}
+                  organizationImageUrl={profileImageUri}
+                  avatarUrl={profileImageUri}
+                  isIntegrated
+                  size={88}
+                  shape="circle"
+                />
+              ) : (
+                <Text style={styles.avatarInitials}>{initials}</Text>
+              )}
             </View>
           </View>
           <Text style={styles.identityName} numberOfLines={3}>
@@ -2006,94 +2258,631 @@ export function CounterpartyProfileSystemCard({
 
         {isPage ? (
           <View style={[styles.overviewBlock, !isWide && styles.overviewBlockNarrow]}>
-            <View style={[styles.blockHeadingRow, styles.overviewHeadingRow]}>
-              <View style={styles.overviewTitleWrap}>
-                <View style={styles.accentNavy} />
-                <Text style={styles.overviewSectionTitle}>
-                  {type === "client" ? "Customer details" : "Partner details"}
-                </Text>
-              </View>
-              {type === "client" ? (
-                <TouchableOpacity
-                  onPress={() => setViewTab("HUBS")}
-                  hitSlop={8}
+            <View
+              style={[
+                styles.twoCol,
+                styles.pageRegistryRow,
+                isWide ? styles.pageRegistryRowWide : styles.twoColStack,
+              ]}
+            >
+              <View
+                style={[
+                  styles.colBlock,
+                  styles.pageColBlock,
+                  !isWide && styles.colBlockStack,
+                ]}
+              >
+                <View style={[styles.sectionHeadingRow, styles.pageSectionHeadingRow]}>
+                  <Text style={[styles.sectionHeading, styles.pageSectionHeading]}>
+                    Contact Registry
+                  </Text>
+                  {type === "client" && mode !== "edit" ? (
+                    <TouchableOpacity
+                      onPress={() => setViewTab("HUBS")}
+                      hitSlop={8}
+                      style={styles.pageSectionAction}
+                    >
+                      <Text style={styles.pageGhostLink}>Manage hubs</Text>
+                    </TouchableOpacity>
+                  ) : (
+                    <View style={styles.pageSectionActionSpacer} />
+                  )}
+                </View>
+                <View
+                  style={[
+                    styles.registryCard,
+                    styles.pageRegistryCard,
+                    !isWide && mode !== "edit" && styles.pageRegistryCardPhone,
+                    mode === "edit" && styles.pageRegistryCardEditing,
+                  ]}
                 >
-                  <Text style={styles.linkCta}>Manage hubs</Text>
-                </TouchableOpacity>
-              ) : null}
-            </View>
-            <View style={styles.detailGrid}>
-              {(() => {
-                const detailCells = type !== "client" ? [
-                  { label: "Partner Name", value: organizationName.trim() || "—" },
-                  { label: "Email", value: (email ?? "").trim() || "—" },
-                  { label: "GST", value: (gstNumber ?? "").trim() || "—" },
-                  { label: "PAN", value: (panNumber ?? "").trim() || "—" },
-                  { label: "Admin Name", value: (adminName ?? "").trim() || "—" },
-                  { label: "Phone", value: spocContactValue(phone) || "—" },
-                  { label: "Partner Type", value: isIntegrated ? "Integrated" : "Offline" },
-                  { label: "Primary Region", value: isPrimaryRegion(primaryRegion) ? primaryRegion : "—" },
-                  { label: "Billing Address", value: (billingAddress ?? "").trim() || "—" },
-                ] : [
-                  { label: "Client Name", value: organizationName.trim() || "—" },
-                  { label: "Email", value: (email ?? "").trim() || "—" },
-                  { label: "GST", value: (gstNumber ?? "").trim() || "—" },
-                  { label: "PAN", value: (panNumber ?? "").trim() || "—" },
-                  { label: "SPOC Name", value: (adminName ?? "").trim() || "—" },
-                  { label: "SPOC Contact", value: spocContactValue(phone) || "—" },
-                  { label: "Valid from", value: formatDdMmYyyy(dateDraft(validFrom)) || "—" },
-                  { label: "Valid to", value: formatDdMmYyyy(dateDraft(validTo)) || "—" },
-                  { label: "Billing Address", value: (billingAddress ?? "").trim() || "—" },
-                  {
-                    label: "Operations Hub",
-                    value:
-                      warehouses
-                        .map((hub) =>
-                          [hub.name.trim(), hub.address.trim()].filter(Boolean).join(" · "),
-                        )
-                        .filter(Boolean)
-                        .join(", ") || "—",
-                  },
-                ];
-                const columns = isWide ? 5 : 2;
-                const rows: Array<typeof detailCells> = [];
-                for (let i = 0; i < detailCells.length; i += columns) {
-                  rows.push(detailCells.slice(i, i + columns));
-                }
-                return rows.map((row) => (
-                  <View key={row[0]?.label} style={styles.detailRow}>
-                    {row.map((cell) => (
-                      <View key={cell.label} style={styles.detailCard}>
-                        <Text style={styles.overviewTileLabel}>{cell.label}</Text>
-                        <Text
-                          style={styles.overviewTileValue}
-                          numberOfLines={
-                            cell.label === "Billing Address" || cell.label === "Operations Hub" ? 2 : 1
-                          }
-                        >
-                          {cell.value}
-                        </Text>
+                  {mode === "edit" ? (
+                    <>
+                      {(
+                        [
+                          {
+                            key: "name",
+                            label: type === "client" ? "Client Name" : "Partner Name",
+                            value: draftName,
+                            onChange: setDraftName,
+                            icon: "building-o" as const,
+                            placeholder:
+                              type === "client" ? "Client name" : "Entity legal name",
+                            editable: type === "supplier" || !isIntegrated,
+                          },
+                          {
+                            key: "admin",
+                            label: type === "client" ? "SPOC Name" : "Admin Name",
+                            value: draftAdmin,
+                            onChange: setDraftAdmin,
+                            icon: "user" as const,
+                            placeholder: type === "client" ? "SPOC name" : "Contact person",
+                            editable: type === "supplier" || !isIntegrated,
+                          },
+                          {
+                            key: "phone",
+                            label: type === "client" ? "SPOC Contact" : "Phone Registry",
+                            value: draftPhone,
+                            onChange: setDraftPhone,
+                            icon: "phone" as const,
+                            placeholder: "Phone",
+                            keyboardType: "phone-pad" as const,
+                            editable: type === "supplier" || !isIntegrated,
+                          },
+                          {
+                            key: "email",
+                            label: "Email Link",
+                            value: draftEmail,
+                            onChange: setDraftEmail,
+                            icon: "envelope" as const,
+                            placeholder: "billing@company.com",
+                            keyboardType: "email-address" as const,
+                            autoCapitalize: "none" as const,
+                            editable: type === "supplier" || !isIntegrated,
+                          },
+                        ] as const
+                      ).map((field) => (
+                        <View key={field.key} style={styles.registryRow}>
+                          <View style={[styles.registryIconWrap, styles.registryIconWrapEdit]}>
+                            <FontAwesome
+                              name={field.icon}
+                              size={16}
+                              color={Theme.brandBlueInk}
+                            />
+                          </View>
+                          <View style={{ flex: 1, minWidth: 0 }}>
+                            <Text style={styles.registryLabel}>{field.label}</Text>
+                            <TextInput
+                              value={field.value}
+                              onChangeText={field.onChange}
+                              style={styles.inlineFieldInput}
+                              placeholder={field.placeholder}
+                              placeholderTextColor={Theme.textSection}
+                              editable={field.editable}
+                              keyboardType={
+                                "keyboardType" in field ? field.keyboardType : "default"
+                              }
+                              autoCapitalize={
+                                "autoCapitalize" in field ? field.autoCapitalize : "sentences"
+                              }
+                            />
+                          </View>
+                        </View>
+                      ))}
+                    </>
+                  ) : !isWide ? (
+                    <>
+                      <View style={styles.phoneDossierHero}>
+                        <View style={styles.phoneDossierHeroIcon}>
+                          <FontAwesome
+                            name="building-o"
+                            size={14}
+                            color={Theme.textPrimaryDark}
+                          />
+                        </View>
+                        <View style={{ flex: 1, minWidth: 0 }}>
+                          <Text style={styles.pageFieldLabel}>
+                            {type === "client" ? "Client name" : "Partner name"}
+                          </Text>
+                          <Text style={styles.phoneDossierName} numberOfLines={2}>
+                            {organizationName.trim() || "—"}
+                          </Text>
+                        </View>
                       </View>
-                    ))}
-                  </View>
-                ));
-              })()}
+                      <View style={styles.phoneFactGrid}>
+                        <View style={styles.phoneFact}>
+                          <Text style={styles.pageFieldLabel}>
+                            {type === "client" ? "SPOC" : "Admin"}
+                          </Text>
+                          <Text style={styles.pageFieldValue} numberOfLines={2}>
+                            {(adminName ?? "").trim() || "—"}
+                          </Text>
+                        </View>
+                        <View style={styles.phoneFact}>
+                          <Text style={styles.pageFieldLabel}>
+                            {type === "client" ? "Contact" : "Phone"}
+                          </Text>
+                          <Text style={styles.pageFieldValue} numberOfLines={2}>
+                            {spocContactValue(phone) || "—"}
+                          </Text>
+                        </View>
+                        <View style={[styles.phoneFact, styles.phoneFactWide]}>
+                          <Text style={styles.pageFieldLabel}>Email</Text>
+                          <Text style={styles.pageFieldValue} numberOfLines={2}>
+                            {(email ?? "").trim() || "—"}
+                          </Text>
+                        </View>
+                      </View>
+                    </>
+                  ) : (
+                    (
+                      type === "client"
+                        ? [
+                            {
+                              label: "Client Name",
+                              value: organizationName.trim() || "—",
+                              icon: "building-o" as const,
+                            },
+                            {
+                              label: "SPOC Name",
+                              value: (adminName ?? "").trim() || "—",
+                              icon: "user" as const,
+                            },
+                            {
+                              label: "SPOC Contact",
+                              value: spocContactValue(phone) || "—",
+                              icon: "phone" as const,
+                            },
+                            {
+                              label: "Email Link",
+                              value: (email ?? "").trim() || "—",
+                              icon: "envelope" as const,
+                            },
+                          ]
+                        : [
+                            {
+                              label: "Partner Name",
+                              value: organizationName.trim() || "—",
+                              icon: "building-o" as const,
+                            },
+                            {
+                              label: "Admin Name",
+                              value: (adminName ?? "").trim() || "—",
+                              icon: "user" as const,
+                            },
+                            {
+                              label: "Phone Registry",
+                              value: spocContactValue(phone) || "—",
+                              icon: "phone" as const,
+                            },
+                            {
+                              label: "Email Link",
+                              value: (email ?? "").trim() || "—",
+                              icon: "envelope" as const,
+                            },
+                          ]
+                    ).map((item, index, arr) => (
+                      <View
+                        key={item.label}
+                        style={[
+                          styles.registryRow,
+                          styles.pageRegistryRowItem,
+                          index === arr.length - 1 && styles.registryRowLast,
+                        ]}
+                      >
+                        <View
+                          style={[styles.registryIconWrap, styles.registryIconWrapPageSized]}
+                        >
+                          <FontAwesome
+                            name={item.icon}
+                            size={12}
+                            color={Theme.textMutedDemo}
+                          />
+                        </View>
+                        <View style={{ flex: 1, minWidth: 0 }}>
+                          <Text style={[styles.registryLabel, styles.pageFieldLabel]}>
+                            {item.label}
+                          </Text>
+                          <Text
+                            style={[styles.registryValue, styles.pageFieldValue]}
+                            numberOfLines={2}
+                          >
+                            {item.value}
+                          </Text>
+                        </View>
+                      </View>
+                    ))
+                  )}
+                </View>
+              </View>
+
+              <View
+                style={[
+                  styles.colBlock,
+                  styles.pageColBlock,
+                  !isWide && styles.colBlockStack,
+                ]}
+              >
+                <View style={[styles.sectionHeadingRow, styles.pageSectionHeadingRow]}>
+                  <Text style={[styles.sectionHeading, styles.pageSectionHeading]}>
+                    {type === "client" ? "Commercial Identity" : "Tax Identity"}
+                  </Text>
+                  {canEdit ? (
+                    mode === "edit" ? (
+                      <View style={[styles.inlineEditActions, styles.pageSectionAction]}>
+                        <TouchableOpacity
+                          onPress={closeEditDialog}
+                          hitSlop={8}
+                          accessibilityRole="button"
+                          accessibilityLabel="Discard"
+                        >
+                          <Text style={styles.inlineDiscardText}>Discard</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={styles.inlineSaveBtn}
+                          onPress={() => {
+                            void handleSynchronize();
+                          }}
+                          disabled={savingIdentity}
+                          accessibilityRole="button"
+                          accessibilityLabel="Save"
+                        >
+                          <Text style={styles.inlineSaveBtnText}>
+                            {savingIdentity ? "Saving…" : "Save"}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                    ) : (
+                      <TouchableOpacity
+                        onPress={() => {
+                          setEditPanel("BASIC");
+                          setViewTab("OVERVIEW");
+                          setMode("edit");
+                        }}
+                        hitSlop={8}
+                        style={[styles.inlineEditBtn, styles.pageSectionAction]}
+                        accessibilityRole="button"
+                        accessibilityLabel="Edit commercial identity"
+                      >
+                        <FontAwesome name="pencil" size={9} color={Theme.textPrimaryDark} />
+                        <Text style={styles.inlineEditBtnText}>Edit</Text>
+                      </TouchableOpacity>
+                    )
+                  ) : (
+                    <View style={styles.pageSectionActionSpacer} />
+                  )}
+                </View>
+                <View
+                  style={[
+                    styles.registryCard,
+                    styles.pageRegistryCard,
+                    !isWide && mode !== "edit" && styles.pageRegistryCardPhone,
+                    mode === "edit" && styles.pageRegistryCardEditing,
+                  ]}
+                >
+                  {mode === "edit" ? (
+                    <>
+                      <View style={styles.inlineFieldBlock}>
+                        <Text style={styles.pageFieldLabel}>GST</Text>
+                        <TextInput
+                          value={draftGst}
+                          onChangeText={setDraftGst}
+                          style={styles.inlineFieldInput}
+                          placeholder="GSTIN"
+                          placeholderTextColor={Theme.textSection}
+                          autoCapitalize="characters"
+                        />
+                      </View>
+                      <View style={styles.inlineFieldBlock}>
+                        <Text style={styles.pageFieldLabel}>PAN</Text>
+                        <TextInput
+                          value={draftPan}
+                          onChangeText={setDraftPan}
+                          style={styles.inlineFieldInput}
+                          placeholder="PAN"
+                          placeholderTextColor={Theme.textSection}
+                          autoCapitalize="characters"
+                        />
+                      </View>
+                      {type === "client" ? (
+                        <View style={styles.inlineDateRow}>
+                          <ValidityDatePicker
+                            label="Valid from"
+                            value={draftValidFrom}
+                            onChange={setDraftValidFrom}
+                          />
+                          <ValidityDatePicker
+                            label="Valid to"
+                            value={draftValidTo}
+                            onChange={setDraftValidTo}
+                          />
+                        </View>
+                      ) : (
+                        <>
+                          <View style={styles.inlineFieldBlock}>
+                            <Text style={styles.pageFieldLabel}>Partner Type</Text>
+                            <Text style={styles.pageFieldValue}>
+                              {isIntegrated ? "Integrated" : "Offline"}
+                            </Text>
+                          </View>
+                          <View style={styles.inlineFieldBlock}>
+                            <Text style={styles.taxLabel}>Primary Region</Text>
+                            <Pressable
+                              ref={regionFieldRef}
+                              collapsable={false}
+                              onPress={toggleRegionMenu}
+                              accessibilityRole="button"
+                              accessibilityLabel="Primary Region"
+                              accessibilityState={{ expanded: regionMenuOpen }}
+                              style={styles.regionField}
+                            >
+                              <Text
+                                style={
+                                  draftPrimaryRegion
+                                    ? styles.regionValue
+                                    : styles.regionPlaceholder
+                                }
+                                numberOfLines={1}
+                              >
+                                {draftPrimaryRegion || "Select region"}
+                              </Text>
+                              <FontAwesome
+                                name="chevron-down"
+                                size={11}
+                                color={Theme.textMuted}
+                              />
+                            </Pressable>
+                            {regionMenuOpen ? (
+                              <View style={styles.regionMenuInline}>
+                                {PRIMARY_REGIONS.map((region) => {
+                                  const selected = draftPrimaryRegion === region;
+                                  return (
+                                    <Pressable
+                                      key={region}
+                                      onPress={() => {
+                                        setDraftPrimaryRegion(region);
+                                        setRegionMenuOpen(false);
+                                      }}
+                                      accessibilityRole="button"
+                                      accessibilityState={{ selected }}
+                                      style={[
+                                        styles.regionOption,
+                                        selected && styles.regionOptionOn,
+                                      ]}
+                                    >
+                                      <Text
+                                        style={[
+                                          styles.regionOptionText,
+                                          selected && styles.regionOptionTextOn,
+                                        ]}
+                                      >
+                                        {region}
+                                      </Text>
+                                    </Pressable>
+                                  );
+                                })}
+                              </View>
+                            ) : null}
+                          </View>
+                        </>
+                      )}
+                      <View style={styles.inlineFieldBlock}>
+                        <Text style={styles.pageFieldLabel}>Billing Address</Text>
+                        <TextInput
+                          value={draftBilling}
+                          onChangeText={setDraftBilling}
+                          style={[styles.inlineFieldInput, styles.inlineFieldArea]}
+                          placeholder="Street, city, state, PIN"
+                          placeholderTextColor={Theme.textSection}
+                          multiline
+                        />
+                      </View>
+                      {editSlot ? (
+                        <View style={styles.inlineFieldBlock}>{editSlot}</View>
+                      ) : null}
+                      {dateError ? (
+                        <Text style={styles.inlineEditError}>{dateError}</Text>
+                      ) : null}
+                      {editError ? (
+                        <Text style={styles.inlineEditError}>{editError}</Text>
+                      ) : null}
+                    </>
+                  ) : !isWide ? (
+                    <>
+                      <View style={styles.phoneFactGrid}>
+                        <View style={styles.phoneFact}>
+                          <Text style={styles.pageFieldLabel}>GST</Text>
+                          <Text style={styles.pageFieldValue} numberOfLines={2}>
+                            {(gstNumber ?? "").trim() || "—"}
+                          </Text>
+                        </View>
+                        <View style={styles.phoneFact}>
+                          <Text style={styles.pageFieldLabel}>PAN</Text>
+                          <Text style={styles.pageFieldValue} numberOfLines={2}>
+                            {(panNumber ?? "").trim() || "—"}
+                          </Text>
+                        </View>
+                        {type === "client" ? (
+                          <>
+                            <View style={styles.phoneFact}>
+                              <Text style={styles.pageFieldLabel}>Valid from</Text>
+                              <Text style={styles.pageFieldValue} numberOfLines={1}>
+                                {formatDdMmYyyy(dateDraft(validFrom)) || "—"}
+                              </Text>
+                            </View>
+                            <View style={styles.phoneFact}>
+                              <Text style={styles.pageFieldLabel}>Valid to</Text>
+                              <Text style={styles.pageFieldValue} numberOfLines={1}>
+                                {formatDdMmYyyy(dateDraft(validTo)) || "—"}
+                              </Text>
+                            </View>
+                          </>
+                        ) : (
+                          <>
+                            <View style={styles.phoneFact}>
+                              <Text style={styles.pageFieldLabel}>Partner type</Text>
+                              <Text style={styles.pageFieldValue} numberOfLines={1}>
+                                {isIntegrated ? "Integrated" : "Offline"}
+                              </Text>
+                            </View>
+                            <View style={styles.phoneFact}>
+                              <Text style={styles.pageFieldLabel}>Region</Text>
+                              <Text style={styles.pageFieldValue} numberOfLines={1}>
+                                {isPrimaryRegion(primaryRegion) ? primaryRegion : "—"}
+                              </Text>
+                            </View>
+                          </>
+                        )}
+                        <View style={[styles.phoneFact, styles.phoneFactWide, styles.phoneFactLast]}>
+                          <Text style={styles.pageFieldLabel}>Billing address</Text>
+                          <Text style={styles.pageFieldValue} numberOfLines={4}>
+                            {(billingAddress ?? "").trim() || "—"}
+                          </Text>
+                        </View>
+                      </View>
+                    </>
+                  ) : (
+                    <>
+                      {(
+                        type === "client"
+                          ? [
+                              {
+                                label: "GST",
+                                value: (gstNumber ?? "").trim() || "—",
+                              },
+                              {
+                                label: "PAN",
+                                value: (panNumber ?? "").trim() || "—",
+                              },
+                              {
+                                label: "Valid From",
+                                value: formatDdMmYyyy(dateDraft(validFrom)) || "—",
+                              },
+                              {
+                                label: "Valid To",
+                                value: formatDdMmYyyy(dateDraft(validTo)) || "—",
+                              },
+                              {
+                                label: "Billing Address",
+                                value: (billingAddress ?? "").trim() || "—",
+                              },
+                            ]
+                          : [
+                              {
+                                label: "GST",
+                                value: (gstNumber ?? "").trim() || "—",
+                              },
+                              {
+                                label: "PAN",
+                                value: (panNumber ?? "").trim() || "—",
+                              },
+                              {
+                                label: "Partner Type",
+                                value: isIntegrated ? "Integrated" : "Offline",
+                              },
+                              {
+                                label: "Primary Region",
+                                value: isPrimaryRegion(primaryRegion)
+                                  ? primaryRegion
+                                  : "—",
+                              },
+                              {
+                                label: "Billing Address",
+                                value: (billingAddress ?? "").trim() || "—",
+                              },
+                            ]
+                      ).map((item, index, arr) => (
+                        <View
+                          key={item.label}
+                          style={[
+                            styles.identityFieldRow,
+                            index === arr.length - 1 && styles.identityFieldRowLast,
+                          ]}
+                        >
+                          <Text style={styles.pageFieldLabel}>{item.label}</Text>
+                          <Text style={styles.pageFieldValue} numberOfLines={3}>
+                            {item.value}
+                          </Text>
+                        </View>
+                      ))}
+                    </>
+                  )}
+                </View>
+              </View>
             </View>
 
             {type === "client" ? (
             <>
+            <View style={styles.overviewSection}>
+              <View style={[styles.blockHeadingRow, styles.overviewHeadingRow]}>
+                <View style={styles.overviewTitleWrap}>
+                  <Text style={[styles.overviewSectionTitle, styles.pageSectionHeading]}>
+                    Operations hubs
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  onPress={() => setViewTab("HUBS")}
+                  hitSlop={8}
+                  style={styles.pageGhostBtn}
+                  activeOpacity={0.85}
+                >
+                  <Text style={styles.pageGhostLink}>Manage</Text>
+                </TouchableOpacity>
+              </View>
+              {warehouses.length === 0 ? (
+                <Text style={styles.emptyMuted}>No hubs on file.</Text>
+              ) : (
+                <View style={styles.hubChipWrap}>
+                  {warehouses.map((hub) => {
+                    const ext = editableWarehouses.find((row) => row.id === hub.id);
+                    const place = hubOverviewPlace(hub, ext);
+                    return (
+                      <Pressable
+                        key={hub.id}
+                        onPress={() => setViewTab("HUBS")}
+                        style={styles.hubChip}
+                      >
+                        <View style={styles.hubChipIcon}>
+                          <FontAwesome
+                            name="archive"
+                            size={11}
+                            color={Theme.textMutedDemo}
+                          />
+                        </View>
+                        <View style={{ flex: 1, minWidth: 0 }}>
+                          <Text style={styles.hubChipTitle} numberOfLines={1}>
+                            {place.title}
+                          </Text>
+                          <Text style={styles.hubChipAddr} numberOfLines={1}>
+                            {place.place}
+                          </Text>
+                        </View>
+                        {place.pin ? (
+                          <View style={styles.hubChipPin}>
+                            <Text style={styles.hubChipPinLabel}>PIN</Text>
+                            <Text style={styles.hubChipPinValue}>{place.pin}</Text>
+                          </View>
+                        ) : null}
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              )}
+            </View>
+            <View style={styles.overviewSection}>
             <View style={[styles.blockHeadingRow, styles.overviewHeadingRow]}>
               <View style={styles.overviewTitleWrap}>
-                <View style={styles.accentNavy} />
-                <Text style={styles.overviewSectionTitle}>Lanes</Text>
+                <Text style={[styles.overviewSectionTitle, styles.pageSectionHeading]}>
+                  Lanes
+                </Text>
               </View>
               <TouchableOpacity
                 onPress={() => setViewTab("CONTRACTS")}
                 hitSlop={8}
-                style={styles.secondaryAction}
+                style={styles.pageGhostBtn}
                 activeOpacity={0.85}
               >
-                <Text style={styles.secondaryActionText}>View Rate Cards</Text>
+                <Text style={styles.pageGhostLink}>View rate cards</Text>
               </TouchableOpacity>
             </View>
             <View
@@ -2156,61 +2945,49 @@ export function CounterpartyProfileSystemCard({
             {filteredContracts.length === 0 ? (
               <Text style={styles.emptyMuted}>No lane contracts on file.</Text>
             ) : (
-              <View style={styles.laneList}>
-                {filteredContracts.map((cnt, idx) => (
-                  <Pressable
-                    key={cnt.id}
-                    style={(state) => [
-                      styles.laneCard,
-                      !isWide && styles.laneCardNarrow,
-                      idx === filteredContracts.length - 1 && styles.laneCardLast,
-                      (state.pressed || Boolean((state as { hovered?: boolean }).hovered)) &&
-                        styles.laneCardHover,
-                    ]}
-                  >
-                    {isWide ? (
-                      <>
-                        <FontAwesome name="map-marker" size={12} color={Theme.textMuted} />
-                        <Text style={styles.laneCardRoute} numberOfLines={1}>
-                          {cnt.pickup}
-                          <Text style={styles.laneCardArrow}>{" → "}</Text>
-                          {cnt.destination}
+              <View style={[styles.laneList, !isWide && styles.phoneLaneDeck]}>
+                {filteredContracts.map((cnt, idx) =>
+                  !isWide ? (
+                    <PartyLaneRouteCard
+                      key={cnt.id}
+                      origin={cnt.pickup}
+                      destination={cnt.destination}
+                      vehicleLabel={(cnt.vehicleType ?? "").trim() || "—"}
+                      rateLabel={`₹${Math.round(cnt.price).toLocaleString("en-IN")}`}
+                      last={idx === filteredContracts.length - 1}
+                      onPress={() => setViewTab("CONTRACTS")}
+                    />
+                  ) : (
+                    <Pressable
+                      key={cnt.id}
+                      onPress={() => setViewTab("CONTRACTS")}
+                      style={(state) => [
+                        styles.laneCard,
+                        idx === filteredContracts.length - 1 && styles.laneCardLast,
+                        (state.pressed || Boolean((state as { hovered?: boolean }).hovered)) &&
+                          styles.laneCardHover,
+                      ]}
+                    >
+                      <FontAwesome name="map-marker" size={12} color={Theme.textMuted} />
+                      <Text style={styles.laneCardRoute} numberOfLines={1}>
+                        {cnt.pickup}
+                        <Text style={styles.laneCardArrow}>{" → "}</Text>
+                        {cnt.destination}
+                      </Text>
+                      <View style={styles.laneTruckChip}>
+                        <Text style={styles.laneCardTruck} numberOfLines={1}>
+                          {(cnt.vehicleType ?? "").trim() || "—"}
                         </Text>
-                        <View style={styles.laneTruckChip}>
-                          <Text style={styles.laneCardTruck} numberOfLines={1}>
-                            {(cnt.vehicleType ?? "").trim() || "—"}
-                          </Text>
-                        </View>
-                        <Text style={styles.laneCardRate}>
-                          ₹{Math.round(cnt.price).toLocaleString("en-IN")}
-                        </Text>
-                      </>
-                    ) : (
-                      <>
-                        <View style={styles.laneCardTopNarrow}>
-                          <FontAwesome name="map-marker" size={12} color={Theme.textMuted} />
-                          <Text style={styles.laneCardRouteNarrow} numberOfLines={2}>
-                            {cnt.pickup}
-                            <Text style={styles.laneCardArrow}>{" → "}</Text>
-                            {cnt.destination}
-                          </Text>
-                        </View>
-                        <View style={styles.laneCardMetaNarrow}>
-                          <View style={styles.laneTruckChip}>
-                            <Text style={styles.laneCardTruck} numberOfLines={1}>
-                              {(cnt.vehicleType ?? "").trim() || "—"}
-                            </Text>
-                          </View>
-                          <Text style={styles.laneCardRateNarrow}>
-                            ₹{Math.round(cnt.price).toLocaleString("en-IN")}
-                          </Text>
-                        </View>
-                      </>
-                    )}
-                  </Pressable>
-                ))}
+                      </View>
+                      <Text style={styles.laneCardRate}>
+                        ₹{Math.round(cnt.price).toLocaleString("en-IN")}
+                      </Text>
+                    </Pressable>
+                  ),
+                )}
               </View>
             )}
+            </View>
             </>
             ) : null}
           </View>
@@ -2232,7 +3009,6 @@ export function CounterpartyProfileSystemCard({
             ]}
           >
             <View style={[styles.sectionHeadingRow, isPage && styles.sectionHeadingRowDense]}>
-              <View style={styles.accentNavy} />
               <Text style={[styles.sectionHeading, isPage && styles.sectionHeadingPage]}>Admin Registry</Text>
             </View>
             <View
@@ -2303,7 +3079,6 @@ export function CounterpartyProfileSystemCard({
             ]}
           >
             <View style={[styles.sectionHeadingRow, isPage && styles.sectionHeadingRowDense]}>
-              <View style={styles.accentNavy} />
               <Text style={[styles.sectionHeading, isPage && styles.sectionHeadingPage]}>Tax Identity</Text>
             </View>
             <View
@@ -2378,7 +3153,6 @@ export function CounterpartyProfileSystemCard({
             >
               <View style={[styles.blockHeadingRow, isPage && styles.blockHeadingRowDense]}>
                 <View style={[styles.sectionHeadingRow, styles.sectionHeadingRowInline, isPage && styles.sectionHeadingRowDense]}>
-                  <View style={styles.accentNavy} />
                   <Text style={[styles.sectionHeading, isPage && styles.sectionHeadingPage]}>Operations Hub</Text>
                 </View>
                 <TouchableOpacity
@@ -2446,7 +3220,6 @@ export function CounterpartyProfileSystemCard({
           <View style={styles.blockSpaced}>
             <View style={styles.blockHeadingRow}>
               <View style={[styles.sectionHeadingRow, styles.sectionHeadingRowInline]}>
-                <View style={styles.accentNavy} />
                 <Text style={[styles.sectionHeading, isPage && styles.sectionHeadingPage]}>
                   Active Route Contracts
                 </Text>
@@ -2610,7 +3383,6 @@ export function CounterpartyProfileSystemCard({
         {(type === "client" || (type === "supplier" && !supplierVaultSlot)) && (
           <View style={styles.blockSpaced}>
             <View style={styles.sectionHeadingRow}>
-              <View style={styles.accentNavy} />
               <Text style={[styles.sectionHeading, isPage && styles.sectionHeadingPage]}>Verification Vault</Text>
             </View>
             {kycDocs.length === 0 ? (
@@ -2644,224 +3416,7 @@ export function CounterpartyProfileSystemCard({
           </>
         )}
       </ScrollView>
-      {isPage && mode === "edit" ? (
-        <Modal visible transparent animationType="fade" onRequestClose={closeEditDialog}>
-          <View style={styles.editDialogBackdrop}>
-            <Pressable
-              style={[StyleSheet.absoluteFill, styles.editDialogScrim]}
-              onPress={closeEditDialog}
-              accessibilityLabel="Close edit profile"
-            />
-            <View
-              ref={editDialogCardRef}
-              collapsable={false}
-              pointerEvents="auto"
-              style={[styles.editDialogCard, { width: Math.min(720, Math.max(320, windowWidth - 40)) }]}
-            >
-              <View style={styles.editDialogHead}>
-                <View style={styles.editDialogHeadCopy}>
-                  <Text style={styles.editDialogTitle}>Edit profile</Text>
-                  <Text style={styles.editDialogSubtitle} numberOfLines={1}>
-                    {organizationName}
-                  </Text>
-                </View>
-                <TouchableOpacity
-                  onPress={closeEditDialog}
-                  style={styles.editDialogClose}
-                  hitSlop={8}
-                  accessibilityRole="button"
-                  accessibilityLabel="Close"
-                >
-                  <FontAwesome name="times" size={14} color={Theme.textPrimaryDark} />
-                </TouchableOpacity>
-              </View>
-              <ScrollView
-                style={editDialogScrollStyle}
-                keyboardShouldPersistTaps="handled"
-                showsVerticalScrollIndicator={false}
-              >
-              <View style={styles.editDialogGrid}>
-                <View style={styles.editDialogCell}>
-                  <Text style={[styles.fieldLabel, styles.fieldLabelPage]}>
-                    {type === "client" ? "Client Name" : "Partner Name"}
-                  </Text>
-                  <TextInput
-                    value={draftName}
-                    onChangeText={setDraftName}
-                    style={styles.editDialogInput}
-                    placeholder={type === "client" ? "Client name" : "Entity legal name"}
-                    placeholderTextColor={Theme.textSection}
-                    editable={type === "supplier" || !isIntegrated}
-                  />
-                </View>
-                <View style={styles.editDialogCell}>
-                  <Text style={[styles.fieldLabel, styles.fieldLabelPage]}>Email</Text>
-                  <TextInput
-                    value={draftEmail}
-                    onChangeText={setDraftEmail}
-                    style={styles.editDialogInput}
-                    placeholder="billing@company.com"
-                    placeholderTextColor={Theme.textSection}
-                    keyboardType="email-address"
-                    autoCapitalize="none"
-                    editable={type === "supplier" || !isIntegrated}
-                  />
-                </View>
-                <View style={styles.editDialogCell}>
-                  <Text style={[styles.fieldLabel, styles.fieldLabelPage]}>GST</Text>
-                  <TextInput
-                    value={draftGst}
-                    onChangeText={setDraftGst}
-                    style={styles.editDialogInput}
-                    placeholder="GSTIN"
-                    placeholderTextColor={Theme.textSection}
-                    autoCapitalize="characters"
-                  />
-                </View>
-                <View style={styles.editDialogCell}>
-                  <Text style={[styles.fieldLabel, styles.fieldLabelPage]}>PAN</Text>
-                  <TextInput
-                    value={draftPan}
-                    onChangeText={setDraftPan}
-                    style={styles.editDialogInput}
-                    placeholder="PAN"
-                    placeholderTextColor={Theme.textSection}
-                    autoCapitalize="characters"
-                  />
-                </View>
-                <View style={styles.editDialogCell}>
-                  <Text style={[styles.fieldLabel, styles.fieldLabelPage]}>
-                    {type === "client" ? "SPOC Name" : "Admin Name"}
-                  </Text>
-                  <TextInput
-                    value={draftAdmin}
-                    onChangeText={setDraftAdmin}
-                    style={styles.editDialogInput}
-                    placeholder={type === "client" ? "SPOC name" : "Contact person"}
-                    placeholderTextColor={Theme.textSection}
-                    editable={type === "supplier" || !isIntegrated}
-                  />
-                </View>
-                <View style={styles.editDialogCell}>
-                  <Text style={[styles.fieldLabel, styles.fieldLabelPage]}>
-                    {type === "client" ? "SPOC Contact" : "Phone"}
-                  </Text>
-                  <TextInput
-                    value={draftPhone}
-                    onChangeText={setDraftPhone}
-                    style={styles.editDialogInput}
-                    placeholder="Phone"
-                    placeholderTextColor={Theme.textSection}
-                    keyboardType="phone-pad"
-                    editable={type === "supplier" || !isIntegrated}
-                  />
-                </View>
-                {type === "client" ? (
-                  <View style={styles.editDialogDates}>
-                    <ValidityDatePicker
-                      label="Valid from"
-                      value={draftValidFrom}
-                      onChange={setDraftValidFrom}
-                    />
-                    <ValidityDatePicker
-                      label="Valid to"
-                      value={draftValidTo}
-                      onChange={setDraftValidTo}
-                    />
-                  </View>
-                ) : (
-                  <>
-                  <View style={styles.editDialogCell}>
-                    <Text style={[styles.fieldLabel, styles.fieldLabelPage]}>Partner Type</Text>
-                    <Text style={styles.editDialogLockedValue}>{isIntegrated ? "Integrated" : "Offline"}</Text>
-                  </View>
-                  <View style={styles.editDialogCell}>
-                    <Text style={[styles.fieldLabel, styles.fieldLabelPage]}>Primary Region</Text>
-                    <Pressable
-                      ref={regionFieldRef}
-                      collapsable={false}
-                      onPress={toggleRegionMenu}
-                      accessibilityRole="button"
-                      accessibilityLabel="Primary Region"
-                      accessibilityState={{ expanded: regionMenuOpen }}
-                      style={styles.regionField}
-                    >
-                      <Text
-                        style={draftPrimaryRegion ? styles.regionValue : styles.regionPlaceholder}
-                        numberOfLines={1}
-                      >
-                        {draftPrimaryRegion || "Select region"}
-                      </Text>
-                      <FontAwesome name="chevron-down" size={11} color={Theme.textMuted} />
-                    </Pressable>
-                  </View>
-                  </>
-                )}
-                <View style={styles.editDialogFull}>
-                  <Text style={[styles.fieldLabel, styles.fieldLabelPage]}>Billing address</Text>
-                  <TextInput
-                    value={draftBilling}
-                    onChangeText={setDraftBilling}
-                    style={styles.editDialogInput}
-                    placeholder="Street, city, state, PIN"
-                    placeholderTextColor={Theme.textSection}
-                  />
-                </View>
-                {editSlot ? <View style={styles.editDialogFull}>{editSlot}</View> : null}
-                {dateError ? <Text style={styles.editDialogError}>{dateError}</Text> : null}
-                {editError ? <Text style={styles.editDialogError}>{editError}</Text> : null}
-              </View>
-              </ScrollView>
-              <View style={styles.editDialogActions}>
-                <TouchableOpacity style={styles.editDialogDiscard} onPress={closeEditDialog}>
-                  <Text style={styles.editDialogDiscardText}>{type === "client" ? "Discard" : "Cancel"}</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.editDialogSave}
-                  onPress={() => {
-                    void handleSynchronize();
-                  }}
-                  disabled={savingIdentity}
-                >
-                  <Text style={styles.editDialogSaveText}>
-                    {savingIdentity ? "Saving…" : type === "client" ? "Save" : "Save Changes"}
-                  </Text>
-                </TouchableOpacity>
-              </View>
-              {regionMenuOpen && regionMenuBox ? (
-                <View
-                  style={[
-                    styles.regionMenu,
-                    {
-                      top: regionMenuBox.top,
-                      left: regionMenuBox.left,
-                      width: regionMenuBox.width,
-                    },
-                  ]}
-                >
-                  {PRIMARY_REGIONS.map((region) => {
-                    const selected = draftPrimaryRegion === region;
-                    return (
-                      <Pressable
-                        key={region}
-                        onPress={() => {
-                          setDraftPrimaryRegion(region);
-                          setRegionMenuOpen(false);
-                        }}
-                        accessibilityRole="button"
-                        accessibilityState={{ selected }}
-                        style={[styles.regionOption, selected && styles.regionOptionOn]}
-                      >
-                        <Text style={[styles.regionOptionText, selected && styles.regionOptionTextOn]}>{region}</Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              ) : null}
-            </View>
-          </View>
-        </Modal>
-      ) : null}
+      </View>
     </View>
   );
 }
@@ -3007,7 +3562,7 @@ const styles = StyleSheet.create({
   },
   regionOptionOn: { backgroundColor: Theme.surface },
   regionOptionText: { fontSize: 12, fontWeight: "600", color: Theme.textPrimaryDark },
-  regionOptionTextOn: { color: Theme.analyticsHeroBg },
+  regionOptionTextOn: { color: Theme.brandBlueInk },
   supplierBasicStack: {
     width: "100%",
     maxWidth: 720,
@@ -3056,15 +3611,17 @@ const styles = StyleSheet.create({
   editDialogSave: {
     paddingHorizontal: 14,
     paddingVertical: 8,
-    borderRadius: 8,
+    borderRadius: Theme.buttonPrimaryRadius,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: Theme.analyticsHeroBg,
+    backgroundColor: Theme.brandBlue,
+    borderWidth: Theme.buttonPrimaryBorderWidth,
+    borderColor: Theme.buttonPrimaryBorder,
   },
   editDialogSaveText: {
     fontSize: 12,
     fontWeight: "800",
-    color: Theme.textOnPrimary,
+    color: Theme.buttonPrimaryText,
   },
   viewStickyHeader: {
     flexDirection: "row",
@@ -3089,14 +3646,16 @@ const styles = StyleSheet.create({
   viewStickyHeaderPage: {
     paddingHorizontal: 0,
     paddingVertical: 0,
-    borderBottomWidth: 0,
+    borderBottomWidth: 1,
+    borderBottomColor: Theme.surfaceBorder,
+    backgroundColor: Theme.cardWhite,
   },
   viewStickyHeaderInner: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     width: "100%",
-    alignSelf: "center",
+    alignSelf: "stretch",
     gap: 12,
   },
   /** Narrow page header: identity on its own row, actions below — no side crush. */
@@ -3183,11 +3742,634 @@ const styles = StyleSheet.create({
     color: Theme.textOnPrimary,
   },
   viewTabBarPage: {
-    backgroundColor: Theme.cardWhite,
-    borderBottomWidth: 1,
-    borderBottomColor: Theme.borderInput,
+    backgroundColor: Theme.screenBackground,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Theme.borderLight,
     paddingTop: 0,
     paddingBottom: 0,
+  },
+  pageBodyRow: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "stretch",
+    minHeight: 0,
+  },
+  pageBodyRowStack: {
+    flexDirection: "column",
+  },
+  pageSideNav: {
+    width: 220,
+    flexShrink: 0,
+    paddingTop: 12,
+    paddingBottom: 28,
+    paddingHorizontal: 12,
+    marginVertical: 8,
+    marginRight: 8,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: Theme.surfaceBorder,
+    backgroundColor: Theme.cardWhite,
+    gap: 3,
+    ...Platform.select({
+      ios: {
+        shadowColor: Theme.shadow,
+        shadowOffset: { width: 0, height: 8 },
+        shadowOpacity: 0.04,
+        shadowRadius: 16,
+      },
+      android: { elevation: 1 },
+      default: {},
+    }),
+  },
+  pageSideNavEyebrow: {
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 1,
+    textTransform: "uppercase",
+    color: Theme.textMuted,
+    paddingHorizontal: 12,
+    marginBottom: 10,
+    marginTop: 4,
+  },
+  pageSideNavItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    minHeight: 44,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "transparent",
+  },
+  pageSideNavItemHover: {
+    backgroundColor: Theme.brandBlueMist,
+  },
+  pageSideNavItemActive: {
+    backgroundColor: Theme.brandBlueSoft,
+    borderColor: Theme.brandBlue,
+  },
+  pageSideNavText: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: "700",
+    color: Theme.textRouteCard,
+    letterSpacing: 0.1,
+  },
+  pageSideNavTextActive: {
+    color: Theme.brandBlueInk,
+    fontWeight: "800",
+  },
+  pageIdentityCard: {
+    backgroundColor: Theme.cardWhite,
+    borderRadius: 28,
+    paddingVertical: 28,
+    paddingHorizontal: 22,
+    borderWidth: 1,
+    borderColor: Theme.surfaceBorder,
+    marginBottom: 20,
+    overflow: "hidden",
+    alignItems: "center",
+    width: "100%",
+    alignSelf: "stretch",
+    ...Platform.select({
+      ios: {
+        shadowColor: Theme.shadow,
+        shadowOffset: { width: 0, height: 18 },
+        shadowOpacity: 0.06,
+        shadowRadius: 32,
+      },
+      android: { elevation: 3 },
+      default: {},
+    }),
+  },
+  viewScrollContentBesideNav: {
+    paddingLeft: 12,
+    paddingRight: 0,
+    maxWidth: "100%",
+    width: "100%",
+    flexGrow: 1,
+    alignSelf: "stretch",
+  },
+  pageIdentityBlob: {
+    position: "absolute",
+    top: -48,
+    right: -36,
+    width: 160,
+    height: 160,
+    borderBottomLeftRadius: 160,
+    backgroundColor: Theme.brandBlueWash,
+    opacity: 0.9,
+  },
+  pageIdentityAvatarRing: {
+    padding: 6,
+    borderRadius: 100,
+    backgroundColor: Theme.cardWhite,
+    marginBottom: 12,
+  },
+  pageIdentityAvatar: {
+    width: 88,
+    height: 88,
+    borderRadius: 44,
+  },
+  pageIdentityAvatarInitials: {
+    color: Theme.textOnPrimary,
+    fontSize: 28,
+    fontWeight: "900",
+    fontStyle: "italic",
+  },
+  pageIdentityName: {
+    fontSize: 22,
+    fontWeight: "900",
+    fontStyle: "italic",
+    color: Theme.textPrimaryDark,
+    textTransform: "uppercase",
+    letterSpacing: -1,
+    textAlign: "center",
+    lineHeight: 26,
+  },
+  pageIdentityId: {
+    fontSize: 13,
+    fontWeight: "800",
+    fontStyle: "italic",
+    color: Theme.aggregatePillText,
+    marginTop: 4,
+    marginBottom: 10,
+    textAlign: "center",
+  },
+  pageIdentityBadges: {
+    justifyContent: "center",
+    marginBottom: 16,
+  },
+  pageIdentityKpiSecond: {
+    marginTop: 12,
+  },
+  pageIdentityKpiRow: {
+    marginTop: 18,
+    flexWrap: "wrap",
+  },
+  pageIdentityKpiRowWide: {
+    flexWrap: "nowrap",
+    gap: 12,
+  },
+  pageKpiTile: {
+    flexGrow: 1,
+    flexBasis: "42%",
+    minWidth: 140,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: Theme.surfaceBorder,
+    backgroundColor: Theme.brandBlueMist,
+    paddingVertical: 14,
+    paddingHorizontal: 14,
+  },
+  pageColBlock: {
+    flex: 1,
+    minWidth: 0,
+    alignSelf: "stretch",
+  },
+  pageRegistryRowWide: {
+    gap: 16,
+    alignItems: "stretch",
+    width: "100%",
+  },
+  pageSectionHeadingRow: {
+    minHeight: 24,
+    marginBottom: 8,
+    width: "100%",
+    alignItems: "center",
+  },
+  pageSectionHeading: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 8,
+    fontWeight: "600",
+    fontStyle: "italic",
+    color: Theme.textMutedDemo,
+    letterSpacing: 0.9,
+    textTransform: "uppercase",
+  },
+  pageGhostLink: {
+    fontSize: 8,
+    fontWeight: "600",
+    fontStyle: "italic",
+    color: Theme.textSecondary,
+    letterSpacing: 0.2,
+    textTransform: "uppercase",
+  },
+  pageGhostBtn: {
+    minHeight: 22,
+    paddingHorizontal: 8,
+    borderRadius: 11,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+    backgroundColor: Theme.screenBackground,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  pageSectionAction: {
+    marginLeft: "auto",
+    flexShrink: 0,
+  },
+  pageSectionActionSpacer: {
+    width: 48,
+    height: 22,
+  },
+  pageCompactChrome: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 14,
+    paddingVertical: 12,
+    marginBottom: 0,
+    backgroundColor: Theme.cardWhite,
+    borderBottomWidth: 1,
+    borderBottomColor: Theme.brandBlue,
+    width: "100%",
+  },
+  pageCompactChromePhone: {
+    flexDirection: "column",
+    alignItems: "stretch",
+    flexWrap: "nowrap",
+    gap: 12,
+    paddingTop: 10,
+    paddingBottom: 14,
+  },
+  pageCompactIdentityPhone: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    width: "100%",
+    minWidth: 0,
+  },
+  pageCompactIdentityWide: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+    flex: 1,
+    minWidth: 0,
+  },
+  pageCompactNamePhone: {
+    fontSize: 16,
+    lineHeight: 21,
+    letterSpacing: -0.3,
+  },
+  pageCompactStatsPhone: {
+    width: "100%",
+    marginLeft: 0,
+    flexShrink: 1,
+    gap: 8,
+  },
+  pageCompactStatPhone: {
+    flex: 1,
+    minWidth: 0,
+    paddingHorizontal: 6,
+  },
+  pageCompactAvatarRing: {
+    padding: 3,
+    borderRadius: 40,
+    backgroundColor: Theme.brandBlueSoft,
+    borderWidth: 1,
+    borderColor: Theme.brandBlueRing,
+  },
+  pageCompactAvatar: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+  },
+  pageCompactAvatarInitials: {
+    color: Theme.textOnPrimary,
+    fontSize: 17,
+    fontWeight: "900",
+    fontStyle: "italic",
+  },
+  pageCompactCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+  pageCompactEyebrow: {
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 1,
+    textTransform: "uppercase",
+    color: Theme.textMuted,
+    marginBottom: 2,
+  },
+  pageCompactName: {
+    fontSize: 18,
+    fontWeight: "800",
+    color: Theme.textPrimaryDark,
+    letterSpacing: -0.4,
+  },
+  pageCompactPillRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
+    marginTop: 8,
+  },
+  pageCompactStats: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    flexShrink: 1,
+    flexGrow: 0,
+    marginLeft: "auto",
+    minWidth: 0,
+  },
+  pageCompactStat: {
+    minWidth: 60,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    borderRadius: 12,
+    backgroundColor: Theme.brandBlueMist,
+    borderWidth: 1,
+    borderColor: Theme.brandBlue,
+    alignItems: "center",
+  },
+  pageCompactStatLabel: {
+    fontSize: 9,
+    fontWeight: "800",
+    letterSpacing: 0.7,
+    textTransform: "uppercase",
+    color: Theme.textMuted,
+    marginBottom: 2,
+  },
+  pageCompactStatValue: {
+    fontSize: 15,
+    fontWeight: "800",
+    color: Theme.brandBlueInk,
+  },
+  hubChipWrap: {
+    gap: 8,
+    width: "100%",
+  },
+  hubChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 14,
+    backgroundColor: Theme.surfaceForm,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+    width: "100%",
+  },
+  hubChipIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: Theme.screenBackground,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+  },
+  hubChipTitle: {
+    fontSize: 12,
+    fontWeight: "600",
+    fontStyle: "italic",
+    color: Theme.textPrimaryDark,
+    letterSpacing: -0.1,
+  },
+  hubChipAddr: {
+    fontSize: 9,
+    fontWeight: "400",
+    fontStyle: "italic",
+    color: Theme.textMutedDemo,
+    marginTop: 1,
+    lineHeight: 12,
+  },
+  hubChipPin: {
+    alignItems: "flex-end",
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 11,
+    backgroundColor: Theme.screenBackground,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+  },
+  hubChipPinLabel: {
+    fontSize: 7,
+    fontWeight: "600",
+    fontStyle: "italic",
+    color: Theme.textMutedDemo,
+    letterSpacing: 0.35,
+  },
+  hubChipPinValue: {
+    fontSize: 11,
+    fontWeight: "700",
+    fontStyle: "italic",
+    color: Theme.textPrimaryDark,
+  },
+  pageRegistryRow: {
+    marginBottom: 12,
+    width: "100%",
+    alignSelf: "stretch",
+  },
+  pageRegistryCard: {
+    flex: 1,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: Theme.borderLight,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    backgroundColor: Theme.screenBackground,
+    gap: 0,
+  },
+  pageRegistryCardPhone: {
+    paddingHorizontal: 0,
+    paddingVertical: 0,
+    overflow: "hidden",
+  },
+  phoneDossierHero: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Theme.borderLight,
+  },
+  phoneDossierHeroIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: Theme.surfaceForm,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  phoneDossierName: {
+    fontSize: 16,
+    fontWeight: "700",
+    fontStyle: "italic",
+    color: Theme.textPrimaryDark,
+    letterSpacing: -0.3,
+    lineHeight: 20,
+  },
+  phoneFactGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+  },
+  phoneFact: {
+    width: "50%",
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Theme.borderLight,
+    borderRightWidth: StyleSheet.hairlineWidth,
+    borderRightColor: Theme.borderLight,
+  },
+  phoneFactWide: {
+    width: "100%",
+    borderRightWidth: 0,
+  },
+  phoneFactLast: {
+    borderBottomWidth: 0,
+  },
+  phoneLaneDeck: {
+    borderRadius: 18,
+    borderColor: Theme.borderLight,
+    backgroundColor: Theme.screenBackground,
+  },
+  pageRegistryCardEditing: {
+    borderColor: Theme.borderLight,
+    backgroundColor: Theme.surfaceForm,
+    paddingVertical: 10,
+    gap: 4,
+  },
+  pageRegistryRowItem: {
+    gap: 10,
+    paddingVertical: 10,
+    borderBottomColor: Theme.borderLight,
+  },
+  registryIconWrapPageSized: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: Theme.screenBackground,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+  },
+  pageFieldLabel: {
+    fontSize: 7,
+    fontWeight: "600",
+    fontStyle: "italic",
+    color: Theme.textMutedDemo,
+    textTransform: "uppercase",
+    letterSpacing: 0.35,
+    marginBottom: 1,
+  },
+  pageFieldValue: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: Theme.textPrimaryDark,
+    lineHeight: 16,
+    letterSpacing: -0.1,
+    textTransform: "none",
+  },
+  identityFieldRow: {
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Theme.borderLight,
+    gap: 2,
+  },
+  identityFieldRowLast: {
+    borderBottomWidth: 0,
+    paddingBottom: 8,
+  },
+  registryIconWrapEdit: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: Theme.brandBlueSoft,
+    borderWidth: 1,
+    borderColor: Theme.brandBlue,
+  },
+  inlineEditBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    minHeight: 22,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 11,
+    backgroundColor: Theme.screenBackground,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+  },
+  inlineEditBtnText: {
+    fontSize: 8,
+    fontWeight: "600",
+    fontStyle: "italic",
+    color: Theme.textPrimaryDark,
+    textTransform: "uppercase",
+    letterSpacing: 0.2,
+  },
+  inlineEditActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  inlineDiscardText: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: Theme.textMuted,
+  },
+  inlineSaveBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: Theme.buttonPrimaryRadius,
+    backgroundColor: Theme.brandBlue,
+    borderWidth: Theme.buttonPrimaryBorderWidth,
+    borderColor: Theme.buttonPrimaryBorder,
+  },
+  inlineSaveBtnText: {
+    fontSize: 10,
+    fontWeight: "800",
+    color: Theme.buttonPrimaryText,
+    textTransform: "uppercase",
+    letterSpacing: 0.3,
+  },
+  inlineFieldBlock: {
+    marginBottom: 12,
+  },
+  inlineFieldInput: {
+    marginTop: 4,
+    backgroundColor: Theme.cardWhite,
+    borderWidth: 1,
+    borderColor: Theme.brandBlue,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    fontSize: 13,
+    fontWeight: "600",
+    color: Theme.brandBlueInk,
+  },
+  inlineFieldArea: {
+    minHeight: 72,
+    textAlignVertical: "top",
+  },
+  inlineDateRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
+    marginBottom: 12,
+  },
+  inlineEditError: {
+    marginTop: 4,
+    fontSize: 12,
+    fontWeight: "600",
+    color: Theme.destructive,
+  },
+  regionMenuInline: {
+    marginTop: 6,
+    borderWidth: 1,
+    borderColor: Theme.brandBlue,
+    borderRadius: 8,
+    backgroundColor: Theme.cardWhite,
+    overflow: "hidden",
   },
   /** Narrow page: single-row tabs (horizontal scroll). Desktop keeps wrap track. */
   viewTabBarPageNarrow: {
@@ -3217,6 +4399,23 @@ const styles = StyleSheet.create({
     paddingRight: 40,
     flexGrow: 0,
   },
+  viewTabScrollPageContentPhone: {
+    gap: 0,
+    minHeight: 32,
+    paddingLeft: 2,
+    paddingRight: 20,
+  },
+  viewTabChipPagePhone: {
+    minHeight: 32,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  viewTabChipTextPagePhone: {
+    fontSize: 9,
+    fontWeight: "600",
+    fontStyle: "italic",
+    letterSpacing: 0.15,
+  },
   viewTabTrack: {
     flexDirection: "row",
     alignItems: "center",
@@ -3237,13 +4436,13 @@ const styles = StyleSheet.create({
   },
   viewTabChipPage: {
     borderWidth: 0,
-    borderBottomWidth: 2,
+    borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: "transparent",
     borderRadius: 0,
     backgroundColor: "transparent",
-    minHeight: 40,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
+    minHeight: 32,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
     justifyContent: "center",
     flexShrink: 0,
   },
@@ -3252,18 +4451,19 @@ const styles = StyleSheet.create({
   },
   viewTabChipActivePage: {
     backgroundColor: "transparent",
-    borderBottomColor: Theme.analyticsHeroBg,
+    borderBottomColor: Theme.textPrimaryDark,
   },
   viewTabChipTextPage: {
-    fontSize: 13,
+    fontSize: 9,
     fontWeight: "600",
-    letterSpacing: 0,
+    fontStyle: "italic",
+    letterSpacing: 0.15,
     textTransform: "none",
-    color: Theme.textRouteCard,
+    color: Theme.textMutedDemo,
   },
   viewTabChipTextActivePage: {
-    color: Theme.analyticsHeroBg,
-    fontWeight: "700",
+    color: Theme.textPrimaryDark,
+    fontWeight: "600",
   },
   iconBtn: {
     width: 44,
@@ -3306,18 +4506,20 @@ const styles = StyleSheet.create({
     letterSpacing: 0.8,
   },
   editProfileBtnPage: {
-    minHeight: 36,
-    paddingHorizontal: 14,
+    minHeight: 40,
+    paddingHorizontal: 16,
     paddingVertical: 0,
-    borderRadius: 10,
-    backgroundColor: Theme.analyticsHeroBg,
+    borderRadius: Theme.buttonPrimaryRadius,
+    backgroundColor: Theme.brandBlue,
+    borderWidth: Theme.buttonPrimaryBorderWidth,
+    borderColor: Theme.buttonPrimaryBorder,
     gap: 8,
     ...Platform.select({
       ios: {
-        shadowColor: Theme.shadow,
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.12,
-        shadowRadius: 6,
+        shadowColor: Theme.actionAccentShadow,
+        shadowOffset: { width: 0, height: 3 },
+        shadowOpacity: 1,
+        shadowRadius: 8,
       },
       android: { elevation: 2 },
       default: {},
@@ -3326,12 +4528,12 @@ const styles = StyleSheet.create({
   editProfileBtnHover: { opacity: 0.88 },
   editProfileBtnTextPage: {
     fontSize: 12,
-    fontWeight: "700",
+    fontWeight: "800",
     letterSpacing: 0.2,
     textTransform: "none",
-    color: Theme.textOnPrimary,
+    color: Theme.buttonPrimaryText,
   },
-  viewScroll: { flex: 1 },
+  viewScroll: { flex: 1, minWidth: 0 },
   viewScrollContent: {
     paddingHorizontal: 16,
     paddingTop: 16,
@@ -3341,10 +4543,11 @@ const styles = StyleSheet.create({
     alignSelf: "center",
   },
   viewScrollContentPage: {
-    paddingTop: 6,
-    paddingBottom: 24,
+    paddingTop: 10,
+    paddingBottom: 32,
     width: "100%",
-    alignSelf: "center",
+    alignSelf: "stretch",
+    maxWidth: undefined,
     gap: 10,
   },
   viewScrollContentPageNarrow: {
@@ -3482,15 +4685,22 @@ const styles = StyleSheet.create({
   avatarCircle: {
     width: 88,
     height: 88,
+    borderRadius: 44,
     backgroundColor: Theme.textPrimaryDark,
     alignItems: "center",
     justifyContent: "center",
+    overflow: "hidden",
   },
   avatarCirclePage: {
     width: 42,
     height: 42,
     borderRadius: 12,
-    backgroundColor: Theme.analyticsHeroBg,
+    backgroundColor: Theme.brandBlueInk,
+    overflow: "hidden",
+  },
+  avatarImage: {
+    width: "100%",
+    height: "100%",
   },
   avatarInitials: {
     color: Theme.textOnPrimary,
@@ -3591,7 +4801,7 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   completionFill: { height: "100%", borderRadius: 999 },
-  completionFillPage: { backgroundColor: Theme.analyticsHeroBg },
+  completionFillPage: { backgroundColor: Theme.brandBlueInk },
   kpiGrid: { flexDirection: "row", gap: 12, marginTop: 22, width: "100%" },
   kpiGridPage: { gap: 10, marginTop: 16 },
   kpiTilePageWide: {
@@ -3632,7 +4842,13 @@ const styles = StyleSheet.create({
   kpiTileLabelPage: { fontSize: 8, letterSpacing: 0.5, marginBottom: 2, textAlign: "left" },
   kpiTileValuePage: { fontSize: 12, fontStyle: "normal", fontWeight: "700", textAlign: "left" },
   kpiTileValuePageWide: { fontSize: 13, lineHeight: 16 },
-  twoCol: { flexDirection: "row", gap: 10, marginBottom: 12, alignItems: "stretch" },
+  twoCol: {
+    flexDirection: "row",
+    gap: 12,
+    marginBottom: 12,
+    alignItems: "stretch",
+    width: "100%",
+  },
   threeCol: { gap: 10 },
   infoTable: {
     gap: 0,
@@ -3656,43 +4872,75 @@ const styles = StyleSheet.create({
     borderLeftWidth: StyleSheet.hairlineWidth,
     borderLeftColor: Theme.borderInput,
   },
-  twoColStack: { flexDirection: "column" },
+  twoColStack: {
+    flexDirection: "column",
+    flexWrap: "nowrap",
+    alignItems: "stretch",
+    width: "100%",
+  },
   colBlock: { flex: 1, minWidth: 0 },
+  colBlockStack: {
+    flexGrow: 0,
+    flexShrink: 0,
+    flexBasis: "auto",
+    width: "100%",
+    maxWidth: "100%",
+  },
   colBlockNarrow: { flex: 0.95 },
   colBlockWide: { flex: 1.05 },
   colBlockThird: { flex: 1, minWidth: 0 },
   sectionHeadingRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    marginBottom: 6,
+    gap: 8,
+    marginBottom: 10,
     paddingHorizontal: 0,
-    minHeight: 18,
+    minHeight: 22,
   },
   sectionHeadingRowDense: {
-    marginBottom: 4,
+    marginBottom: 6,
   },
   sectionHeadingRowInline: {
     marginBottom: 0,
     flex: 1,
     minWidth: 0,
   },
-  accentIndigo: { width: 2, height: 12, borderRadius: 1, backgroundColor: Theme.textPrimaryDark },
-  accentEmerald: { width: 2, height: 12, borderRadius: 1, backgroundColor: Theme.textPrimaryDark },
-  accentAmber: { width: 2, height: 12, borderRadius: 1, backgroundColor: Theme.textPrimaryDark },
+  accentIndigo: {
+    width: 4,
+    height: 28,
+    borderRadius: 4,
+    backgroundColor: Theme.brandBlueInk,
+  },
+  accentEmerald: {
+    width: 4,
+    height: 28,
+    borderRadius: 4,
+    backgroundColor: Theme.positive,
+  },
+  accentAmber: {
+    width: 4,
+    height: 28,
+    borderRadius: 4,
+    backgroundColor: Theme.warning,
+  },
   accentNavy: { width: 2, height: 12, borderRadius: 1, backgroundColor: Theme.textPrimaryDark },
   sectionHeading: {
-    fontSize: 11,
-    fontWeight: "900",
-    color: Theme.textMuted,
+    fontSize: 12,
+    fontWeight: "800",
+    color: Theme.brandBlueInk,
     textTransform: "uppercase",
-    letterSpacing: 1.4,
+    letterSpacing: 0.9,
   },
-  sectionHeadingPage: { fontSize: 9, letterSpacing: 0.6, fontWeight: "700", color: Theme.textRouteCard },
+  sectionHeadingPage: {
+    fontSize: 11,
+    letterSpacing: 0.7,
+    fontWeight: "800",
+    color: Theme.brandBlueInk,
+  },
   registryCard: {
     backgroundColor: Theme.cardWhite,
     padding: 18,
-    gap: 14,
+    gap: 10,
   },
   registryCardPage: {
     paddingVertical: 0,
@@ -3731,9 +4979,10 @@ const styles = StyleSheet.create({
     borderBottomWidth: 0,
   },
   registryIconWrap: {
-    width: 56,
-    height: 56,
-    backgroundColor: Theme.surfaceGray,
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: Theme.brandBlueSoft,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -3749,20 +4998,28 @@ const styles = StyleSheet.create({
   registryLabelPage: { fontSize: 8, letterSpacing: 0.3, marginBottom: 0 },
   registryValue: { fontSize: 16, fontWeight: "700", color: Theme.textPrimary },
   registryValuePage: { fontSize: 12, fontWeight: "600", color: Theme.textPrimaryDark, lineHeight: 15 },
-  overviewBlock: { gap: 10, marginBottom: 4 },
-  overviewBlockNarrow: { gap: 14, marginBottom: 8 },
-  overviewHeadingRow: { marginBottom: 0, minHeight: 0 },
+  overviewBlock: { gap: 12, marginBottom: 4, width: "100%", alignSelf: "stretch" },
+  overviewBlockNarrow: { gap: 12, marginBottom: 8 },
+  overviewSection: {
+    width: "100%",
+    gap: 10,
+    alignSelf: "stretch",
+  },
+  overviewHeadingRow: { marginBottom: 0, minHeight: 32, flexWrap: "wrap" },
   overviewTitleWrap: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
     minWidth: 0,
+    flex: 1,
   },
   overviewSectionTitle: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: Theme.textPrimaryDark,
-    letterSpacing: 0.2,
+    fontSize: 8,
+    fontWeight: "600",
+    fontStyle: "italic",
+    color: Theme.textMutedDemo,
+    letterSpacing: 0.9,
+    textTransform: "uppercase",
   },
   overviewLaneToolbar: {
     flexDirection: "row",
@@ -3790,6 +5047,12 @@ const styles = StyleSheet.create({
   overviewLaneCountNarrow: {
     alignSelf: "flex-end",
     paddingHorizontal: 2,
+    fontSize: 8,
+    fontWeight: "600",
+    fontStyle: "italic",
+    color: Theme.textMutedDemo,
+    letterSpacing: 0.6,
+    textTransform: "uppercase",
   },
   detailGrid: {
     width: "100%",
@@ -3845,18 +5108,18 @@ const styles = StyleSheet.create({
   secondaryActionText: {
     fontSize: 11,
     fontWeight: "700",
-    color: Theme.analyticsHeroBg,
+    color: Theme.brandBlueInk,
     letterSpacing: 0.2,
   },
   laneCard: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    paddingVertical: 8,
+    paddingVertical: 10,
     paddingHorizontal: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Theme.borderInput,
-    backgroundColor: Theme.cardWhite,
+    borderBottomColor: Theme.borderLight,
+    backgroundColor: Theme.screenBackground,
   },
   laneCardNarrow: {
     flexDirection: "column",
@@ -3883,17 +5146,21 @@ const styles = StyleSheet.create({
   laneCardRoute: {
     flex: 1,
     minWidth: 0,
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: "600",
+    fontStyle: "italic",
     color: Theme.textPrimaryDark,
+    letterSpacing: -0.1,
   },
   laneCardRouteNarrow: {
     flex: 1,
     minWidth: 0,
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: "600",
+    fontStyle: "italic",
     color: Theme.textPrimaryDark,
-    lineHeight: 18,
+    lineHeight: 16,
+    letterSpacing: -0.1,
   },
   laneCardArrow: {
     fontSize: 12,
@@ -3954,6 +5221,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 0,
     gap: 8,
     minHeight: 18,
+    flexWrap: "wrap",
+    width: "100%",
   },
   blockHeadingRowDense: {
     marginBottom: 4,
@@ -4298,7 +5567,12 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   badgeText: { fontSize: 10, fontWeight: "900", textTransform: "uppercase", letterSpacing: -0.2 },
-  emptyMuted: { fontSize: 12, color: Theme.textMuted, fontWeight: "500" },
+  emptyMuted: {
+    fontSize: 9,
+    fontStyle: "italic",
+    color: Theme.textMutedDemo,
+    fontWeight: "400",
+  },
   emptyMutedPadded: { fontSize: 12, color: Theme.textMuted, fontWeight: "500", padding: 14 },
   editorRoot: { flex: 1, backgroundColor: Theme.cardWhite },
   editorHeader: {

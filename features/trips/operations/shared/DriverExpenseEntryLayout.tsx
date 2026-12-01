@@ -18,6 +18,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { FinanceTxnTypography } from "@/constants/FinanceTxnTypography";
 import Layout from "@/constants/Layout";
 import Theme from "@/constants/Theme";
 import Typography from "@/constants/Typography";
@@ -72,6 +73,8 @@ type Props = {
   /** Column heading above the amount control. Defaults to "Amount". */
   amountLabel?: string;
   amountSlot?: ReactNode;
+  /** Category / payment block rendered before amount. */
+  classifySlot?: ReactNode;
   children: ReactNode;
 };
 
@@ -91,8 +94,9 @@ export function DriverExpenseEntryLayout({
   onDismissBillScan,
   onReviewBillScan,
   attachment,
-  amountLabel = "Amount",
+  amountLabel = "",
   amountSlot,
+  classifySlot,
   children,
 }: Props) {
   const insets = useSafeAreaInsets();
@@ -195,17 +199,18 @@ export function DriverExpenseEntryLayout({
                   </View>
                 </View>
               ) : null}
+              {classifySlot}
               {amountSlot ? (
                 <View style={styles.topCard}>
-                  {amountSlot ? (
-                    <View style={styles.amountCol}>
+                  <View style={styles.amountCol}>
+                    {amountLabel.trim() ? (
                       <View style={styles.colLabelRow}>
                         <Feather name="credit-card" size={10} color={Theme.textMuted} />
                         <Text style={styles.colLabel}>{amountLabel}</Text>
                       </View>
-                      <View style={styles.amountBody}>{amountSlot}</View>
-                    </View>
-                  ) : null}
+                    ) : null}
+                    <View style={styles.amountBody}>{amountSlot}</View>
+                  </View>
                 </View>
               ) : null}
 
@@ -284,6 +289,10 @@ export function DriverExpenseFieldLabel({ children }: { children: string }) {
 
 export function DriverExpenseFieldDivider() {
   return <View style={styles.fieldDivider} />;
+}
+
+export function DriverExpenseFieldRow({ children }: { children: ReactNode }) {
+  return <View style={styles.fieldRow}>{children}</View>;
 }
 
 export function DriverExpenseTextInput(
@@ -492,13 +501,7 @@ const styles = StyleSheet.create({
     height: 12,
   },
   colLabel: {
-    ...Typography.headerTitle,
-    fontSize: 9,
-    lineHeight: 12,
-    letterSpacing: 0.7,
-    fontWeight: "700",
-    textTransform: "uppercase",
-    color: Theme.textMuted,
+    ...FinanceTxnTypography.fieldLabel,
   },
   sectionCard: {
     backgroundColor: "#fff",
@@ -508,12 +511,7 @@ const styles = StyleSheet.create({
     ...cardShadow,
   },
   sectionTitle: {
-    ...Typography.headerTitle,
-    fontSize: 10,
-    letterSpacing: 0.7,
-    fontWeight: "700",
-    textTransform: "uppercase",
-    color: Theme.textMuted,
+    ...FinanceTxnTypography.fieldLabel,
   },
   sectionBody: {
     gap: 12,
@@ -524,13 +522,16 @@ const styles = StyleSheet.create({
     height: StyleSheet.hairlineWidth,
     backgroundColor: Theme.driverEmeraldBorderSoft,
   },
+  fieldRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "flex-start",
+    gap: 8,
+    width: "100%",
+  },
   fieldLabel: {
-    ...Typography.headerTitle,
-    fontSize: 10,
-    letterSpacing: 0.5,
+    ...FinanceTxnTypography.fieldLabel,
     marginBottom: 6,
-    fontWeight: "700",
-    color: Theme.textMuted,
   },
   input: {
     borderWidth: StyleSheet.hairlineWidth,

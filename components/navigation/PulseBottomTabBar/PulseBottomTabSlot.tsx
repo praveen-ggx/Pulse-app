@@ -7,16 +7,26 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 
 import Theme from '@/constants/Theme';
-import { TAB_PRESS_SCALE_ACTIVE, TAB_PRESS_SCALE_REST } from '@/lib/mobileTabNav/constants';
+import {
+  TAB_NAV_TIMING_MS,
+  TAB_PRESS_SCALE_ACTIVE,
+  TAB_PRESS_SCALE_REST,
+  TAB_PRESS_TIMING_MS,
+} from '@/lib/mobileTabNav/constants';
 import { PULSE_BOTTOM_TAB_DOCK } from './dockMetrics';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 export type PulseBottomTabSlotProps = {
   label: string;
+  accessibilityLabel?: string;
   active: boolean;
   onPress: () => void;
   onPressIn?: () => void;
@@ -24,13 +34,14 @@ export type PulseBottomTabSlotProps = {
   compact?: boolean;
   icon: React.ReactNode;
   style?: StyleProp<ViewStyle>;
-  /** Marketplace dock pill — cream label and gold badge on the brown button. */
+  /** Marketplace dock pill — ink on Pulse gold. */
   tone?: "dock" | "market";
 };
 
 /** One tab inside a dock pill. The active highlight is drawn by the bar. */
 export const PulseBottomTabSlot = memo(function PulseBottomTabSlot({
   label,
+  accessibilityLabel,
   active,
   onPress,
   onPressIn,
@@ -44,13 +55,13 @@ export const PulseBottomTabSlot = memo(function PulseBottomTabSlot({
   const activeSV = useSharedValue(active ? 1 : 0);
 
   useLayoutEffect(() => {
-    activeSV.value = active ? 1 : 0;
+    activeSV.value = withTiming(active ? 1 : 0, { duration: TAB_NAV_TIMING_MS });
   }, [active, activeSV]);
 
   const contentStyle = useAnimatedStyle(() => ({
     transform: [
-      { translateY: activeSV.value * -1 },
-      { scale: pressSV.value * (1 + activeSV.value * 0.04) },
+      // Keep icons locked to the chip — no float that reads as misalignment.
+      { scale: pressSV.value * (1 + activeSV.value * 0.02) },
     ],
   }));
 
@@ -60,16 +71,20 @@ export const PulseBottomTabSlot = memo(function PulseBottomTabSlot({
     <AnimatedPressable
       style={[styles.slot, style]}
       onPressIn={() => {
-        pressSV.value = TAB_PRESS_SCALE_ACTIVE;
+        pressSV.value = withTiming(TAB_PRESS_SCALE_ACTIVE, {
+          duration: TAB_PRESS_TIMING_MS,
+        });
         onPressIn?.();
       }}
       onPressOut={() => {
-        pressSV.value = TAB_PRESS_SCALE_REST;
+        pressSV.value = withTiming(TAB_PRESS_SCALE_REST, {
+          duration: TAB_PRESS_TIMING_MS,
+        });
       }}
       onPress={onPress}
       accessibilityRole="tab"
       accessibilityState={{ selected: active }}
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel ?? label}
     >
       <Animated.View style={[styles.content, contentStyle]}>
         <View style={styles.iconWrap}>
@@ -92,7 +107,8 @@ export const PulseBottomTabSlot = memo(function PulseBottomTabSlot({
           ]}
           numberOfLines={1}
           adjustsFontSizeToFit
-          minimumFontScale={0.85}
+          minimumFontScale={0.72}
+          ellipsizeMode="clip"
         >
           {label}
         </Text>
@@ -113,27 +129,33 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     width: '100%',
+    maxWidth: '100%',
+    overflow: 'hidden',
+    paddingHorizontal: 2,
   },
   iconWrap: {
     position: 'relative',
-    width: 30,
+    width: 28,
     height: PULSE_BOTTOM_TAB_DOCK.dockIconHeight,
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
+    zIndex: 1,
   },
   badge: {
     position: 'absolute',
-    top: -2,
-    right: -4,
+    top: -3,
+    right: -5,
     minWidth: 15,
     height: 15,
     borderRadius: 8,
     paddingHorizontal: 3,
     backgroundColor: Theme.accentGold,
     borderWidth: 1.5,
-    borderColor: Theme.dockPillFill,
+    borderColor: Theme.driverDock,
     alignItems: 'center',
     justifyContent: 'center',
+    zIndex: 2,
   },
   badgeText: {
     fontSize: 8,
@@ -148,11 +170,14 @@ const styles = StyleSheet.create({
     fontSize: PULSE_BOTTOM_TAB_DOCK.labelFontSize,
     lineHeight: PULSE_BOTTOM_TAB_DOCK.labelLineHeight,
     fontWeight: '600',
-    color: Theme.dockIconMuted,
+    color: Theme.driverDockIcon,
     letterSpacing: 0,
     includeFontPadding: false,
     textAlign: 'center',
     width: '100%',
+    maxWidth: '100%',
+    overflow: 'hidden',
+    zIndex: 1,
   },
   labelCompact: {
     height: PULSE_BOTTOM_TAB_DOCK.labelLineHeightCompact,
@@ -160,25 +185,25 @@ const styles = StyleSheet.create({
     lineHeight: PULSE_BOTTOM_TAB_DOCK.labelLineHeightCompact,
   },
   labelActive: {
-    color: Theme.dockIconActive,
+    color: Theme.brandBlueInk,
     fontWeight: '700',
   },
   badgeMarket: {
-    top: -1,
+    top: -2,
     right: -6,
     backgroundColor: Theme.accentGold,
-    borderColor: Theme.accentBrownDeep,
+    borderColor: Theme.driverDock,
   },
   badgeTextMarket: {
-    color: Theme.accentBrownDeep,
+    color: Theme.brandBlueInk,
   },
   labelMarket: {
-    color: Theme.accentBrownWash,
+    color: Theme.brandBlueInk,
     fontWeight: '600',
     letterSpacing: 0,
   },
   labelMarketActive: {
-    color: Theme.accentBrownWash,
+    color: Theme.brandBlueInk,
     fontWeight: '700',
   },
 });

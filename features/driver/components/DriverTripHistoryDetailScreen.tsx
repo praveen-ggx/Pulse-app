@@ -15,7 +15,7 @@ import {
   buildDriverTripNumberMap,
   getDriverTripDisplayNumber,
 } from "@/features/driver/utils/driverTripSequence.util";
-import { formatLedgerDateTime } from "@/lib/format";
+import { formatINR, formatLedgerDateTime } from "@/lib/format";
 import { formatEstimatedDuration } from "@/lib/formatEstimatedDuration";
 import { withWebSafeShadows } from "@/lib/platformViewStyle.util";
 import { getOptimalRoute } from "@/lib/routingService";
@@ -28,7 +28,13 @@ import {
   isTripTaggedToParty,
   tripNeedsPartyTag,
   tripReceivablePartyName,
+  tripReceivableBilled,
 } from "@/features/drivers/utils/driverPartyReceivables.util";
+import { parseDcoPartyTagFromNotes } from "@/features/drivers/utils/dcoTripPartyTag.util";
+import {
+  readTripOpsLatLon,
+  resolveTripOpsPlaceCoords,
+} from "@/features/trips/utils/tripOpsReport.model";
 import {
   buildGpsOdometerCompareModel,
   resolveDriverDisplayDistanceKm,
@@ -45,11 +51,14 @@ import {
   Calendar,
   CheckCircle2,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
   Clock,
   FileImage,
+  IndianRupee,
   MessageSquare,
   Navigation,
+  Pencil,
   Route,
   Share2,
   ShieldCheck,
@@ -85,12 +94,11 @@ import {
   getTripProgressTitle,
   isCompleted,
   isInTransitStatus,
-  parseTripCoordinate,
-  splitLocationPrimarySecondary,
   toEtaInterval,
   type DriverAppLocationPoint,
 } from "@/features/driver/tripHistory/tripHistoryDetail.util";
 import { tripHistoryDetailStyles as styles } from "@/features/driver/tripHistory/tripHistoryDetail.styles";
+import { splitMissionPlaceHero } from "@/features/driver/utils/missionPlaceHero.util";
 import { TripDetailSettlementPanel } from "@/features/driver/components/TripDetailSettlementPanel";
 import { DriverCollectFromSheet } from "@/features/drivers/components/DriverCollectFromSheet";
 import { driverCaptureLaneForTrip } from "@/features/drivers/utils/driverCapturePayment.util";
@@ -184,6 +192,7 @@ export function DriverTripHistoryDetailScreen({
     initialTab ?? (initialSelectedExpenseId ? "settlement" : "journey"),
   );
   const [collectFromOpen, setCollectFromOpen] = useState(false);
+  const [collectStartAt, setCollectStartAt] = useState<"pick" | "editBilled">("pick");
   const [expandedLogIndex, setExpandedLogIndex] = useState<number | null>(null);
   const [detailPodDocuments, setDetailPodDocuments] = useState<tripDocumentsService.TripDocumentRow[]>([]);
   const [detailPodLoading, setDetailPodLoading] = useState(false);
@@ -462,19 +471,32 @@ export function DriverTripHistoryDetailScreen({
   useEffect(() => {
     if (!trip) return;
     const tid = String(trip.id ?? "").trim();
-    const hasDistance = trip.distance != null && String(trip.distance).trim() !== "";
-    const hasEta = trip.estimated_duration != null && trip.estimated_duration.trim() !== "";
+    const plannedKm = resolveDriverDisplayDistanceKm(trip);
+    const hasDistance = plannedKm != null && plannedKm > 0;
+    const hasEta = Boolean(trip.estimated_duration?.trim());
     if (!tid || (hasDistance && hasEta)) return;
-    const pickupLat = parseTripCoordinate(trip.pickup_lat);
-    const pickupLon = parseTripCoordinate(trip.pickup_lon);
-    const dropLat = parseTripCoordinate(trip.drop_lat);
-    const dropLon = parseTripCoordinate(trip.drop_lon);
-    if (pickupLat == null || pickupLon == null || dropLat == null || dropLon == null) return;
+
+    const placeCoords = (lat: unknown, lon: unknown, place: string | null | undefined) => {
+      const pin = readTripOpsLatLon(lat as number | string | null, lon as number | string | null);
+      if (pin) return pin;
+      const fromPlace = resolveTripOpsPlaceCoords(place);
+      if (fromPlace) return fromPlace;
+      const tokens = String(place ?? "")
+        .split(/[·,]/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      for (let i = tokens.length - 1; i >= 0; i -= 1) {
+        const hit = resolveTripOpsPlaceCoords(tokens[i]);
+        if (hit) return hit;
+      }
+      return null;
+    };
+
+    const from = placeCoords(trip.pickup_lat, trip.pickup_lon, trip.pickup_area);
+    const to = placeCoords(trip.drop_lat, trip.drop_lon, trip.drop_location);
+    if (!from || !to) return;
     let cancelled = false;
-    void getOptimalRoute(
-      { latitude: pickupLat, longitude: pickupLon },
-      { latitude: dropLat, longitude: dropLon },
-    ).then((route) => {
+    void getOptimalRoute(from, to).then((route) => {
       if (cancelled || !route) return;
       const distanceKm = Math.max(1, Math.round(route.distance / 1000));
       const etaInterval = toEtaInterval(route.duration);
@@ -513,14 +535,32 @@ export function DriverTripHistoryDetailScreen({
     if (!trip) return [];
     return attachDriverAppLocations(buildMissionLog(trip), appLocationPoints);
   }, [trip, appLocationPoints]);
-  const pickupParts = useMemo(
-    () => splitLocationPrimarySecondary(trip?.pickup_area),
-    [trip?.pickup_area],
-  );
-  const dropParts = useMemo(
-    () => splitLocationPrimarySecondary(trip?.drop_location),
-    [trip?.drop_location],
-  );
+  const pickupHero = useMemo(() => {
+    const extra = trip as
+      | {
+          pickup_address?: string | null;
+          pickup_location?: string | null;
+        }
+      | null;
+    const raw = [trip?.pickup_area, extra?.pickup_address, extra?.pickup_location]
+      .map((part) => String(part ?? "").trim())
+      .filter((part, idx, all) => part && part !== "—" && all.indexOf(part) === idx)
+      .join(", ");
+    return splitMissionPlaceHero(raw);
+  }, [trip]);
+  const dropHero = useMemo(() => {
+    const extra = trip as
+      | {
+          drop_area?: string | null;
+          dropoff_address?: string | null;
+        }
+      | null;
+    const raw = [trip?.drop_location, extra?.drop_area, extra?.dropoff_address]
+      .map((part) => String(part ?? "").trim())
+      .filter((part, idx, all) => part && part !== "—" && all.indexOf(part) === idx)
+      .join(", ");
+    return splitMissionPlaceHero(raw);
+  }, [trip]);
   const routeFallback = useMemo(() => {
     if (!trip) return null;
     return routeMetricsByTripId[String(trip.id)] ?? null;
@@ -528,7 +568,9 @@ export function DriverTripHistoryDetailScreen({
   const distanceDisplay = useMemo(() => {
     if (!trip) return "—";
     const resolved = resolveDriverDisplayDistanceKm(trip);
-    return formatDistance(resolved ?? routeFallback?.distance);
+    if (resolved != null && resolved > 0) return formatDistance(resolved);
+    if (routeFallback?.distance) return formatDistance(routeFallback.distance);
+    return "—";
   }, [trip, routeFallback]);
   const distanceComparisonHint = useMemo(() => {
     if (!trip) return null;
@@ -555,12 +597,26 @@ export function DriverTripHistoryDetailScreen({
   }, [trip]);
   const durationDisplay = useMemo(() => {
     if (!trip) return "—";
-    if (trip.estimated_duration?.trim()) return formatDurationForTrip(trip);
+    if (trip.started_at && trip.completed_at) {
+      const live = formatDurationForTrip(trip);
+      if (live !== "—") return live;
+    }
     if (routeFallback?.estimated_duration) {
-      return formatEstimatedDuration(routeFallback.estimated_duration);
+      const fromRoute = formatEstimatedDuration(routeFallback.estimated_duration);
+      if (fromRoute !== "—") return fromRoute;
     }
     return formatDurationForTrip(trip);
   }, [trip, routeFallback]);
+
+  const yieldDisplay = useMemo(() => {
+    if (!trip) return "—";
+    const noted = parseDcoPartyTagFromNotes(trip.notes)?.billed;
+    if (noted != null && noted > 0) return formatINR(noted);
+    const billed = tripReceivableBilled(trip);
+    const shipper = Math.max(0, Math.round(Number(trip.client_price ?? 0) || 0));
+    if (billed > 0 && billed !== shipper) return formatINR(billed);
+    return "—";
+  }, [trip]);
 
   const historyEmployerOrgIdSet = useMemo(() => {
     const set = new Set<string>();
@@ -860,45 +916,44 @@ export function DriverTripHistoryDetailScreen({
                 >
                   <View style={styles.tdHeroGlow} pointerEvents="none" />
                   <View style={styles.tdHeroWatermark} pointerEvents="none">
-                    <Route size={128} color="rgba(255,255,255,0.08)" />
+                    <Route size={72} color="rgba(255,255,255,0.08)" />
                   </View>
                   <View style={styles.tdHeroInner}>
                     <Text style={styles.tdHeroKicker}>Route Logic History</Text>
                     <View style={styles.tdHeroRouteRow}>
-                      <View style={styles.tdHeroRouteSide}>
-                        <Text
-                          style={styles.tdHeroCity}
-                          numberOfLines={1}
-                          adjustsFontSizeToFit
-                          minimumFontScale={0.72}
-                        >
-                          {pickupParts.primary.toUpperCase()}
+                      <View style={styles.tdHeroRouteLane}>
+                        <Text style={styles.tdHeroLaneKicker}>Origin</Text>
+                        <Text style={styles.tdHeroCity} numberOfLines={1}>
+                          {(pickupHero.city || "Origin").toUpperCase()}
                         </Text>
-                        <Text style={styles.tdHeroState} numberOfLines={1}>
-                          {(pickupParts.secondary ?? "Origin").toUpperCase()}
-                        </Text>
+                        {pickupHero.address ? (
+                          <Text style={styles.tdHeroState} numberOfLines={2}>
+                            {pickupHero.address}
+                          </Text>
+                        ) : null}
                       </View>
 
                       <View style={styles.tdHeroRouteConnector}>
                         <View style={[styles.tdHeroDot, { backgroundColor: Theme.driverEmerald }]} />
-                        <View style={styles.tdHeroConnectorLine} />
                         <Text style={[styles.tdHeroToLabel, { color: Theme.driverPrimary }]}>TO</Text>
-                        <View style={styles.tdHeroConnectorLine} />
                         <View style={[styles.tdHeroDot, { backgroundColor: Theme.driverPrimary }]} />
                       </View>
 
-                      <View style={[styles.tdHeroRouteSide, styles.tdHeroRouteSideRight]}>
+                      <View style={[styles.tdHeroRouteLane, styles.tdHeroRouteLaneEnd]}>
+                        <Text style={[styles.tdHeroLaneKicker, styles.tdHeroLaneKickerEnd]}>
+                          Destination
+                        </Text>
                         <Text
                           style={[styles.tdHeroCity, styles.tdHeroCityRight]}
                           numberOfLines={1}
-                          adjustsFontSizeToFit
-                          minimumFontScale={0.72}
                         >
-                          {dropParts.primary.toUpperCase()}
+                          {(dropHero.city || "Destination").toUpperCase()}
                         </Text>
-                        <Text style={[styles.tdHeroState, styles.tdHeroStateRight]} numberOfLines={1}>
-                          {(dropParts.secondary ?? "Destination").toUpperCase()}
-                        </Text>
+                        {dropHero.address ? (
+                          <Text style={[styles.tdHeroState, styles.tdHeroStateRight]} numberOfLines={2}>
+                            {dropHero.address}
+                          </Text>
+                        ) : null}
                       </View>
                     </View>
 
@@ -906,11 +961,11 @@ export function DriverTripHistoryDetailScreen({
                     <View style={styles.tdHeroMetaRow}>
                       <View style={styles.tdHeroMetaItem}>
                         <View style={styles.tdHeroMetaIconWrap}>
-                          <Navigation size={16} color={Theme.driverPrimary} />
+                          <Navigation size={13} color={Theme.driverPrimary} />
                         </View>
-                        <View>
+                        <View style={styles.tdHeroMetaCopy}>
                           <Text style={styles.tdHeroMetaKicker}>Distance</Text>
-                          <Text style={styles.tdHeroMetaValue}>
+                          <Text style={styles.tdHeroMetaValue} numberOfLines={1}>
                             {distanceDisplay}
                           </Text>
                           {distanceComparisonHint ? (
@@ -922,79 +977,131 @@ export function DriverTripHistoryDetailScreen({
                       </View>
                       <View style={styles.tdHeroMetaItem}>
                         <View style={styles.tdHeroMetaIconWrap}>
-                          <Clock size={16} color={Theme.driverPrimary} />
+                          <Clock size={13} color={Theme.driverPrimary} />
                         </View>
-                        <View>
+                        <View style={styles.tdHeroMetaCopy}>
                           <Text style={styles.tdHeroMetaKicker}>Duration</Text>
-                          <Text style={styles.tdHeroMetaValue}>
+                          <Text style={styles.tdHeroMetaValue} numberOfLines={1}>
                             {durationDisplay}
                           </Text>
                         </View>
                       </View>
+                      <TouchableOpacity
+                        style={styles.tdHeroMetaItem}
+                        disabled={!isOfflinePartyTrip}
+                        onPress={() => {
+                          if (!isOfflinePartyTrip) return;
+                          setCollectStartAt(
+                            taggedOfflineParty ? "editBilled" : "pick",
+                          );
+                          setCollectFromOpen(true);
+                        }}
+                        activeOpacity={isOfflinePartyTrip ? 0.75 : 1}
+                        accessibilityRole={
+                          isOfflinePartyTrip ? "button" : undefined
+                        }
+                        accessibilityLabel={
+                          isOfflinePartyTrip
+                            ? taggedOfflineParty
+                              ? `Yield ${yieldDisplay}. Tap to update`
+                              : `Yield ${yieldDisplay}. Tag party and set yield`
+                            : `Yield ${yieldDisplay}`
+                        }
+                      >
+                        <View style={styles.tdHeroMetaIconWrap}>
+                          <IndianRupee size={13} color={Theme.driverPrimary} />
+                        </View>
+                        <View style={styles.tdHeroMetaCopy}>
+                          <Text style={styles.tdHeroMetaKicker}>Yield</Text>
+                          <View style={styles.tdHeroYieldValueRow}>
+                            <Text style={styles.tdHeroMetaValue} numberOfLines={1}>
+                              {yieldDisplay}
+                            </Text>
+                            {isOfflinePartyTrip ? (
+                              <Pencil
+                                size={10}
+                                color={Theme.driverPrimary}
+                                strokeWidth={2.6}
+                              />
+                            ) : null}
+                          </View>
+                        </View>
+                      </TouchableOpacity>
                     </View>
                     <View style={styles.tdHeroAssignerRow}>
                       <View style={styles.tdHeroAssignerPair}>
-                        <ShieldCheck size={14} color={Theme.driverPrimary} />
-                        <Text style={styles.tdHeroAssignerLabel}>Assigned by</Text>
-                        <Text style={styles.tdHeroAssignerValue} numberOfLines={1}>
-                          {assignerDisplay}
-                        </Text>
-                      </View>
-                      {trip && isOfflinePartyTrip && isTripTaggedToParty(trip) ? (
-                        <View style={styles.tdHeroAssignerPair}>
-                          <Tag size={14} color={Theme.driverPrimary} />
-                          <Text style={styles.tdHeroAssignerLabel}>Tagged</Text>
+                        <ShieldCheck size={12} color={Theme.driverPrimary} />
+                        <View style={styles.tdHeroAssignerCopy}>
+                          <Text style={styles.tdHeroAssignerLabel}>Assigned by</Text>
                           <Text style={styles.tdHeroAssignerValue} numberOfLines={1}>
-                            {tripReceivablePartyName(trip)}
+                            {assignerDisplay}
                           </Text>
                         </View>
+                      </View>
+                      {needsOfflinePartyTag || taggedOfflineParty ? (
+                        <>
+                          <View style={styles.tdHeroAssignerDivider} />
+                          <TouchableOpacity
+                            style={styles.tdHeroAssignerPair}
+                            onPress={() => {
+                              if (taggedOfflineParty) {
+                                router.push(
+                                  ROUTES.driverAddClient({
+                                    tripId: trip.id,
+                                    partyName: trip.client_name || undefined,
+                                  }) as Href,
+                                );
+                                return;
+                              }
+                              setCollectStartAt("pick");
+                              setCollectFromOpen(true);
+                            }}
+                            activeOpacity={0.85}
+                            accessibilityRole="button"
+                            accessibilityLabel={
+                              taggedOfflineParty
+                                ? `Bill to ${taggedOfflineParty}`
+                                : "Tag party"
+                            }
+                          >
+                            <Tag
+                              size={12}
+                              color={
+                                taggedOfflineParty
+                                  ? Theme.driverEmerald
+                                  : Theme.accentBrown
+                              }
+                              strokeWidth={2.4}
+                            />
+                            <View style={styles.tdHeroAssignerCopy}>
+                              <Text
+                                style={[
+                                  styles.tdHeroAssignerLabel,
+                                  {
+                                    color: taggedOfflineParty
+                                      ? Theme.driverEmerald
+                                      : Theme.accentBrown,
+                                  },
+                                ]}
+                              >
+                                {taggedOfflineParty ? "Bill to" : "Party"}
+                              </Text>
+                              <Text
+                                style={styles.tdHeroAssignerValue}
+                                numberOfLines={1}
+                              >
+                                {taggedOfflineParty ?? "Tag to track AR"}
+                              </Text>
+                            </View>
+                            <ChevronRight
+                              size={12}
+                              color="rgba(148,163,184,0.95)"
+                              strokeWidth={2.4}
+                            />
+                          </TouchableOpacity>
+                        </>
                       ) : null}
                     </View>
-                    {needsOfflinePartyTag || taggedOfflineParty ? (
-                      <TouchableOpacity
-                        style={styles.tdHeroTagRow}
-                        onPress={() => {
-                          if (taggedOfflineParty) {
-                            router.push(
-                              ROUTES.driverAddClient({
-                                tripId: trip.id,
-                                partyName: trip.client_name || undefined,
-                              }) as Href,
-                            );
-                            return;
-                          }
-                          setCollectFromOpen(true);
-                        }}
-                        activeOpacity={0.85}
-                        accessibilityRole="button"
-                        accessibilityLabel={
-                          taggedOfflineParty
-                            ? `Bill to ${taggedOfflineParty}`
-                            : "Tag party"
-                        }
-                      >
-                        <Tag
-                          size={13}
-                          color={taggedOfflineParty ? Theme.driverEmerald : Theme.warning}
-                          strokeWidth={2.4}
-                        />
-                        <Text
-                          style={[
-                            styles.tdHeroTagLabel,
-                            {
-                              color: taggedOfflineParty
-                                ? Theme.driverEmerald
-                                : Theme.warning,
-                            },
-                          ]}
-                          numberOfLines={1}
-                        >
-                          {taggedOfflineParty
-                            ? `Bill to ${taggedOfflineParty}`
-                            : "Tag party to track AR"}
-                        </Text>
-                      </TouchableOpacity>
-                    ) : null}
                   </View>
                   <View style={[styles.tdHeroAccentBar, { backgroundColor: colors.emerald }]} />
                 </LinearGradient>
@@ -1446,22 +1553,22 @@ export function DriverTripHistoryDetailScreen({
                 </Text>
                 {isTripHistoryAttributed ? (
                   <View style={histAttrStyles.doneBadge}>
-                    <FontAwesome name="check-circle" size={14} color="#d97706" />
+                    <FontAwesome name="check-circle" size={13} color={Theme.buttonDarkText} />
                     <Text style={histAttrStyles.doneBadgeText}>
                       Sent to {historyCurrentEmployer?.orgName} for review
                     </Text>
                   </View>
                 ) : (
                   <TouchableOpacity
-                    style={[histAttrStyles.btn, { backgroundColor: "#fffbeb", borderColor: "#d97706" }]}
+                    style={histAttrStyles.btn}
                     onPress={() => void handleHistoryAttributeTrip()}
                     disabled={attributeLoading}
                     activeOpacity={0.8}
                     accessibilityRole="button"
                     accessibilityLabel="Attribute to employer"
                   >
-                    <FontAwesome name="building" size={13} color="#d97706" />
-                    <Text style={[histAttrStyles.btnText, { color: "#d97706" }]}>
+                    <FontAwesome name="building" size={12} color={Theme.buttonDarkText} />
+                    <Text style={histAttrStyles.btnText}>
                       {attributeLoading
                         ? "Attributing…"
                         : `Attribute to ${historyCurrentEmployer?.orgName}`}
@@ -1487,12 +1594,15 @@ export function DriverTripHistoryDetailScreen({
                 </Text>
                 <TouchableOpacity
                   style={histAttrStyles.btn}
-                  onPress={() => setCollectFromOpen(true)}
+                  onPress={() => {
+                    setCollectStartAt("pick");
+                    setCollectFromOpen(true);
+                  }}
                   activeOpacity={0.8}
                   accessibilityRole="button"
                   accessibilityLabel="Tag party"
                 >
-                  <FontAwesome name="tag" size={13} color="#0f172a" />
+                  <FontAwesome name="tag" size={12} color={Theme.buttonDarkText} />
                   <Text style={histAttrStyles.btnText}>Tag party</Text>
                 </TouchableOpacity>
               </View>
@@ -1504,9 +1614,17 @@ export function DriverTripHistoryDetailScreen({
                 trip={trip}
                 due={0}
                 lane="shipper"
+                startAt={collectStartAt}
                 assignerName={assignerDisplay}
-                onClose={() => setCollectFromOpen(false)}
-                onTagged={() => void loadTrip(() => true)}
+                onClose={() => {
+                  setCollectFromOpen(false);
+                  setCollectStartAt("pick");
+                }}
+                onTagged={() => {
+                  setCollectFromOpen(false);
+                  setCollectStartAt("pick");
+                  void loadTrip(() => true);
+                }}
               />
             ) : null}
 
@@ -1530,22 +1648,25 @@ const histAttrStyles = withWebSafeShadows(
     position: "absolute",
     left: Layout.screenPaddingHorizontal,
     right: Layout.screenPaddingHorizontal,
-    borderTopWidth: StyleSheet.hairlineWidth,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "transparent",
+    borderColor: Theme.borderLight,
     borderRadius: 14,
     paddingHorizontal: 12,
-    paddingTop: 10,
-    paddingBottom: 12,
-    gap: 8,
-    shadowColor: "#000",
+    paddingVertical: 10,
+    shadowColor: Theme.shadow,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.08,
     shadowRadius: 10,
     elevation: 4,
   },
   label: {
-    fontSize: 11,
+    flex: 1,
+    minWidth: 0,
+    fontSize: 10,
     fontWeight: "600",
     textTransform: "uppercase",
     letterSpacing: 0.5,
@@ -1553,36 +1674,37 @@ const histAttrStyles = withWebSafeShadows(
   btn: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 7,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: 10,
+    justifyContent: "center",
+    gap: 6,
+    height: 26,
+    paddingHorizontal: 10,
+    borderRadius: 4,
     borderWidth: 1,
-    borderColor: Theme.primary,
-    backgroundColor: Theme.primary,
-    alignSelf: "flex-start",
+    borderColor: Theme.accentBrown,
+    backgroundColor: Theme.accentBrown,
+    flexShrink: 0,
   },
   btnText: {
-    fontSize: 13,
+    fontSize: 11,
     fontWeight: "600",
     color: Theme.buttonDarkText,
   },
   doneBadge: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 7,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 10,
+    gap: 6,
+    height: 26,
+    paddingHorizontal: 10,
+    borderRadius: 4,
     borderWidth: 1,
-    borderColor: "#fde68a",
-    backgroundColor: "#fef3c7",
-    alignSelf: "flex-start",
+    borderColor: Theme.accentBrown,
+    backgroundColor: Theme.accentBrown,
+    flexShrink: 0,
   },
   doneBadgeText: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: "600",
-    color: "#b45309",
+    color: Theme.buttonDarkText,
   },
   }),
 );

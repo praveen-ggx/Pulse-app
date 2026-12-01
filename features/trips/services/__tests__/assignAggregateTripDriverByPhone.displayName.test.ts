@@ -26,6 +26,8 @@ function awaitable(result: { data: unknown; error: unknown }) {
   const builder: Record<string, unknown> = {
     select: jest.fn(() => builder),
     eq: jest.fn(() => builder),
+    is: jest.fn(() => builder),
+    gte: jest.fn(() => builder),
     not: jest.fn(() => builder),
     neq: jest.fn(() => builder),
     order: jest.fn(() => builder),

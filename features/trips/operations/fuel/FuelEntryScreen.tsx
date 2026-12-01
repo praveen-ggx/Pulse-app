@@ -34,8 +34,8 @@ import type { DriverExpenseCategoryNav } from "../shared/driverExpenseCategoryNa
 import type { TripOtherExpenseCategory } from "../types";
 import {
   DriverExpenseEntryLayout,
-  DriverExpenseFieldDivider,
   DriverExpenseFieldLabel,
+  DriverExpenseFieldRow,
   DriverExpenseSection,
   DriverExpenseTextInput,
 } from "../shared/DriverExpenseEntryLayout";
@@ -393,6 +393,40 @@ export function FuelEntryScreen({
           onPick: () => void handleCapture("library"),
           onRemove: handleRemovePhoto,
         }}
+        classifySlot={
+          <DriverExpenseSection title="Category & payment">
+            <DriverExpenseFieldRow>
+              <DriverExpenseCategorySwitch
+                tripId={trip.id}
+                formKind="fuel"
+                otherCategory={otherCategory}
+                onOtherCategoryChange={() => {}}
+                onCategoryNavChange={onCategoryNavChange}
+                lockCategorySwitch={lockCategorySwitch}
+                lockKindSwitch={isEditing}
+                inline
+              />
+              <DriverExpenseChipSelect
+                label="Fuel type"
+                options={FUEL_TYPE_OPTIONS}
+                value={fuelType}
+                onChange={setFuelType}
+                columns={2}
+                visualGroup="fuel_type"
+                inline
+              />
+              <DriverExpenseChipSelect
+                label="Payment mode"
+                options={PAYMENT_MODE_OPTIONS}
+                value={paymentMode}
+                onChange={setPaymentMode}
+                columns={3}
+                visualGroup="payment_mode"
+                inline
+              />
+            </DriverExpenseFieldRow>
+          </DriverExpenseSection>
+        }
         amountSlot={
           <FuelAmountFlow
             amountInr={amountInr}
@@ -405,36 +439,6 @@ export function FuelEntryScreen({
           />
         }
       >
-        <DriverExpenseSection title="Category & payment">
-          <DriverExpenseCategorySwitch
-            tripId={trip.id}
-            formKind="fuel"
-            otherCategory={otherCategory}
-            onOtherCategoryChange={() => {}}
-            onCategoryNavChange={onCategoryNavChange}
-            lockCategorySwitch={lockCategorySwitch}
-            lockKindSwitch={isEditing}
-          />
-          <DriverExpenseFieldDivider />
-          <DriverExpenseChipSelect
-            label="Fuel type"
-            options={FUEL_TYPE_OPTIONS}
-            value={fuelType}
-            onChange={setFuelType}
-            columns={2}
-            visualGroup="fuel_type"
-          />
-          <DriverExpenseFieldDivider />
-          <DriverExpenseChipSelect
-            label="Payment mode"
-            options={PAYMENT_MODE_OPTIONS}
-            value={paymentMode}
-            onChange={setPaymentMode}
-            columns={3}
-            visualGroup="payment_mode"
-          />
-        </DriverExpenseSection>
-
         <DriverExpenseSection title="Details">
           <View>
             <DriverExpenseFieldLabel>Station (optional)</DriverExpenseFieldLabel>

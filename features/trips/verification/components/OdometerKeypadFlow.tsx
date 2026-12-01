@@ -56,12 +56,19 @@ export type OdometerKeypadFlowProps = {
 };
 
 /** Same pay keypad as FullscreenNumericEntry amount entry (equal cells, KEY_H_PAY). */
-function KeypadDock({ onKey }: { onKey: (key: KeypadKey) => void }) {
+function KeypadDock({
+  onKey,
+  compact = false,
+}: {
+  onKey: (key: KeypadKey) => void;
+  compact?: boolean;
+}) {
   return (
     <DecimalKeypad
       onKey={onKey}
       showDecimal={false}
       variant="pay"
+      size={compact ? "compact" : "default"}
       canvasColor={Theme.driverEmeraldWash}
     />
   );
@@ -121,27 +128,29 @@ function CaptureMeta({
   const digits = raw.trim();
   return (
     <View style={local.metaCard}>
-      <View style={local.metaCol}>
-        <View style={local.metaLabelRow}>
-          <Feather name="crosshair" size={12} color={Theme.driverEmerald} />
-          <Text style={local.metaLabel}>{caption}</Text>
-        </View>
+      <View style={local.metaGlyph}>
         {digits.length > 0 ? (
-          <Text style={local.metaValue} numberOfLines={1}>
+          <Text style={local.metaGlyphText} numberOfLines={1}>
             {digits}
           </Text>
         ) : (
-          <Feather name="play" size={22} color={Theme.driverEmerald} />
+          <Feather name="navigation" size={16} color={Theme.buttonDarkText} />
         )}
+      </View>
+      <View style={local.metaCol}>
+        <Text style={local.metaLabel}>{caption}</Text>
+        <Text style={local.metaValue} numberOfLines={1}>
+          {digits.length > 0 ? `${digits} km` : "Tap keypad"}
+        </Text>
       </View>
       <View style={local.metaDivider} />
       <View style={local.metaCol}>
-        <View style={local.metaLabelRow}>
-          <Feather name="clock" size={12} color={Theme.textMuted} />
-          <Text style={local.metaLabel}>Time Captured</Text>
-        </View>
-        <Text style={[local.metaValue, !capturedAt && local.metaValueEmpty]} numberOfLines={1}>
-          {capturedAt ?? " "}
+        <Text style={local.metaLabel}>Time captured</Text>
+        <Text
+          style={[local.metaValue, !capturedAt && local.metaValueMuted]}
+          numberOfLines={1}
+        >
+          {capturedAt ?? "—"}
         </Text>
       </View>
     </View>
@@ -269,12 +278,16 @@ function ReadingsStrip({
                 <Feather
                   name="camera"
                   size={8}
-                  color={cell.active ? Theme.primary : Theme.textMuted}
+                  color={cell.active ? Theme.buttonDarkText : Theme.textMuted}
                 />
               ) : null}
             </View>
             <Text
-              style={[local.readingsValue, cell.active && local.readingsValueActive]}
+              style={[
+                local.readingsValue,
+                cell.active &&
+                  (timeline ? local.timelineValueActive : local.readingsValueActive),
+              ]}
               numberOfLines={1}
               adjustsFontSizeToFit
               minimumFontScale={0.75}
@@ -310,7 +323,9 @@ export const OdometerKeypadFlow = memo(function OdometerKeypadFlow({
   onTripPress,
 }: OdometerKeypadFlowProps) {
   const { width } = useWindowDimensions();
-  const isDesktopKeypad = width >= Layout.wizardSteppedMaxWidth;
+  const [paneWidth, setPaneWidth] = useState(width);
+  const isDesktopKeypad =
+    !shellMode && paneWidth >= Layout.wizardSteppedMaxWidth;
 
   const stripSelectsField = onActiveFieldChange != null;
   const activeRaw = activeFieldId === "start" ? startRawValue : endRawValue;
@@ -393,16 +408,12 @@ export const OdometerKeypadFlow = memo(function OdometerKeypadFlow({
 
   if (isDesktopKeypad) {
     return (
-      <View style={local.root}>
+      <View
+        style={local.root}
+        onLayout={(event) => setPaneWidth(event.nativeEvent.layout.width)}
+      >
         <View style={wizard.wizardKeypadDesktopRow}>
           <View style={[wizard.wizardKeypadAmountPane, local.desktopPane]}>
-            {shellMode ? (
-              <CaptureMeta
-                caption={activeFieldId === "start" ? "Start Value" : "End Value"}
-                raw={activeRaw}
-                capturedAt={capturedAt}
-              />
-            ) : null}
             {amountPane}
           </View>
           <View style={wizard.wizardKeypadKeysPane}>
@@ -416,7 +427,10 @@ export const OdometerKeypadFlow = memo(function OdometerKeypadFlow({
   }
 
   return (
-    <View style={local.root}>
+    <View
+      style={local.root}
+      onLayout={(event) => setPaneWidth(event.nativeEvent.layout.width)}
+    >
       {shellMode ? (
         <View style={local.metaDock}>
           <CaptureMeta
@@ -434,8 +448,8 @@ export const OdometerKeypadFlow = memo(function OdometerKeypadFlow({
       >
         {amountPane}
       </ScrollView>
-      <View style={local.keypadDockPay}>
-        <KeypadDock onKey={handleKey} />
+      <View style={[local.keypadDockPay, shellMode && local.keypadDockShell]}>
+        <KeypadDock onKey={handleKey} compact={shellMode} />
       </View>
     </View>
   );
@@ -467,6 +481,10 @@ const local = StyleSheet.create({
     alignSelf: "stretch",
     width: "100%",
     marginTop: "auto",
+  },
+  keypadDockShell: {
+    marginTop: 4,
+    paddingBottom: 4,
   },
   amountStack: {
     width: "100%",
@@ -525,7 +543,7 @@ const local = StyleSheet.create({
     paddingTop: 8,
   },
   metaDock: {
-    marginTop: -18,
+    marginTop: -14,
     paddingHorizontal: Layout.screenPaddingHorizontal,
     zIndex: 3,
   },
@@ -533,11 +551,11 @@ const local = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: Theme.cardWhite,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: Theme.borderLight,
-    borderRadius: 16,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     zIndex: 2,
     ...Platform.select({
       web: { boxShadow: "0 8px 20px rgba(15, 23, 42, 0.06)" } as object,
@@ -551,32 +569,43 @@ const local = StyleSheet.create({
       default: {},
     }),
   },
+  metaGlyph: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: Theme.accentBrown,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  metaGlyphText: {
+    fontSize: 10,
+    fontWeight: "800",
+    color: Theme.buttonDarkText,
+    fontVariant: ["tabular-nums"],
+  },
   metaCol: {
     flex: 1,
     minWidth: 0,
-    gap: 6,
-  },
-  metaLabelRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
+    gap: 2,
+    justifyContent: "center",
   },
   metaLabel: {
-    fontSize: 10,
+    fontSize: 9,
     fontWeight: "800",
-    letterSpacing: 0.6,
+    letterSpacing: 0.7,
     textTransform: "uppercase",
     color: Theme.textMuted,
   },
   metaValue: {
-    fontSize: 20,
-    fontWeight: "800",
-    color: Theme.driverEmerald,
+    fontSize: 13,
+    fontWeight: "700",
+    color: Theme.textPrimaryDark,
     fontVariant: ["tabular-nums"],
-    minHeight: 24,
   },
-  metaValueEmpty: {
-    color: "transparent",
+  metaValueMuted: {
+    color: Theme.textMuted,
+    fontWeight: "500",
   },
   metaDivider: {
     width: StyleSheet.hairlineWidth,
@@ -598,10 +627,10 @@ const local = StyleSheet.create({
     overflow: "visible",
   },
   timelineCellActive: {
-    backgroundColor: Theme.odometerStepActive,
+    backgroundColor: Theme.accentBrown,
   },
   timelineLabelActive: {
-    color: Theme.textPrimaryDark,
+    color: Theme.buttonDarkText,
   },
   timelineArrow: {
     position: "absolute",
@@ -615,7 +644,7 @@ const local = StyleSheet.create({
     borderLeftWidth: 8,
     borderTopColor: "transparent",
     borderBottomColor: "transparent",
-    borderLeftColor: Theme.odometerStepActive,
+    borderLeftColor: Theme.accentBrown,
   },
   readingsStrip: {
     flexDirection: "row",
@@ -670,6 +699,11 @@ const local = StyleSheet.create({
     fontSize: 12,
     fontWeight: "800",
     color: Theme.textPrimaryDark,
+  },
+  timelineValueActive: {
+    fontSize: 12,
+    fontWeight: "800",
+    color: Theme.buttonDarkText,
   },
   labelBlock: {
     alignItems: "center",

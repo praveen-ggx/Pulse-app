@@ -12,6 +12,8 @@ import {
 } from "react-native";
 
 import { PartyAvatar, type PartyEntityType } from "@/components/PartyAvatar";
+import { FinanceTxnTypography } from "@/constants/FinanceTxnTypography";
+import Theme from "@/constants/Theme";
 import { LEDGER_RECEIPT } from "@/components/ledger/ledgerEntryReceiptPalette";
 import { formatINR } from "@/lib/format";
 import { LEDGER_RECON_LOTTIE } from "@/lib/ledgerReconLottieAssets";
@@ -32,7 +34,7 @@ function compactActionMeta(label: string): { icon: FeatherName; short: string } 
     return { icon: "plus", short: "Log" };
   }
   if (key.includes("capture") || key.includes("collect")) {
-    return { icon: "credit-card", short: "Capture" };
+    return { icon: "camera", short: "Capture" };
   }
   if (key.includes("request") || key.includes("follow")) {
     return { icon: "bell", short: key.includes("follow") ? "Follow" : "Request" };
@@ -52,27 +54,30 @@ function CompactToolbarAction({
   const meta = compactActionMeta(label);
   return (
     <Pressable
-      hitSlop={6}
+      hitSlop={4}
       style={({ pressed }) => [
         styles.toolbarBtn,
-        primary && styles.toolbarBtnPrimary,
         pressed && (primary ? styles.primaryBtnPressed : styles.pressed),
       ]}
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={label}
     >
-      <Feather
-        name={meta.icon}
-        size={13}
-        color={primary ? LEDGER_RECEIPT.primaryBtnText : LEDGER_RECEIPT.subtle}
-      />
-      <Text
-        style={primary ? styles.toolbarBtnTextPrimary : styles.toolbarBtnText}
-        numberOfLines={1}
-      >
-        {meta.short}
-      </Text>
+      <View style={[styles.toolbarInner, primary && styles.toolbarInnerPrimary]}>
+        <View style={[styles.toolbarIconWell, primary && styles.toolbarIconWellPrimary]}>
+          <Feather
+            name={meta.icon}
+            size={11}
+            color={primary ? LEDGER_RECEIPT.primaryBtnText : LEDGER_RECEIPT.subtle}
+          />
+        </View>
+        <Text
+          style={primary ? styles.toolbarBtnTextPrimary : styles.toolbarBtnText}
+          numberOfLines={1}
+        >
+          {meta.short}
+        </Text>
+      </View>
     </Pressable>
   );
 }
@@ -139,6 +144,8 @@ export interface LedgerEntryReceiptFinanceSnapshot {
 
 export interface LedgerEntryReceiptCardProps {
   statusLabel: string;
+  /** Extra pills next to the status tag (e.g. trip type). */
+  tags?: string[];
   title: string;
   amount: number;
   isIn: boolean;
@@ -188,6 +195,62 @@ export const LedgerEntryReceiptDetailTable = memo(function LedgerEntryReceiptDet
     </View>
   );
 });
+
+function ReceiptTagPills({
+  statusLabel,
+  tags,
+  compact,
+}: {
+  statusLabel: string;
+  tags?: string[];
+  compact?: boolean;
+}) {
+  const seen = new Set<string>();
+  const pills: string[] = [];
+  for (const raw of [statusLabel, ...(tags ?? [])]) {
+    const tag = raw.trim();
+    if (!tag) continue;
+    const key = tag.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    pills.push(tag);
+  }
+  if (pills.length === 0) return null;
+  const pillStyle = compact ? styles.statusPillSmall : styles.statusPill;
+  const textStyle = compact ? styles.statusPillSmallText : styles.statusPillText;
+  return (
+    <View style={compact ? styles.heroTopRow : styles.statusPillRow}>
+      {pills.map((tag, idx) => {
+        const key = tag.toLowerCase();
+        const due = key === "due" || key === "pending";
+        const ok = key === "settled" || key === "collected";
+        const kind = idx > 0 || key.includes("self") || key.includes("managed");
+        return (
+          <View
+            key={tag}
+            style={[
+              pillStyle,
+              kind ? styles.typePill : null,
+              due && styles.statusPillDue,
+              ok && styles.statusPillOk,
+            ]}
+          >
+            <Text
+              style={[
+                textStyle,
+                kind ? styles.typePillText : null,
+                due && styles.statusPillDueText,
+                ok && styles.statusPillOkText,
+              ]}
+            >
+              {tag}
+            </Text>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
 
 function FinanceTile({
   label,
@@ -246,11 +309,11 @@ export const LedgerEntryReceiptCard = memo(function LedgerEntryReceiptCard(
       <View style={[styles.hero, props.partyAvatar && styles.heroWithParty]}>
         {props.partyAvatar ? (
           <>
-            <View style={styles.heroTopRow}>
-              <View style={styles.statusPillSmall}>
-                <Text style={styles.statusPillSmallText}>{props.statusLabel}</Text>
-              </View>
-            </View>
+            <ReceiptTagPills
+              statusLabel={props.statusLabel}
+              tags={props.tags}
+              compact
+            />
             <View style={styles.heroRow}>
               <View style={styles.heroPartyRow}>
                 <PartyAvatar
@@ -262,8 +325,8 @@ export const LedgerEntryReceiptCard = memo(function LedgerEntryReceiptCard(
                   organizationImageUrl={props.partyAvatar.organizationImageUrl}
                   organizationAvatarSeed={props.partyAvatar.organizationAvatarSeed}
                   isIntegrated={props.partyAvatar.isIntegrated}
-                  size={48}
-                  shape="circle"
+                  size={32}
+                  shape="rounded"
                 />
                 <Text style={styles.partyNameInline} numberOfLines={2}>
                   {props.partyAvatar.name}
@@ -288,9 +351,7 @@ export const LedgerEntryReceiptCard = memo(function LedgerEntryReceiptCard(
         ) : (
           <>
             <View style={styles.heroTextBlock}>
-              <View style={styles.statusPill}>
-                <Text style={styles.statusPillText}>{props.statusLabel}</Text>
-              </View>
+              <ReceiptTagPills statusLabel={props.statusLabel} tags={props.tags} />
               <Text style={styles.headline}>{props.title}</Text>
               <Text style={[styles.amount, { color: amountColor }]}>
                 {props.isIn ? "+" : "−"}
@@ -332,34 +393,54 @@ export const LedgerEntryReceiptCard = memo(function LedgerEntryReceiptCard(
       props.tripAction ||
       props.secondaryAction ||
       props.primaryAction ? (
-        <View style={styles.actions}>
+        <View style={styles.actions} pointerEvents="box-none">
           {props.compactActions ? (
-            <View style={styles.actionsToolbar}>
-              {props.dismissAction ? (
-                <CompactToolbarAction
-                  label={props.dismissAction.label}
-                  onPress={props.dismissAction.onPress}
-                />
-              ) : null}
-              {props.tripAction ? (
-                <CompactToolbarAction
-                  label={props.tripAction.label}
-                  onPress={props.tripAction.onPress}
-                />
-              ) : null}
-              {props.secondaryAction ? (
-                <CompactToolbarAction
-                  label={props.secondaryAction.label}
-                  onPress={props.secondaryAction.onPress}
-                />
-              ) : null}
-              {props.primaryAction ? (
-                <CompactToolbarAction
-                  label={props.primaryAction.label}
-                  onPress={props.primaryAction.onPress}
-                  primary
-                />
-              ) : null}
+            <View style={styles.actionsToolbar} pointerEvents="auto">
+              {(() => {
+                const items: {
+                  key: string;
+                  label: string;
+                  onPress: () => void;
+                  primary?: boolean;
+                }[] = [];
+                if (props.dismissAction) {
+                  items.push({
+                    key: "dismiss",
+                    label: props.dismissAction.label,
+                    onPress: props.dismissAction.onPress,
+                  });
+                }
+                if (props.tripAction) {
+                  items.push({
+                    key: "trip",
+                    label: props.tripAction.label,
+                    onPress: props.tripAction.onPress,
+                  });
+                }
+                if (props.secondaryAction) {
+                  items.push({
+                    key: "secondary",
+                    label: props.secondaryAction.label,
+                    onPress: props.secondaryAction.onPress,
+                  });
+                }
+                if (props.primaryAction) {
+                  items.push({
+                    key: "primary",
+                    label: props.primaryAction.label,
+                    onPress: props.primaryAction.onPress,
+                    primary: true,
+                  });
+                }
+                return items.map((item) => (
+                  <CompactToolbarAction
+                    key={item.key}
+                    label={item.label}
+                    onPress={item.onPress}
+                    primary={item.primary}
+                  />
+                ));
+              })()}
             </View>
           ) : (
             <View style={styles.actionsRowInner}>
@@ -459,7 +540,7 @@ const styles = StyleSheet.create({
   },
   cardContent: {
     position: "relative",
-    zIndex: 1,
+    zIndex: 2,
     width: "100%",
     gap: 0,
   },
@@ -467,7 +548,7 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     alignItems: "center",
     justifyContent: "center",
-    zIndex: 2,
+    zIndex: 0,
     opacity: 0.22,
   },
   cardDesktop: {
@@ -491,7 +572,16 @@ const styles = StyleSheet.create({
   heroTopRow: {
     flexDirection: "row",
     alignItems: "center",
+    flexWrap: "wrap",
+    gap: 6,
     width: "100%",
+  },
+  statusPillRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    flexWrap: "wrap",
+    gap: 6,
   },
   heroRow: {
     flexDirection: "row",
@@ -597,6 +687,27 @@ const styles = StyleSheet.create({
     textTransform: "uppercase",
     color: LEDGER_RECEIPT.statusText,
   },
+  statusPillDue: {
+    backgroundColor: Theme.negativeMuted,
+    borderColor: "rgba(220,38,38,0.28)",
+  },
+  statusPillDueText: {
+    color: Theme.teslaRed,
+  },
+  statusPillOk: {
+    backgroundColor: Theme.driverEmeraldMuted,
+    borderColor: Theme.driverEmeraldBorderSoft,
+  },
+  statusPillOkText: {
+    color: Theme.driverEmeraldDark,
+  },
+  typePill: {
+    backgroundColor: LEDGER_RECEIPT.typeTagBg,
+    borderColor: LEDGER_RECEIPT.typeTagBorder,
+  },
+  typePillText: {
+    color: LEDGER_RECEIPT.typeTagText,
+  },
   headline: {
     fontSize: 13,
     fontWeight: "600",
@@ -698,55 +809,69 @@ const styles = StyleSheet.create({
     paddingTop: 0,
     width: "100%",
     alignSelf: "stretch",
+    zIndex: 3,
+    elevation: 4,
+    position: "relative",
   },
   actionsToolbar: {
     flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "stretch",
-    gap: 0,
+    flexWrap: "nowrap",
+    alignItems: "center",
+    gap: 4,
     width: "100%",
     alignSelf: "stretch",
-    backgroundColor: LEDGER_RECEIPT.detailBg,
-    borderRadius: 0,
-    overflow: "hidden",
+    backgroundColor: Theme.surface,
+    paddingHorizontal: 8,
+    paddingVertical: 8,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: "rgba(148,163,184,0.28)",
+    borderTopColor: LEDGER_RECEIPT.border,
+    zIndex: 3,
   },
   toolbarBtn: {
-    flexGrow: 0,
-    flexShrink: 0,
-    flexBasis: "50%",
-    width: "50%",
-    minWidth: "50%",
-    maxWidth: "50%",
-    minHeight: 52,
-    borderRadius: 0,
-    borderWidth: 0,
-    borderRightWidth: StyleSheet.hairlineWidth,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderColor: "rgba(148,163,184,0.22)",
-    backgroundColor: "transparent",
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 0,
+    minWidth: 0,
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
+    zIndex: 4,
+  },
+  toolbarInner: {
+    width: "100%",
+    minHeight: 44,
     alignItems: "center",
     justifyContent: "center",
     gap: 3,
-    paddingHorizontal: 6,
-    paddingVertical: 10,
+    paddingVertical: 6,
+    paddingHorizontal: 4,
+    borderRadius: 10,
   },
-  toolbarBtnPrimary: {
+  toolbarInnerPrimary: {
     backgroundColor: LEDGER_RECEIPT.primaryBtn,
-    borderColor: LEDGER_RECEIPT.primaryBtn,
+  },
+  toolbarIconWell: {
+    width: 22,
+    height: 22,
+    borderRadius: 7,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: Theme.cardWhite,
+  },
+  toolbarIconWellPrimary: {
+    backgroundColor: "rgba(255,255,255,0.12)",
   },
   toolbarBtnText: {
-    fontSize: 9,
-    fontWeight: "700",
+    fontSize: 8,
+    fontWeight: "600",
     letterSpacing: 0.15,
     color: LEDGER_RECEIPT.subtle,
     textAlign: "center",
   },
   toolbarBtnTextPrimary: {
-    fontSize: 9,
-    fontWeight: "800",
-    letterSpacing: 0.25,
+    fontSize: 8,
+    fontWeight: "700",
+    letterSpacing: 0.2,
     color: LEDGER_RECEIPT.primaryBtnText,
     textAlign: "center",
     textTransform: "uppercase",

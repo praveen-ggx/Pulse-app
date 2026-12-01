@@ -382,6 +382,7 @@ export function TripPhoneAssignmentWizard({
     organizationId,
     driverAssignOrgId,
     currentDriverPhone: resolvedActiveDriverPhone,
+    tripDriverId: trip.driver_id,
     enabled:
       visible &&
       !otpReveal &&
@@ -391,6 +392,13 @@ export function TripPhoneAssignmentWizard({
 
   const tripLabel = getTripDisplayNumber(trip);
   const driverIsActive = tripDriverIsActive(trip.status);
+  /** Same phone as the driver already on this trip — never treat as "busy elsewhere". */
+  const editingCurrentDriver = isEditingCurrentTripDriver({
+    tripDriverId: trip.driver_id,
+    phone: driverPhone,
+    currentDriverPhone: resolvedActiveDriverPhone,
+  });
+  const blockedByOtherTrip = lookup.inTrip && !editingCurrentDriver;
 
   useEffect(() => {
     if (!visible) {
@@ -473,16 +481,31 @@ export function TripPhoneAssignmentWizard({
 
   /** If assigned phone arrives after open (async profile), backfill empty Edit field. */
   useEffect(() => {
-    if (!visible || !isReassign) return;
+    if (!visible || !isReassign || driverAction === "SWAP") return;
     if (driverPhone.trim()) return;
     if (!resolvedActiveDriverPhone.trim()) return;
     onDriverPhoneChange(formatMobileNumber(resolvedActiveDriverPhone));
   }, [
     visible,
     isReassign,
+    driverAction,
     resolvedActiveDriverPhone,
     driverPhone,
     onDriverPhoneChange,
+  ]);
+
+  useEffect(() => {
+    if (driverAction !== "SWAP" || driverNameManual || !lookup.phoneComplete) return;
+    const suggested = lookup.suggestedName?.trim();
+    if (!suggested || driverName.trim() === suggested) return;
+    onDriverNameChange(suggested);
+  }, [
+    driverAction,
+    driverNameManual,
+    lookup.phoneComplete,
+    lookup.suggestedName,
+    driverName,
+    onDriverNameChange,
   ]);
 
   useEffect(() => {
@@ -507,7 +530,7 @@ export function TripPhoneAssignmentWizard({
       vehiclePlate,
       phoneComplete: skipDriverSteps ? true : lookup.phoneComplete,
       phoneLookupLoading: skipDriverSteps ? false : lookup.loading,
-      phoneInTrip: skipDriverSteps ? false : lookup.inTrip,
+      phoneInTrip: skipDriverSteps ? false : blockedByOtherTrip,
       phoneMatches: skipDriverSteps ? [] : lookup.matches,
       selectedMatchUserId: skipDriverSteps ? null : lookup.selectedUserId,
       vehicleRequired: effectiveVehicleRequired,
@@ -523,7 +546,7 @@ export function TripPhoneAssignmentWizard({
       vehiclePlate,
       lookup.phoneComplete,
       lookup.loading,
-      lookup.inTrip,
+      blockedByOtherTrip,
       lookup.matches,
       lookup.selectedUserId,
       effectiveVehicleRequired,
@@ -669,8 +692,10 @@ export function TripPhoneAssignmentWizard({
 
   const submitBlockedHint = useMemo((): string | null => {
     if (saving) return null;
-    if (lookup.loading) return "Checking driver availability…";
-    if (lookup.inTrip) {
+    if (lookup.loading && !editingCurrentDriver) {
+      return "Checking driver availability…";
+    }
+    if (blockedByOtherTrip) {
       return `This driver is on ${lookup.busyTripLabel ?? "another active trip"} — use another number.`;
     }
     if (lookup.lookupError) return lookup.lookupError;
@@ -697,7 +722,8 @@ export function TripPhoneAssignmentWizard({
   }, [
     saving,
     lookup.loading,
-    lookup.inTrip,
+    editingCurrentDriver,
+    blockedByOtherTrip,
     lookup.busyTripLabel,
     lookup.lookupError,
     lookup.phoneComplete,
@@ -943,7 +969,17 @@ export function TripPhoneAssignmentWizard({
                 onDriverActionChange={(action) => {
                   setDriverAction(action);
                   if (action !== "PREVIEW") setReassignFocus("driver");
-                  if (action === "EDIT") editCurrentDriver();
+                  if (action === "EDIT") {
+                    setDriverNameManual(true);
+                    onDriverPhoneChange(formatMobileNumber(resolvedActiveDriverPhone));
+                    onDriverNameChange(resolvedActiveDriverName);
+                    editCurrentDriver();
+                  }
+                  if (action === "SWAP") {
+                    setDriverNameManual(false);
+                    onDriverPhoneChange("");
+                    onDriverNameChange("");
+                  }
                 }}
                 vehicleAction={vehicleAction}
                 onVehicleActionChange={(action) => {
@@ -953,54 +989,58 @@ export function TripPhoneAssignmentWizard({
                 }}
                 driverPanelBody={
                   <View style={{ gap: 12, flex: 1 }}>
-                    {windowWidth >= 720 ? (
-                      <View style={aws.sectionHintRow}>
-                        <Text style={aws.sectionHint}>Update name or phone</Text>
-                      </View>
-                    ) : null}
-                    <View
-                      style={[
-                        aws.fieldsGrid,
-                        windowWidth < 720 && aws.fieldsGridPhone,
-                      ]}
-                    >
-                      <View
-                        style={
-                          windowWidth < 720 ? aws.fieldPhone : aws.fieldHalf
-                        }
-                      >
-                        <Text style={aws.fieldLabel}>Name</Text>
+                    {driverAction === "SWAP" ? (
+                      <View style={{ gap: 8 }}>
+                        <Text style={aws.dockHint}>
+                          Enter the new number first. If it is already in the app, the name fills in.
+                        </Text>
+                        <Text style={aws.dockLabel}>Phone</Text>
                         <TextInput
-                          style={aws.input}
+                          style={aws.dockInput}
+                          value={driverPhone}
+                          onChangeText={handlePhoneChange}
+                          placeholder="Enter the new number first"
+                          placeholderTextColor={Theme.textMuted}
+                          keyboardType="phone-pad"
+                          autoComplete="off"
+                          textContentType="none"
+                          autoFocus
+                        />
+                        <Text style={aws.dockLabel}>Name</Text>
+                        <TextInput
+                          style={aws.dockInput}
                           value={driverName}
                           onChangeText={handleDriverNameChange}
-                          placeholder="Enter full name"
+                          editable={lookup.phoneComplete}
+                          placeholder={
+                            lookup.phoneComplete ? "Name for this number" : "Filled after the number"
+                          }
                           placeholderTextColor={Theme.textMuted}
                           autoCapitalize="words"
                         />
                       </View>
-                      <View
-                        style={
-                          windowWidth < 720 ? aws.fieldPhone : aws.fieldHalf
-                        }
-                      >
-                        <View style={aws.sectionHintRow}>
-                          <Text style={[aws.fieldLabel, { marginBottom: 0 }]}>
-                            Phone
+                    ) : (
+                      <View style={{ gap: 8 }}>
+                        <Text style={aws.dockLabel}>Name</Text>
+                        <TextInput
+                          style={aws.dockInput}
+                          value={driverName}
+                          onChangeText={handleDriverNameChange}
+                          placeholder="Driver name"
+                          placeholderTextColor={Theme.textMuted}
+                          autoCapitalize="words"
+                        />
+                        <Text style={aws.dockLabel}>Phone</Text>
+                        <View style={aws.dockLocked}>
+                          <Text style={aws.dockLockedText} numberOfLines={1}>
+                            {formatMobileNumber(resolvedActiveDriverPhone) || "No number on this trip"}
                           </Text>
                         </View>
-                        <TextInput
-                          style={[aws.input, { marginTop: 6 }]}
-                          value={driverPhone}
-                          onChangeText={handlePhoneChange}
-                          placeholder="10-digit mobile number"
-                          placeholderTextColor={Theme.textMuted}
-                          keyboardType="phone-pad"
-                          autoComplete="tel"
-                          textContentType="telephoneNumber"
-                        />
+                        <Text style={aws.dockHint}>
+                          Only the name changes. This phone stays on the trip.
+                        </Text>
                       </View>
-                    </View>
+                    )}
                     {lookup.matches.length > 1 ? (
                       <View style={{ gap: 8 }}>
                         <Text style={aws.fieldLabel}>Select matching profile</Text>
@@ -1036,7 +1076,7 @@ export function TripPhoneAssignmentWizard({
                         </Text>
                       </TouchableOpacity>
                     ) : null}
-                    {lookup.inTrip ? (
+                    {blockedByOtherTrip ? (
                       <Text style={styles.errorText}>
                         This driver is on {lookup.busyTripLabel ?? "another trip"}.
                       </Text>
@@ -1045,7 +1085,7 @@ export function TripPhoneAssignmentWizard({
                 }
                 vehiclePanelBody={
                   <View style={{ gap: 8 }}>
-                    <Text style={aws.fieldLabel}>Plate</Text>
+                    <Text style={aws.dockLabel}>Plate</Text>
                     <InputFormatPicker
                       options={INDIAN_VEHICLE_FORMATS}
                       value={plateFormat}
@@ -1053,7 +1093,7 @@ export function TripPhoneAssignmentWizard({
                       testID="trip-assign-plate-format"
                     />
                     <TextInput
-                      style={[aws.input, { fontWeight: "800", letterSpacing: 0.6 }]}
+                      style={[aws.dockInput, { fontWeight: "800", letterSpacing: 0.6 }]}
                       value={vehiclePlate}
                       onChangeText={handleVehicleChange}
                       placeholder={
@@ -1162,7 +1202,7 @@ export function TripPhoneAssignmentWizard({
                   const name = driverName.trim() || "This driver";
                   const phone = formatMobileNumber(driverPhone).trim();
                   const suggested = lookup.suggestedName?.trim() || "";
-                  if (lookup.inTrip) {
+                  if (blockedByOtherTrip) {
                     const other = lookup.busyTripLabel ?? "another trip";
                     setAssignConfirm({
                       title: "Driver already on a trip",
@@ -1345,9 +1385,12 @@ export function TripPhoneAssignmentWizard({
                     useSteppedWizard
                       ? !canContinue ||
                         saving ||
-                        lookup.inTrip ||
-                        (wizardStep !== "review" && lookup.loading)
-                      : !canSubmitAll || saving || lookup.inTrip || lookup.loading
+                        blockedByOtherTrip ||
+                        (wizardStep !== "review" && lookup.loading && !editingCurrentDriver)
+                      : !canSubmitAll ||
+                        saving ||
+                        blockedByOtherTrip ||
+                        (lookup.loading && !editingCurrentDriver)
                   }
                   loading={saving}
                   hint={submitBlockedHint}
@@ -1422,7 +1465,7 @@ export function TripPhoneAssignmentWizard({
                       driverPhoneLookupLoading={lookup.loading}
                       selectedDriverMatchId={lookup.selectedUserId}
                       onSelectDriverMatch={handleSelectMatch}
-                      driverPhoneInTrip={lookup.inTrip}
+                      driverPhoneInTrip={blockedByOtherTrip}
                       driverNameFromPlatform={lookup.suggestedName}
                       testIDPrefix="trip-phone-wizard"
                     />
@@ -1496,7 +1539,7 @@ export function TripPhoneAssignmentWizard({
                     driverPhoneLookupLoading={lookup.loading}
                     selectedDriverMatchId={lookup.selectedUserId}
                     onSelectDriverMatch={handleSelectMatch}
-                    driverPhoneInTrip={lookup.inTrip}
+                    driverPhoneInTrip={blockedByOtherTrip}
                     driverNameFromPlatform={lookup.suggestedName}
                     testIDPrefix="trip-phone-wizard"
                   />

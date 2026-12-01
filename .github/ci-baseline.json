@@ -1,6 +1,6 @@
 {
-  "lint": 98,
-  "typecheck": 344,
-  "cycles": 94,
+  "lint": 100,
+  "typecheck": 347,
+  "cycles": 98,
   "lib-files": 178
 }

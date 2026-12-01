@@ -130,7 +130,16 @@ export function PartyAvatar({
   const { failed: imageFailed, onError: onImageError } =
     useFailedImageUriGuard(candidateUri);
 
-  if (shouldUseOfflinePartyRoleAvatar(isIntegrated, entityType)) {
+  const hasFaceOrPhoto =
+    Boolean(candidateUri) ||
+    awaitingSignedPhoto ||
+    Boolean((organizationAvatarSeed ?? "").trim()) ||
+    Boolean((avatarSeed ?? "").trim());
+
+  if (
+    shouldUseOfflinePartyRoleAvatar(isIntegrated, entityType) &&
+    !hasFaceOrPhoto
+  ) {
     const roleType = entityType as "client" | "supplier" | "driver" | "vehicle";
     const { accent, iconColor, accessibilityLabel } = offlinePartyRolePresentation(roleType);
     const Icon =

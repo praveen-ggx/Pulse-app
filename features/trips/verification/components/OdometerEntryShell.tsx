@@ -19,6 +19,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Layout from "@/constants/Layout";
 import Theme from "@/constants/Theme";
 import { ExpenseBillScanOverlay } from "@/features/trips/operations/shared/ExpenseBillScanOverlay";
+import { ReceiptCameraScreen } from "@/features/trips/operations/shared/ReceiptCameraScreen";
+import { primeReceiptCamera } from "@/features/trips/operations/shared/receiptCameraPrime";
 import { dockPaddingBottom, useKeyboardVisible } from "@/lib/hooks/useKeyboardVisible";
 
 import type { OdometerScanState } from "../odometerScan.types";
@@ -79,12 +81,17 @@ export function OdometerEntryShell({
   children,
 }: Props) {
   const insets = useSafeAreaInsets();
-  const { height: windowHeight } = useWindowDimensions();
+  const { height: windowHeight, width: windowWidth } = useWindowDimensions();
   const { keyboardVisible } = useKeyboardVisible();
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [shellHeight, setShellHeight] = useState(0);
   const pulse = useRef(new Animated.Value(0.45)).current;
-  const viewfinderHeight = Math.max(220, Math.min(340, Math.round(windowHeight * 0.38)));
-
+  const paneHeight = shellHeight > 0 ? shellHeight : Math.min(windowHeight, 760);
+  const phonePane = windowWidth < 520 || (shellHeight > 0 && shellHeight < 780);
+  const viewfinderHeight = phonePane
+    ? Math.max(156, Math.min(200, Math.round(paneHeight * 0.24)))
+    : Math.max(200, Math.min(280, Math.round(paneHeight * 0.3)));
   const hasAttachment = !!attachment.uri?.trim();
   const scanActive = scan.phase === "preparing" || scan.phase === "analyzing";
   const openPhotoPreview = () => {
@@ -95,6 +102,19 @@ export function OdometerEntryShell({
     if (!scanActive) return undefined;
     return scan.message.trim() || "Reading odometer digits…";
   }, [scan.message, scanActive]);
+
+  const openCamera = () => {
+    if (attachment.busy) return;
+    if (
+      Platform.OS === "web" &&
+      (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia)
+    ) {
+      attachment.onAttach();
+      return;
+    }
+    primeReceiptCamera();
+    setCameraOpen(true);
+  };
 
   const finderStatus = useMemo(() => {
     if (scanActive) return scan.message.trim() || "Looking for numbers...";
@@ -121,7 +141,10 @@ export function OdometerEntryShell({
       behavior={Platform.OS === "ios" ? "padding" : "height"}
       enabled={Platform.OS !== "web"}
     >
-      <View style={styles.body}>
+      <View
+        style={styles.body}
+        onLayout={(event) => setShellHeight(event.nativeEvent.layout.height)}
+      >
         <View
           style={[styles.viewfinder, { height: viewfinderHeight, paddingTop: insets.top + 6 }]}
           accessibilityLabel={`${kicker}. ${title}. ${subtitle}`}
@@ -137,16 +160,15 @@ export function OdometerEntryShell({
             <Text style={styles.backText}>Back</Text>
           </Pressable>
 
-          <View style={styles.frame}>
+          <Pressable
+            style={styles.frame}
+            onPress={hasAttachment ? openPhotoPreview : openCamera}
+            disabled={attachment.busy}
+            accessibilityRole="button"
+            accessibilityLabel={hasAttachment ? "View odometer photo" : "Open camera"}
+          >
             {hasAttachment ? (
-              <Pressable
-                style={StyleSheet.absoluteFill}
-                onPress={openPhotoPreview}
-                accessibilityRole="button"
-                accessibilityLabel="View odometer photo"
-              >
-                <Image source={{ uri: attachment.uri! }} style={styles.framePhoto} resizeMode="cover" />
-              </Pressable>
+              <Image source={{ uri: attachment.uri! }} style={styles.framePhoto} resizeMode="cover" />
             ) : null}
             <ViewfinderCorner edge="tl" />
             <ViewfinderCorner edge="tr" />
@@ -164,7 +186,10 @@ export function OdometerEntryShell({
             {hasAttachment && attachment.onRemove ? (
               <Pressable
                 style={styles.removePhoto}
-                onPress={attachment.onRemove}
+                onPress={(event) => {
+                  event.stopPropagation();
+                  attachment.onRemove?.();
+                }}
                 hitSlop={8}
                 accessibilityRole="button"
                 accessibilityLabel="Remove odometer photo"
@@ -177,24 +202,53 @@ export function OdometerEntryShell({
                 <ExpenseBillScanOverlay visible label="Reading KM" />
               </View>
             ) : null}
-          </View>
-
-          <Pressable
-            style={styles.captureBtn}
-            onPress={attachment.onAttach}
-            disabled={attachment.busy}
-            accessibilityRole="button"
-            accessibilityLabel={hasAttachment ? "Retake odometer photo" : "Click photo"}
-          >
-            {attachment.busy ? (
-              <ActivityIndicator color={Theme.textOnPrimary} size="small" />
-            ) : (
-              <Feather name="camera" size={14} color={Theme.textOnPrimary} />
-            )}
-            <Text style={styles.captureText}>
-              {attachment.busy ? (scanActive ? "Scanning…" : "Working…") : "Click Photo"}
-            </Text>
           </Pressable>
+
+          <ReceiptCameraScreen
+            visible={cameraOpen}
+            onClose={() => setCameraOpen(false)}
+            onCaptured={(captured) => {
+              if (attachment.onCaptured) {
+                attachment.onCaptured(captured);
+                return;
+              }
+              attachment.onAttach();
+            }}
+            onUnavailable={attachment.onAttach}
+            onPick={attachment.onPick ?? attachment.onAttach}
+            hint="Fit the odometer in the frame"
+          />
+
+          <View style={styles.captureRow}>
+            <Pressable
+              style={[styles.captureBtn, attachment.busy && styles.captureBtnDisabled]}
+              onPress={openCamera}
+              disabled={attachment.busy}
+              accessibilityRole="button"
+              accessibilityLabel={hasAttachment ? "Retake odometer photo" : "Click photo"}
+            >
+              {attachment.busy ? (
+                <ActivityIndicator color={Theme.textOnPrimary} size="small" />
+              ) : (
+                <Feather name="camera" size={14} color={Theme.textOnPrimary} />
+              )}
+              <Text style={styles.captureText} numberOfLines={1}>
+                {attachment.busy ? (scanActive ? "Scanning…" : "Working…") : "Click Photo"}
+              </Text>
+            </Pressable>
+            <Pressable
+              style={[styles.captureBtn, attachment.busy && styles.captureBtnDisabled]}
+              onPress={attachment.onPick ?? attachment.onAttach}
+              disabled={attachment.busy}
+              accessibilityRole="button"
+              accessibilityLabel={hasAttachment ? "Replace odometer photo" : "Attach photo"}
+            >
+              <Feather name="image" size={14} color={Theme.textOnPrimary} />
+              <Text style={styles.captureText} numberOfLines={1}>
+                Attach Photo
+              </Text>
+            </Pressable>
+          </View>
         </View>
 
         <View style={styles.keypadWrap}>
@@ -260,9 +314,15 @@ const styles = StyleSheet.create({
   keypadWrap: {
     flex: 1,
     minHeight: 0,
+    width: "100%",
+    maxWidth: 430,
+    alignSelf: "center",
   },
   footerWrap: {
     flexShrink: 0,
+    width: "100%",
+    maxWidth: 430,
+    alignSelf: "center",
     paddingTop: 6,
     paddingHorizontal: Layout.screenPaddingHorizontal,
     borderTopWidth: StyleSheet.hairlineWidth,
@@ -270,10 +330,12 @@ const styles = StyleSheet.create({
     backgroundColor: Theme.driverEmeraldWash,
   },
   viewfinder: {
+    alignSelf: "stretch",
+    width: "100%",
     backgroundColor: Theme.odometerViewfinder,
-    paddingHorizontal: 16,
-    paddingBottom: 16,
-    gap: 12,
+    paddingHorizontal: 12,
+    paddingBottom: 12,
+    gap: 8,
   },
   backBtn: {
     flexDirection: "row",
@@ -291,6 +353,7 @@ const styles = StyleSheet.create({
   frame: {
     flex: 1,
     minHeight: 120,
+    alignSelf: "stretch",
     marginHorizontal: 8,
     alignItems: "center",
     justifyContent: "center",
@@ -333,20 +396,33 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     backgroundColor: "rgba(0,0,0,0.45)",
   },
+  captureRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "stretch",
+    width: "100%",
+    flexShrink: 0,
+    gap: 8,
+  },
   captureBtn: {
-    alignSelf: "center",
+    flex: 1,
+    minWidth: 0,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
     minHeight: 40,
-    paddingHorizontal: 18,
+    paddingHorizontal: 10,
     borderRadius: 999,
     backgroundColor: "rgba(255,255,255,0.12)",
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.22)",
   },
+  captureBtnDisabled: {
+    opacity: 0.55,
+  },
   captureText: {
+    flexShrink: 1,
     color: Theme.textOnPrimary,
     fontSize: 12,
     fontWeight: "800",

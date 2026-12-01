@@ -16,7 +16,10 @@ export const LEDGER_RECEIPT = {
   statusBg: "#F1F5F9",
   statusBorder: "#CBD5E1",
   statusText: METRONIC.muted,
-  primaryBtn: Theme.primary,
-  primaryBtnText: Theme.textOnPrimary,
+  typeTagBg: Theme.driverEmeraldMuted,
+  typeTagBorder: Theme.driverEmeraldBorderSoft,
+  typeTagText: Theme.driverEmeraldDark,
+  primaryBtn: Theme.actionBtnInk,
+  primaryBtnText: Theme.buttonDarkText,
   shadow: Theme.shadow,
 } as const;

@@ -16,6 +16,8 @@ export type WizardSelectionGridItem = {
   id: string;
   name: string;
   subtitle?: string | null;
+  /** Tiny secondary line under subtitle (e.g. "+2 self"). */
+  footnote?: string | null;
   avatarUrl?: string | null;
   avatarSeed?: string | null;
   entityType?: PartyEntityType;
@@ -185,6 +187,11 @@ export function WizardSelectionGrid({
                             {meta}
                           </Text>
                         ) : null}
+                        {item.footnote?.trim() ? (
+                          <Text style={styles.partyFootnote} numberOfLines={1}>
+                            {item.footnote.trim()}
+                          </Text>
+                        ) : null}
                       </View>
                     ) : (
                       <>
@@ -207,6 +214,11 @@ export function WizardSelectionGrid({
                             numberOfLines={1}
                           >
                             {meta}
+                          </Text>
+                        ) : null}
+                        {item.footnote?.trim() ? (
+                          <Text style={styles.partyFootnote} numberOfLines={1}>
+                            {item.footnote.trim()}
                           </Text>
                         ) : null}
                       </>

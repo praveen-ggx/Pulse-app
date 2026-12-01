@@ -234,7 +234,8 @@ export function NetworkPartyHubListCard({
 
   if (mobileGrid) {
     const cardPressHandler = onOpenProfile ?? onPressCard;
-    const gridAvatarSize = chatHubTile ? 56 : 52;
+    const compactDirectory = chatHubTile && width < SPLIT_STACK_BREAKPOINT;
+    const gridAvatarSize = chatHubTile ? (compactDirectory ? 40 : 56) : 44;
     const accent = partyAccentFromEntityType(entityType);
     const roleHandle =
       entityType === "supplier"
@@ -253,18 +254,26 @@ export function NetworkPartyHubListCard({
         <View
           style={[
             networkHubListCardChromeStyles.cardMobileGrid,
+            compactDirectory && networkHubListCardChromeStyles.cardMobileGridCompact,
             styles.cardGridTile,
             chatHubTile ? styles.directoryTile : null,
+            compactDirectory ? styles.directoryTileCompact : null,
           ]}
         >
           <View
             style={[
               styles.gridTileAvatarCol,
               chatHubTile && styles.directoryAvatarCol,
+              compactDirectory && styles.directoryAvatarColCompact,
             ]}
           >
             {chatHubTile ? (
-              <View style={styles.directoryAvatarWrap}>
+              <View
+                style={[
+                  styles.directoryAvatarWrap,
+                  compactDirectory && styles.directoryAvatarWrapCompact,
+                ]}
+              >
                 <PartyAvatar
                   name={displayName}
                   initialsColorSeed={partyId}
@@ -300,17 +309,30 @@ export function NetworkPartyHubListCard({
             <>
               <View style={styles.directoryNameRow}>
                 <Text
-                  style={styles.directoryName}
+                  style={[
+                    styles.directoryName,
+                    compactDirectory && styles.directoryNameCompact,
+                  ]}
                   numberOfLines={1}
                   ellipsizeMode="tail"
                 >
                   {displayName}
                 </Text>
                 {showVerified ? (
-                  <BadgeCheck size={13} color={Theme.analyticsHeroBg} strokeWidth={2.4} />
+                  <BadgeCheck
+                    size={compactDirectory ? 11 : 13}
+                    color={Theme.analyticsHeroBg}
+                    strokeWidth={2.4}
+                  />
                 ) : null}
               </View>
-              <Text style={styles.directoryHandle} numberOfLines={1}>
+              <Text
+                style={[
+                  styles.directoryHandle,
+                  compactDirectory && styles.directoryHandleCompact,
+                ]}
+                numberOfLines={1}
+              >
                 {roleHandle}
               </Text>
             </>

@@ -20,7 +20,7 @@ export type DriverOperatingModeKind =
 
 export type DriverOperatingMode = {
   mode: DriverOperatingModeKind;
-  dcoStatus: 'NONE' | 'PENDING' | 'APPROVED' | 'REJECTED' | 'SUSPENDED';
+  dcoStatus: 'NONE' | 'PENDING' | 'DOCS_APPROVED' | 'APPROVED' | 'REJECTED' | 'SUSPENDED';
   isEmployeeDriver: boolean;
   hasActiveVehicle: boolean;
   marketplaceAllowed: boolean;
@@ -37,6 +37,7 @@ const MODES: readonly DriverOperatingModeKind[] = [
 const DCO_STATUSES: readonly DriverOperatingMode['dcoStatus'][] = [
   'NONE',
   'PENDING',
+  'DOCS_APPROVED',
   'APPROVED',
   'REJECTED',
   'SUSPENDED',
@@ -128,11 +129,12 @@ export function canAttributeToEmployer(m: DriverOperatingMode): boolean {
 
 /**
  * Wallet primary book tab / header label — terminology only, not a destination change.
- * DCO Self → "Self"; independent DRIVER → "Receivables"; fleet employee → "Fleet".
+ * Indie driver AR book → "Direct". DCO Self book label stays "Self"
+ * so DCO product language is unchanged. Fleet employee → "Fleet".
  */
 export function driverWalletBookTabLabel(m: DriverOperatingMode): string {
   if (canManageDcoSelfBook(m)) return 'Self';
-  if (canManageIndieBook(m)) return 'Receivables';
+  if (canManageIndieBook(m)) return 'Direct';
   return 'Fleet';
 }
 
@@ -229,11 +231,39 @@ export function driverHistoryLane(
   return 'offline';
 }
 
-/** Card chip: DCO sees Offline / Marketplace; employee sees Offline / Fleet. */
-export function driverHistoryLaneLabel(lane: DriverHistoryLane): string {
-  if (lane === "marketplace") return "Marketplace trip";
-  if (lane === "fleet") return "Fleet trip";
-  return "Offline trip";
+/**
+ * NON-DCO history labels. Internal lane ids stay `fleet` | `offline` | `marketplace`.
+ * `offline` = shipper relationship (not employer fleet, not driver-initiated).
+ * Marketplace is a commercial category chip, not a fourth assignment authority.
+ * DCO keeps prior chip words so this rename does not retitle DCO history.
+ */
+export function driverHistoryLaneLabel(
+  lane: DriverHistoryLane,
+  isDco = false,
+): string {
+  if (isDco) {
+    if (lane === "marketplace") return "Marketplace trip";
+    if (lane === "fleet") return "Fleet trip";
+    return "Offline trip";
+  }
+  if (lane === "marketplace") return "Shipper-Assigned · Marketplace";
+  if (lane === "fleet") return "Fleet Trip";
+  return "Shipper-Assigned";
+}
+
+/** Short History tab titles. Pass isDco so DCO chips stay unchanged. */
+export function driverHistoryTabLabel(
+  tab: DriverHistoryTabId,
+  isDco = false,
+): string {
+  if (isDco) {
+    if (tab === "marketplace") return "Marketplace";
+    if (tab === "fleet") return "Fleet";
+    return "Offline";
+  }
+  if (tab === "marketplace") return "Marketplace";
+  if (tab === "fleet") return "Fleet Trips";
+  return "Shipper-Assigned";
 }
 
 export function driverHistoryTabsForMode(isDco: boolean): readonly DriverHistoryTabId[] {

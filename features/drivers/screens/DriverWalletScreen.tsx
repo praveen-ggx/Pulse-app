@@ -1,22 +1,46 @@
 import { DriverHeader } from '@/components/driver/DriverHeader';
+import {
+  HubMobileUnderlineTab,
+  hubMobileChromeStyles as hubChrome,
+} from '@/components/hub';
 import { driverTabBarBottomPad } from '@/components/driver/driverTabBarInsets';
 import { PartySpeedDialFab, type PartySpeedDialAction } from '@/components/PartySpeedDialFab';
 import { SearchBar } from '@/components/SearchBar';
 import { DriverWalletEarningsPanel } from '@/features/drivers/components/DriverWalletEarningsPanel';
 import { DriverSelfLedgerPanel } from '@/features/drivers/components/DriverSelfLedgerPanel';
 import { DriverSelfReceivablesPanel } from '@/features/drivers/components/DriverSelfReceivablesPanel';
+import { DriverLogOfflineTripSheet } from '@/features/drivers/components/DriverLogOfflineTripSheet';
+import { DriverMemoBillSheet } from '@/features/drivers/components/DriverMemoBillSheet';
 import { DriverPreDcoFleetHistoryView } from '@/features/drivers/components/DriverPreDcoFleetHistoryView';
+import { isSelfAccountingTrip } from '@/features/drivers/utils/dcoTripPartyTag.util';
+import {
+  applyMemoBillToNotes,
+  normalizeTripDateYmd,
+  tripDateYmdToIso,
+  type DriverMemoBillExtras,
+} from '@/features/drivers/utils/driverMemoBill.util';
 import {
   buildDriverPartyReceivables,
   preferPartyDisplayName,
   summarizeDriverPartyReceivables,
+  tripReceivablePartyName,
 } from '@/features/drivers/utils/driverPartyReceivables.util';
-import { driverWalletTripEarnings } from '@/features/drivers/utils/driverWalletEarnings.util';
+import { selfManagedTripPnlFromTrip } from '@/features/drivers/utils/selfManagedTripReceipt.util';
+import {
+  driverWalletTripRevenue,
+  receivedAmountForTrip,
+} from '@/features/drivers/utils/driverWalletEarnings.util';
 import {
   publishSelectableShippers,
   selectableShippersFromReceivables,
 } from '@/features/drivers/utils/driverSelectableParties.util';
 import { listDriverTripExpensesByTripIds } from '@/features/drivers/services/driverTripExpenses.service';
+import {
+  listSelfAccountingTripsForUser,
+  mergeTripsWithSelfAccountingTips,
+  saveDriverSelfMemoBill,
+} from '@/features/drivers/services/driverOfflinePaymentTrip.service';
+import type { TripRow } from '@/features/trips/services/trips.service';
 import { useCoalescedLoader, type CoalescedRunScope } from '@/features/drivers/hooks/useCoalescedLoader';
 import {
   listDriverBookCollections,
@@ -47,7 +71,9 @@ import { useDriverAvatar } from '@/contexts/DriverAvatarContext';
 import { useDriverTheme, useDriverThemeColors } from '@/contexts/DriverThemeContext';
 import { useDriverAvatarUri } from '@/lib/avatarUpload';
 import { driverWalletBookTabLabel } from '@/features/drivers/domain/driverOperatingMode';
+import { driverTripCardKindLabel } from '@/features/drivers/domain/driverTripDimensions';
 import { useDriverOperatingModeQuery } from '@/lib/queries/useDriverOperatingModeQuery';
+import { showAppAlert } from '@/lib/appAlert';
 import { confirmDialog } from '@/lib/confirmDialog';
 import {
   buildFleetDisconnectConfirmMessage,
@@ -83,6 +109,7 @@ import { buildDriverInviteSalaryLines } from '@/features/drivers/utils/driverInv
 import { usePreventScreenCapture } from '@/lib/usePreventScreenCapture';
 import { useLayoutInsets } from '@/lib/layoutInsets';
 import { ROUTES } from '@/lib/routes';
+import { pushDriverTripExpense } from '@/features/trips/operations/shared/driverExpenseCategoryNav.util';
 import * as driversService from '@/features/drivers/services/drivers.service';
 import * as salaryRequestsService from '@/features/drivers/services/salaryRequests.service';
 import * as tripsService from '@/features/trips/services/trips.service';
@@ -126,6 +153,11 @@ const isAndroid = Platform.OS === 'android';
 function isCompleted(status: string) {
   const s = (status || '').toLowerCase();
   return s === 'completed' || s === 'delivered' || s === 'done';
+}
+
+function isCancelledTripStatus(status: string) {
+  const s = (status || '').toLowerCase();
+  return s === 'cancelled' || s === 'canceled' || s === 'rejected' || s === 'deleted';
 }
 
 /** Trip earnings for driver: 0 for aggregate (offline payment), else driver_commission / commission% of client_price / 10% supplier_rate. */
@@ -222,6 +254,7 @@ export default function DriverWalletScreen() {
     isDco,
     canManageIndieBook,
     canManageDcoSelfBook,
+    canManageOwnerVehicles,
     canTagOfflineParty,
     operatingMode,
     invalidate: invalidateOperatingMode,
@@ -261,13 +294,31 @@ export default function DriverWalletScreen() {
   const [earningsPdfSharingTripId, setEarningsPdfSharingTripId] = useState<string | null>(null);
   const [claimAllLoading, setClaimAllLoading] = useState(false);
   const [formerFleetHistoryOpen, setFormerFleetHistoryOpen] = useState(false);
+  const [logOfflineTripOpen, setLogOfflineTripOpen] = useState(false);
+  const [editSelfTrip, setEditSelfTrip] = useState<TripRow | null>(null);
+  const [memoTrip, setMemoTrip] = useState<TripRow | null>(null);
+  const [memoVehicleTypeFallback, setMemoVehicleTypeFallback] = useState<
+    string | null
+  >(null);
+  const [memoVehiclePresets, setMemoVehiclePresets] = useState<string[]>([]);
 
-  const [mainTab, setMainTab] = useState<'fleet' | 'cash' | 'earnings'>('fleet');
+  /** Top-level: Earnings | Fleet | Transactions. */
+  const [mainTab, setMainTab] = useState<'earnings' | 'fleet' | 'cash'>('earnings');
+  /** Under Earnings: Sales first, then Balance (Direct book). */
+  const [earningsSubTab, setEarningsSubTab] = useState<'balance' | 'sales'>('sales');
   const walletParams = useLocalSearchParams<{ tab?: string }>();
   useEffect(() => {
     const tab = typeof walletParams.tab === 'string' ? walletParams.tab : walletParams.tab?.[0];
-    if (tab === 'self' || tab === 'fleet' || tab === 'cash' || tab === 'earnings') {
-      setMainTab(tab === 'self' ? 'fleet' : tab);
+    if (tab === 'fleet') {
+      setMainTab('fleet');
+    } else if (tab === 'self' || tab === 'balance') {
+      setMainTab('earnings');
+      setEarningsSubTab('balance');
+    } else if (tab === 'earnings' || tab === 'sales') {
+      setMainTab('earnings');
+      setEarningsSubTab('sales');
+    } else if (tab === 'cash') {
+      setMainTab('cash');
     } else if (tab === 'trips') {
       router.replace('/(driver)/trip-history' as Parameters<typeof router.replace>[0]);
     }
@@ -343,11 +394,17 @@ export default function DriverWalletScreen() {
       if (!commit(() => setLinkedDrivers(drivers))) return;
 
       if (drivers.length === 0) {
+        const selfOnly = await listSelfAccountingTripsForUser(profile.uid);
+        const [receivedByTrip, collections] = await Promise.all([
+          receivedByTripFromDriverBooks(),
+          listDriverBookCollections(),
+        ]);
         if (!commit(() => {
+          setTrips(selfOnly.trips ?? []);
           setSalaryRequests([]);
           setTripExpenses([]);
-          setBookReceivedByTripId({});
-          setBookCollections([]);
+          setBookReceivedByTripId(receivedByTrip);
+          setBookCollections(collections);
           setLoading(false);
           initialLoadDoneRef.current = true;
           isRefreshingRef.current = false;
@@ -360,15 +417,20 @@ export default function DriverWalletScreen() {
       const driverIds = drivers.map((d) => d.id);
 
       // Fire all remaining fetches in parallel — no waterfall
-      const [invRes, tRes, ledgerRes, salaryReqRes] = await Promise.all([
+      const [invRes, tRes, selfTipsRes, ledgerRes, salaryReqRes] = await Promise.all([
         driversService.getDriverInvitesReceived(),
         tripsService.getDriverUiTripsByDriverIds(driverIds),
+        listSelfAccountingTripsForUser(profile.uid),
         driversService.getDriverLedgerByDriverIds(driverIds),
         salaryRequestsService.getSalaryRequestsByDriverIds(driverIds),
       ]);
+      const mergedTrips = mergeTripsWithSelfAccountingTips(
+        tRes.trips ?? [],
+        selfTipsRes.trips ?? [],
+      );
       if (!commit(() => {
         setInvites(invRes.invites ?? []);
-        setTrips(tRes.trips ?? []);
+        setTrips(mergedTrips);
         setLedgerEntries(ledgerRes.entries ?? []);
       })) return;
       const [receivedByTrip, collections] = await Promise.all([
@@ -381,7 +443,7 @@ export default function DriverWalletScreen() {
         setSalaryRequests(salaryReqRes.requests ?? []);
       })) return;
       const expenseRes = await listDriverTripExpensesByTripIds(
-        (tRes.trips ?? []).map((trip) => trip.id),
+        mergedTrips.map((trip) => trip.id),
       );
       if (!commit(() => setTripExpenses(expenseRes.entries ?? []))) return;
       commit(() => {
@@ -509,9 +571,21 @@ export default function DriverWalletScreen() {
   useEffect(() => {
     publishSelectableShippers(selectableShippersFromReceivables(selfPartyReceivables));
   }, [selfPartyReceivables]);
+  const offlineTripBook = canManageDcoSelfBook
+    ? ('dco_self' as const)
+    : canManageIndieBook
+      ? ('driver_indie' as const)
+      : null;
+  const offlineTripDriver = useMemo(() => {
+    // Prefer a real fleet/personal drivers row. Never pass tracking_only stubs —
+    // offline tip create resolves workspace org without them.
+    const roster = linkedDrivers.filter((d) => d.tracking_only !== true);
+    const pool = roster.length > 0 ? roster : [];
+    return pool.find((d) => !d.left_at) ?? pool[0] ?? null;
+  }, [linkedDrivers]);
   const addClientPartyActions = useMemo((): PartySpeedDialAction[] => {
     if (!canTagOfflineParty) return [];
-    return [
+    const actions: PartySpeedDialAction[] = [
       {
         id: 'customers',
         label: 'Add client',
@@ -520,7 +594,23 @@ export default function DriverWalletScreen() {
         onPress: () => router.push(ROUTES.driverAddClient() as never),
       },
     ];
-  }, [canTagOfflineParty, router]);
+    if (offlineTripBook) {
+      actions.unshift({
+        id: 'trips',
+        label: canManageIndieBook && !canManageDcoSelfBook ? 'Self-Managed' : 'Add trip',
+        icon: 'truck',
+        accessibilityLabel:
+          canManageIndieBook && !canManageDcoSelfBook
+            ? 'Add Self-Managed trip'
+            : 'Add trip',
+        onPress: () => {
+          setEditSelfTrip(null);
+          setLogOfflineTripOpen(true);
+        },
+      });
+    }
+    return actions;
+  }, [canTagOfflineParty, offlineTripBook, router]);
 
   const sortedLedgerEntries = useMemo(() => {
     return [...ledgerEntries].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
@@ -580,28 +670,42 @@ export default function DriverWalletScreen() {
   );
 
   /**
-   * Earnings for a trip. Fleet employment uses the agreed payout. Other trips use
-   * the driver's own tagged billed amount, else the org-scoped earnings figure.
-   * Never client_price, and never a broker's copy of an awarded load.
+   * Driver yield for a trip. Fleet uses agreed payout. Self-managed uses tagged
+   * billed. Never shipper client_price.
    */
-  const earningsAmountForTrip = useCallback(
+  const earningsRevenueForTrip = useCallback(
     (t: tripsService.TripRow) =>
-      driverWalletTripEarnings(t, {
-        isFleetDispatched: isFleetDispatchedTrip(t),
-        hasAgreedPayoutTerms: hasAgreedPayoutTermsForTrip(t),
-        payoutTerms: payoutTermsForTrip(t),
-        driverOrgIds,
-      }),
-    [driverOrgIds, hasAgreedPayoutTermsForTrip, isFleetDispatchedTrip, payoutTermsForTrip],
+      driverWalletTripRevenue(
+        t,
+        {
+          isFleetDispatched: isFleetDispatchedTrip(t),
+          hasAgreedPayoutTerms: hasAgreedPayoutTermsForTrip(t),
+          payoutTerms: payoutTermsForTrip(t),
+          driverOrgIds,
+        },
+        receivedAmountForTrip(receivedByTripId, t.id),
+      ),
+    [
+      driverOrgIds,
+      hasAgreedPayoutTermsForTrip,
+      isFleetDispatchedTrip,
+      payoutTermsForTrip,
+      receivedByTripId,
+    ],
   );
 
-  const earningsTripHasAmount = useCallback(
-    (t: tripsService.TripRow) =>
-      isFleetDispatchedTrip(t)
-        ? hasAgreedPayoutTermsForTrip(t)
-        : earningsAmountForTrip(t) > 0 || (receivedByTripId[t.id] ?? 0) > 0,
-    [earningsAmountForTrip, hasAgreedPayoutTermsForTrip, isFleetDispatchedTrip, receivedByTripId],
-  );
+  const earningsListTrips = useMemo(() => {
+    const list = trips.filter((t) => !isCancelledTripStatus(t.status));
+    return [...list].sort((a, b) => {
+      const da = new Date(
+        a.completed_at ?? a.pickup_date ?? a.updated_at ?? a.created_at,
+      ).getTime();
+      const db = new Date(
+        b.completed_at ?? b.pickup_date ?? b.updated_at ?? b.created_at,
+      ).getTime();
+      return db - da;
+    });
+  }, [trips]);
 
   const receivedLedgerEntries = useMemo(() => {
     // Settlement credits only (used for "received"/"settled" UI).
@@ -1950,7 +2054,7 @@ export default function DriverWalletScreen() {
         (trip.organization_name?.trim() || null);
       const provider = isFleetOwnerTrip
         ? (fleetOrgName ?? assigningOrgName ?? 'Fleet')
-        : (fleetOrgName ?? assigningOrgName ?? 'Direct trip');
+        : (fleetOrgName ?? assigningOrgName ?? 'Assigned Trip');
 
       const view = buildDriverTripSettlementView({
         trip,
@@ -2684,6 +2788,97 @@ export default function DriverWalletScreen() {
     return map;
   }, [trips]);
 
+  const spentByTripId = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const row of tripExpenses) {
+      const id = String(row.tripId ?? '').trim();
+      if (!id) continue;
+      map[id] = (map[id] ?? 0) + Math.max(0, Math.round(Number(row.amount) || 0));
+    }
+    return map;
+  }, [tripExpenses]);
+
+  const openSelfTripReceipt = useCallback(
+    (tripId: string) => {
+      const trip = trips.find((row) => String(row.id) === String(tripId));
+      if (!trip) {
+        router.push(`/driver-trip/${tripId}` as never);
+        return;
+      }
+      const received = Math.max(0, Math.round(Number(receivedByTripId[trip.id] ?? 0) || 0));
+      const expenses = Math.max(0, Math.round(Number(spentByTripId[trip.id] ?? 0) || 0));
+      const pnl = selfManagedTripPnlFromTrip(trip, received, expenses);
+      const partyName =
+        tripReceivablePartyName(trip) ||
+        String(trip.client_name ?? "").trim() ||
+        "Party";
+      const tripNo = getDriverTripDisplayNumber(trip, driverTripNumberById);
+      const from = String(trip.pickup_area ?? "").trim();
+      const to = String(trip.drop_location ?? "").trim();
+      const route = [from, to].filter(Boolean).join(" → ");
+      const due = pnl.due;
+      const kind = driverTripCardKindLabel(trip, isFleetDispatchedTrip(trip));
+
+      setLedgerReceiptPreview({
+        statusLabel: due > 0 ? "Due" : "Settled",
+        tags: kind ? [kind] : ["Self-Managed"],
+        title: due > 0 ? "Outstanding" : "Trip P&L",
+        amount: due > 0 ? due : pnl.received > 0 ? pnl.received : pnl.sales,
+        isIn: due <= 0 && pnl.received > 0,
+        partyAvatar: {
+          name: partyName,
+          entityType: "client",
+          initialsColorSeed: trip.client_id ?? trip.organization_id ?? trip.id,
+        },
+        financeSnapshot: {
+          sales: pnl.sales,
+          received: pnl.received,
+          expenses: pnl.expenses,
+          margin: pnl.margin,
+        },
+        details: buildDriverLedgerReceiptDetails({
+          paymentDateRaw: trip.completed_at ?? trip.pickup_date ?? trip.created_at,
+          partyName,
+          tripDisplay: tripNo,
+          route,
+          dateLabel: "Trip date",
+          category: kind || "Self-Managed",
+        }),
+        heroAnimation: false,
+        tripAction: {
+          label: "Log expense",
+          onPress: () => {
+            pushDriverTripExpense(router, trip.id);
+          },
+        },
+        primaryAction:
+          due > 0
+            ? {
+                label: "Capture",
+                onPress: () => {
+                  router.push(
+                    ROUTES.driverCapturePayment({
+                      tripId: trip.id,
+                      due,
+                      lane: "shipper",
+                      partyName,
+                    }) as never,
+                  );
+                },
+              }
+            : undefined,
+      });
+    },
+    [
+      driverTripNumberById,
+      isFleetDispatchedTrip,
+      receivedByTripId,
+      router,
+      spentByTripId,
+      trips,
+    ],
+  );
+
   const walletTransactions = useMemo(
     () =>
       buildDriverWalletTransactions({
@@ -2829,6 +3024,109 @@ export default function DriverWalletScreen() {
     [],
   );
 
+  const openSelfTipComposer = useCallback(() => {
+    setEditSelfTrip(null);
+    setLogOfflineTripOpen(true);
+  }, []);
+
+  const openSelfTipEditor = useCallback((trip: TripRow) => {
+    setEditSelfTrip(trip);
+    setLogOfflineTripOpen(true);
+  }, []);
+
+  const deleteSelfTip = useCallback(
+    async (trip: TripRow) => {
+      if (!canTagOfflineParty || !profile?.uid) return;
+      const { deleteDriverSelfAccountingTrip } = await import(
+        '@/features/drivers/services/driverOfflinePaymentTrip.service'
+      );
+      const ok = await confirmDialog({
+        title:
+          canManageIndieBook && !canManageDcoSelfBook
+            ? 'Delete Self-Managed trip?'
+            : 'Delete Self tip?',
+        message:
+          canManageIndieBook && !canManageDcoSelfBook
+            ? 'Removes this Self-Managed trip from your receivables. Collected amounts are not reversed here.'
+            : 'Removes this Self tip from your book. Collected receivables are not reversed here.',
+        confirmLabel: 'Delete',
+        cancelLabel: 'Keep',
+        destructive: true,
+      });
+      if (!ok) return;
+      const res = await deleteDriverSelfAccountingTrip({
+        tripId: trip.id,
+        userId: profile.uid,
+      });
+      if (res.error) {
+        showAppAlert('Could not delete', res.error.message);
+        return;
+      }
+      setTrips((prev) => prev.filter((t) => t.id !== trip.id));
+      requestWalletRefresh({ force: true });
+    },
+    [canTagOfflineParty, profile?.uid, requestWalletRefresh],
+  );
+
+  const openSelfTipMemo = useCallback(
+    (trip: TripRow) => {
+      // Always open the memo sheet — never the Add party / tip wizard.
+      setMemoVehicleTypeFallback(null);
+      setMemoVehiclePresets([]);
+      setMemoTrip(trip);
+      void (async () => {
+        try {
+          if (canManageOwnerVehicles && profile?.uid) {
+            const { listOwnerVehicles, ownerVehicleMemoLabel } = await import(
+              '@/features/driver/services/ownerVehicles.service'
+            );
+            const res = await listOwnerVehicles(profile.uid);
+            const rows = (res.vehicles ?? []).filter((v) => !v.deleted_at);
+            const active = rows.filter((v) => v.status === 'active');
+            const pool = active.length > 0 ? active : rows;
+            const labels = pool.map((v) => ownerVehicleMemoLabel(v)).filter(Boolean);
+            const preferredId = String(
+              (trip as { owner_vehicle_id?: string | null }).owner_vehicle_id ?? '',
+            ).trim();
+            const preferred =
+              pool.find((v) => v.id === preferredId) ?? pool[0] ?? null;
+            setMemoVehiclePresets(labels);
+            if (preferred) {
+              setMemoVehicleTypeFallback(ownerVehicleMemoLabel(preferred));
+            } else if (labels[0]) {
+              setMemoVehicleTypeFallback(labels[0]);
+            }
+            return;
+          }
+
+          // Non-DCO / indie: fleet assigned vehicle as memo fallback.
+          const active =
+            linkedDrivers.find((d) => !d.left_at) ?? linkedDrivers[0] ?? null;
+          const vehicleId = String(active?.assigned_vehicle_id ?? '').trim();
+          const orgId = String(active?.organization_id ?? '').trim();
+          if (!vehicleId || !orgId) return;
+          const { getVehicleById } = await import(
+            '@/features/vehicles/services/vehicles.service'
+          );
+          const res = await getVehicleById(orgId, vehicleId);
+          const type = String(res.vehicle?.vehicle_type ?? '').trim();
+          const number = String(res.vehicle?.vehicle_number ?? '').trim();
+          const label =
+            type && number ? `${type} · ${number}` : type || number;
+          if (label) {
+            setMemoVehicleTypeFallback(label);
+            setMemoVehiclePresets([label]);
+          }
+        } catch {
+          // optional vehicle preset only
+        }
+      })();
+    },
+    [canManageOwnerVehicles, linkedDrivers, profile?.uid],
+  );
+
+  const showSelfBookLedger = canManageDcoSelfBook || canManageIndieBook;
+
   if (loading) {
     return (
       <View style={[styles.loadingWrap, { paddingTop: insets.top, backgroundColor: colors.background }]}>
@@ -2893,29 +3191,6 @@ export default function DriverWalletScreen() {
         <TouchableOpacity
           style={[
             styles.mainTab,
-            mainTab === 'fleet' && [
-              styles.mainTabActive,
-              { backgroundColor: colors.surface, borderColor: isDark ? colors.borderSubtle : colors.border },
-            ],
-          ]}
-          onPress={() => setMainTab('fleet')}
-          activeOpacity={0.92}
-        >
-          <FontAwesome
-            name={canManageDcoSelfBook || canManageIndieBook ? 'user' : 'users'}
-            size={12}
-            color={mainTab === 'fleet' ? colors.emerald : colors.textMuted}
-          />
-          <Text
-            style={[styles.mainTabText, mainTab === 'fleet' ? { color: colors.emerald } : { color: colors.textMuted }]}
-            numberOfLines={1}
-          >
-            {walletBookLabel}
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[
-            styles.mainTab,
             mainTab === 'earnings' && [
               styles.mainTabActive,
               { backgroundColor: colors.surface, borderColor: isDark ? colors.borderSubtle : colors.border },
@@ -2930,6 +3205,25 @@ export default function DriverWalletScreen() {
             numberOfLines={1}
           >
             Earnings
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[
+            styles.mainTab,
+            mainTab === 'fleet' && [
+              styles.mainTabActive,
+              { backgroundColor: colors.surface, borderColor: isDark ? colors.borderSubtle : colors.border },
+            ],
+          ]}
+          onPress={() => setMainTab('fleet')}
+          activeOpacity={0.92}
+        >
+          <FontAwesome name="building" size={12} color={mainTab === 'fleet' ? colors.emerald : colors.textMuted} />
+          <Text
+            style={[styles.mainTabText, mainTab === 'fleet' ? { color: colors.emerald } : { color: colors.textMuted }]}
+            numberOfLines={1}
+          >
+            Fleet
           </Text>
         </TouchableOpacity>
         <TouchableOpacity
@@ -2953,6 +3247,27 @@ export default function DriverWalletScreen() {
         </TouchableOpacity>
       </View>
 
+      {mainTab === 'earnings' ? (
+        <View>
+          <View style={[hubChrome.tabHeaderRow, styles.walletUnderlineTabRow]}>
+            <HubMobileUnderlineTab
+              label="Sales"
+              isActive={earningsSubTab === 'sales'}
+              onPress={() => setEarningsSubTab('sales')}
+              accentColor={colors.emerald}
+            />
+            <HubMobileUnderlineTab
+              label="Balance"
+              isActive={earningsSubTab === 'balance'}
+              onPress={() => setEarningsSubTab('balance')}
+              accentColor={colors.emerald}
+              accessibilityLabel={`${walletBookLabel} balance`}
+            />
+          </View>
+          <View style={hubChrome.tabDivider} />
+        </View>
+      ) : null}
+
       {mainTab === 'cash' && (
         <View style={styles.searchSection}>
           <SearchBar
@@ -2966,10 +3281,11 @@ export default function DriverWalletScreen() {
         </View>
       )}
 
-      {mainTab === 'fleet' ? (
+      {(mainTab === 'earnings' && earningsSubTab === 'balance') || mainTab === 'fleet' ? (
         isDco ? (
-          <View style={[styles.ledgerSection, { paddingHorizontal: Layout.screenPaddingHorizontal }]}>
-            {dcoFleetLinks.length > 0 ? (
+          <View style={styles.ledgerSection}>
+            {mainTab === 'fleet' ? (
+            dcoFleetLinks.length > 0 ? (
               <View style={{ gap: 10, marginBottom: 18 }}>
                 <Text style={[styles.transactionHistoryTitle, { color: colors.text }]}>Linked fleets</Text>
                 {operatingMode.mode === 'DCO_EMPLOYMENT_CONFLICT' ? (
@@ -3067,7 +3383,29 @@ export default function DriverWalletScreen() {
                   </View>
                 ))}
               </View>
-            ) : null}
+            ) : (
+              <View
+                style={[
+                  styles.fleetCard,
+                  {
+                    backgroundColor: colors.surface,
+                    borderColor: isDark ? colors.borderSubtle : 'rgba(226,232,240,0.9)',
+                  },
+                ]}
+              >
+                <View style={[styles.ledgerEmpty, { borderBottomWidth: 0, paddingVertical: 16 }]}>
+                  <FontAwesome name="building" size={28} color={colors.textMuted} />
+                  <Text style={[styles.ledgerEmptyText, { color: colors.textMuted }]}>
+                    No active employer
+                  </Text>
+                  <Text style={[styles.fleetMetaText, { color: colors.textMuted, textAlign: 'center', textTransform: 'none', letterSpacing: 0.2 }]}>
+                    Accept a fleet invite to get connected
+                  </Text>
+                </View>
+              </View>
+            )
+            ) : (
+            <>
             <View style={[styles.walletCardWrap, { paddingHorizontal: 0, marginBottom: 16 }]}>
               <LinearGradient
                 colors={
@@ -3156,18 +3494,39 @@ export default function DriverWalletScreen() {
               isFleetDispatched={isFleetDispatchedTrip}
               colors={colors}
               isDark={isDark}
+              audience={canManageIndieBook && !canManageDcoSelfBook ? "indie" : "dco"}
               hideSummary
             />
-            <DriverSelfLedgerPanel
-              entries={ledgerEntries}
-              orgNameById={orgNameById}
-              tripNumberById={driverTripNumberById}
-              colors={colors}
-              isDark={isDark}
-            />
+            {showSelfBookLedger ? (
+              <DriverSelfLedgerPanel
+                variant={canManageIndieBook && !canManageDcoSelfBook ? "indie" : "dco"}
+                trips={trips}
+                receivedByTripId={receivedByTripId}
+                spentByTripId={spentByTripId}
+                tripNumberById={driverTripNumberById}
+                colors={colors}
+                isDark={isDark}
+                onAddTrip={
+                  canTagOfflineParty && offlineTripBook
+                    ? openSelfTipComposer
+                    : undefined
+                }
+                onEditTrip={
+                  canTagOfflineParty && offlineTripBook
+                    ? openSelfTipEditor
+                    : undefined
+                }
+                onDeleteTrip={canTagOfflineParty ? deleteSelfTip : undefined}
+                onMemoTrip={openSelfTipMemo}
+                onOpenTrip={openSelfTripReceipt}
+              />
+            ) : null}
+            </>
+            )}
           </View>
         ) : (
-        <View style={[styles.ledgerSection, { paddingHorizontal: Layout.screenPaddingHorizontal }]}>
+        <View style={styles.ledgerSection}>
+          {mainTab !== 'fleet' ? (
           <View style={[styles.walletCardWrap, { paddingHorizontal: 0, marginBottom: 16 }]}>
             <LinearGradient
               colors={
@@ -3249,7 +3608,10 @@ export default function DriverWalletScreen() {
               </View>
             </LinearGradient>
           </View>
+          ) : null}
 
+          {mainTab !== 'fleet' ? (
+          <View>
           <DriverSelfReceivablesPanel
             rows={selfPartyReceivables}
             trips={trips}
@@ -3257,10 +3619,37 @@ export default function DriverWalletScreen() {
             isFleetDispatched={isFleetDispatchedTrip}
             colors={colors}
             isDark={isDark}
-            audience="offline"
+            audience={canManageIndieBook ? 'indie' : 'offline'}
             hideSummary
           />
 
+          {showSelfBookLedger ? (
+            <DriverSelfLedgerPanel
+              variant={canManageIndieBook && !canManageDcoSelfBook ? "indie" : "dco"}
+              trips={trips}
+              receivedByTripId={receivedByTripId}
+              spentByTripId={spentByTripId}
+              tripNumberById={driverTripNumberById}
+              colors={colors}
+              isDark={isDark}
+              onAddTrip={
+                canTagOfflineParty && offlineTripBook
+                  ? openSelfTipComposer
+                  : undefined
+              }
+              onEditTrip={
+                canTagOfflineParty && offlineTripBook
+                  ? openSelfTipEditor
+                  : undefined
+              }
+              onDeleteTrip={canTagOfflineParty ? deleteSelfTip : undefined}
+              onMemoTrip={openSelfTipMemo}
+              onOpenTrip={openSelfTripReceipt}
+            />
+          ) : null}
+          </View>
+          ) : (
+          <View>
           {/* ── CURRENT EMPLOYER ── */}
           <Text style={[styles.transactionHistoryTitle, { color: colors.text }]}>Current employer</Text>
           {currentEmployer ? (
@@ -3687,28 +4076,31 @@ export default function DriverWalletScreen() {
               </View>
             </>
           )}
+          </View>
+          )}
 
         </View>
         )
-      ) : mainTab === 'earnings' ? (
+      ) : mainTab === 'earnings' && earningsSubTab === 'sales' ? (
         <DriverWalletEarningsPanel
-          completedTrips={completedTrips}
+          completedTrips={earningsListTrips}
           fleets={salaryRequestOrgOptions.map((f) => ({
             orgId: String(f.orgId ?? ''),
             orgName: f.orgName,
           })).filter((f) => f.orgId.length > 0)}
-          tripEarnings={earningsAmountForTrip}
-          hasAgreedPayoutTerms={earningsTripHasAmount}
+          tripEarnings={earningsRevenueForTrip}
+          hasAgreedPayoutTerms={() => true}
           receivedByTripId={receivedByTripId}
           tripMeta={(trip) => {
-            const earned = Math.round(earningsAmountForTrip(trip));
+            const earned = Math.round(earningsRevenueForTrip(trip));
             const received = Math.round(receivedByTripId[trip.id] ?? 0);
             const pending = Math.max(0, earned - received);
             const orgId = String(trip.organization_id ?? '');
             const fleetName =
               orgNameById[orgId] ||
               (trip as { organization_name?: string | null }).organization_name ||
-              'Fleet';
+              String(trip.client_name ?? '').trim() ||
+              'Trip';
             const from = String(trip.pickup_area ?? '').trim() || '—';
             const to = String(trip.drop_location ?? '').trim() || '—';
             return {
@@ -3718,7 +4110,7 @@ export default function DriverWalletScreen() {
               to,
               statusLabel: pending > 0 ? 'Pending payment' : 'Received',
               tripDate: phonePeMetaDate(
-                trip.completed_at ?? trip.updated_at ?? trip.created_at,
+                trip.completed_at ?? trip.pickup_date ?? trip.updated_at ?? trip.created_at,
               ),
               lastReminderAt: earningsLastReminderAtByTripId[String(trip.id)] ?? null,
             };
@@ -3740,7 +4132,7 @@ export default function DriverWalletScreen() {
           isFleetDispatched={isFleetDispatchedTrip}
         />
       ) : (
-        <View style={[styles.ledgerSection, { paddingHorizontal: 12 }]}>
+        <View style={styles.ledgerSection}>
           <Text style={[styles.transactionHistoryTitle, { color: colors.text }]}>Transactions</Text>
           {filteredTxnSections.length === 0 ? (
             <View style={[styles.ledgerCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
@@ -3809,6 +4201,9 @@ export default function DriverWalletScreen() {
                                 : undefined;
                               setLedgerReceiptPreview({
                                 statusLabel: isOut ? "Expense" : "Payment received",
+                                tags: trip
+                                  ? [driverTripCardKindLabel(trip, isFleetDispatchedTrip(trip))]
+                                  : undefined,
                                 title: "Transaction",
                                 amount: receivedAmt,
                                 isIn: !isOut,
@@ -3963,7 +4358,8 @@ export default function DriverWalletScreen() {
 
     {canTagOfflineParty &&
     (canManageDcoSelfBook || canManageIndieBook) &&
-    mainTab === 'fleet' &&
+    mainTab === 'earnings' &&
+    earningsSubTab === 'balance' &&
     addClientPartyActions.length > 0 ? (
       <PartySpeedDialFab
         actions={addClientPartyActions}
@@ -3978,6 +4374,113 @@ export default function DriverWalletScreen() {
         closeLabel={canManageIndieBook && !canManageDcoSelfBook ? 'Close add customer' : 'Close add party'}
       />
     ) : null}
+
+    {offlineTripBook ? (
+      <DriverLogOfflineTripSheet
+        visible={logOfflineTripOpen}
+        onClose={() => {
+          setLogOfflineTripOpen(false);
+          setEditSelfTrip(null);
+        }}
+        book={offlineTripBook}
+        driverId={offlineTripDriver?.id ?? null}
+        organizationId={offlineTripDriver?.organization_id ?? null}
+        trips={trips}
+        editTrip={editSelfTrip}
+        onCreated={() => {
+          setEditSelfTrip(null);
+          requestWalletRefresh({ force: true });
+        }}
+        onUpdated={() => {
+          setEditSelfTrip(null);
+          requestWalletRefresh({ force: true });
+        }}
+      />
+    ) : null}
+
+    <DriverMemoBillSheet
+      visible={!!memoTrip}
+      trip={memoTrip}
+      tripDisplay={
+        memoTrip
+          ? getDriverTripDisplayNumber(memoTrip, driverTripNumberById)
+          : null
+      }
+      driverNameFallback={
+        linkedDrivers.find((d) => !d.left_at)?.name ??
+        linkedDrivers[0]?.name ??
+        driverName
+      }
+      businessNameFallback={
+        linkedDrivers.find((d) => !d.left_at)?.name ??
+        linkedDrivers[0]?.name ??
+        driverName
+      }
+      vehicleTypeFallback={memoVehicleTypeFallback}
+      vehiclePresets={memoVehiclePresets}
+      vehicleEditable={!memoTrip || isSelfAccountingTrip(memoTrip)}
+      colors={colors}
+      isDark={isDark}
+      onClose={() => {
+        setMemoTrip(null);
+        setMemoVehicleTypeFallback(null);
+        setMemoVehiclePresets([]);
+      }}
+      onEditLinkedTip={
+        canTagOfflineParty && offlineTripBook && memoTrip
+          ? () => {
+              const tip = memoTrip;
+              setMemoTrip(null);
+              setMemoVehicleTypeFallback(null);
+              setMemoVehiclePresets([]);
+              setEditSelfTrip(tip);
+              setLogOfflineTripOpen(true);
+            }
+          : undefined
+      }
+      onSave={async (extras: DriverMemoBillExtras) => {
+        if (!memoTrip || !profile?.uid) {
+          return { error: new Error('Missing tip or session.') };
+        }
+        const res = await saveDriverSelfMemoBill({
+          tripId: memoTrip.id,
+          userId: profile.uid,
+          extras,
+        });
+        if (res.error) return res;
+        const ymd =
+          normalizeTripDateYmd(extras.issuedAt) ??
+          normalizeTripDateYmd(memoTrip.pickup_date);
+        const atIso = ymd ? tripDateYmdToIso(ymd) : null;
+        const patchTrip = (t: TripRow): TripRow => {
+          if (t.id !== memoTrip.id) return t;
+          return {
+            ...t,
+            notes: applyMemoBillToNotes(t.notes, {
+              ...extras,
+              issuedAt: atIso ?? extras.issuedAt,
+            }),
+            ...(ymd
+              ? {
+                  pickup_date: ymd,
+                  started_at: atIso,
+                  completed_at: atIso,
+                }
+              : null),
+          };
+        };
+        setTrips((prev) => prev.map(patchTrip));
+        setMemoTrip((prev) => (prev ? patchTrip(prev) : prev));
+        if (res.tipDateSynced) {
+          showAppAlert(
+            'Memo & tip linked',
+            'Trip date on this memo updated the trip calendar day too.',
+          );
+        }
+        return { error: null };
+      }}
+      onShareWhatsApp={openWhatsAppReminder}
+    />
 
     <Modal
       visible={formerFleetHistoryOpen}
@@ -4224,9 +4727,9 @@ const styles = StyleSheet.create({
     paddingTop: 0,
   },
   walletCard: {
-    borderRadius: 28,
-    paddingVertical: 26,
-    paddingHorizontal: 56,
+    borderRadius: 22,
+    paddingVertical: 16,
+    paddingHorizontal: 24,
     alignItems: 'center',
     position: 'relative',
     overflow: 'hidden',
@@ -4337,26 +4840,26 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   walletCardBalanceRupee: {
-    fontSize: 48,
-    fontWeight: '700',
+    fontSize: 34,
+    fontWeight: '600',
     fontStyle: 'italic',
-    lineHeight: 56,
+    lineHeight: 40,
     marginRight: -4,
     includeFontPadding: false,
     textAlignVertical: 'center',
   },
   walletCardBalanceNumber: {
     flexShrink: 1,
-    fontSize: 48,
-    fontWeight: '700',
+    fontSize: 34,
+    fontWeight: '600',
     fontStyle: 'italic',
-    lineHeight: 56,
+    lineHeight: 40,
     includeFontPadding: false,
     textAlignVertical: 'center',
   },
   walletCardBalanceNumberAndroid: {
-    fontSize: 42,
-    lineHeight: 50,
+    fontSize: 30,
+    lineHeight: 36,
     includeFontPadding: true,
     paddingLeft: 2,
     paddingRight: 8,
@@ -4434,6 +4937,39 @@ const styles = StyleSheet.create({
     fontSize: 9,
     fontWeight: '800',
     letterSpacing: 0.5,
+    textTransform: 'uppercase',
+  },
+  walletUnderlineTabRow: {
+    paddingHorizontal: Layout.screenPaddingHorizontal,
+    marginTop: 4,
+  },
+  earningsSubTabsWrap: {
+    marginTop: 8,
+    marginHorizontal: Layout.screenPaddingHorizontal,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 14,
+    padding: 3,
+  },
+  earningsSubTab: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    minHeight: 30,
+    paddingHorizontal: 8,
+    borderRadius: 11,
+  },
+  earningsSubTabActive: {},
+  earningsSubTabText: {
+    flexShrink: 1,
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.4,
     textTransform: 'uppercase',
   },
   tripsItalicText: {
@@ -4545,6 +5081,7 @@ const styles = StyleSheet.create({
   },
   ledgerSection: {
     paddingTop: 12,
+    paddingHorizontal: Layout.screenPaddingHorizontal,
   },
   tripsListArea: {
     marginHorizontal: -Layout.screenPaddingHorizontal,

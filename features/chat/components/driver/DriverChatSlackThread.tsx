@@ -36,6 +36,9 @@ import { compressAndUploadChatImage } from "@/features/chat/utils/chatImageUploa
 import { isLocationPingMessage } from "@/features/chat/utils/locationPingChatDisplay.util";
 import { parseSystemLogLocationData } from "@/features/chat/utils/locationLogPayload.util";
 import * as chatService from "@/features/chat/services/chat.service";
+import { resolveOutgoingDeliveryStatus } from "@/features/chat/store/useChatStore";
+import { canUnsendOutgoing } from "@/features/chat/utils/platformDeliveryStatus.util";
+import { useChatPeerReadCursors } from "@/features/chat/hooks/useChatPeerReadCursors";
 import {
   appendDriverChatMessageToCache,
   driverChatMessagesQueryKey,
@@ -280,7 +283,7 @@ const DriverSlackDocumentRow = memo(function DriverSlackDocumentRow({
             </Text>
           </View>
         ) : null}
-        <DocumentShareCard message={message} isOwn={own} />
+        <DocumentShareCard message={message} isOwn={own} inline />
       </View>
     </View>
   );
@@ -397,6 +400,7 @@ export function DriverChatSlackThread({
   const currentOrganization = orgCtx?.currentOrganization ?? null;
   const selfUid = profile?.uid ?? null;
   const selfName = profile?.full_name || profile?.displayName || "You";
+  const peerReads = useChatPeerReadCursors(conversationId, selfUid);
   const driverRoleTag = formatChatPartyHandle(selfName) ?? "Driver";
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
@@ -694,6 +698,47 @@ export function DriverChatSlackThread({
     [fleetName],
   );
 
+  const deleteOwnTripMessage = useCallback(
+    async (message: TripMessageRow) => {
+      if (!conversationId || !canUnsendOutgoing(resolveOutgoingDeliveryStatus(message))) {
+        return;
+      }
+      queryClient.setQueryData<InfiniteData<DriverChatMessagesPage>>(
+        driverChatMessagesQueryKey(conversationId),
+        (old) => {
+          if (!old?.pages.length) return old;
+          return {
+            ...old,
+            pages: old.pages.map((p) => ({
+              rows: p.rows.map((r) =>
+                r.id === message.id ? { ...r, is_deleted: true } : r,
+              ),
+            })),
+          };
+        },
+      );
+      try {
+        await chatService.deleteChatMessage(message.id);
+      } catch {
+        queryClient.setQueryData<InfiniteData<DriverChatMessagesPage>>(
+          driverChatMessagesQueryKey(conversationId),
+          (old) => {
+            if (!old?.pages.length) return old;
+            return {
+              ...old,
+              pages: old.pages.map((p) => ({
+                rows: p.rows.map((r) =>
+                  r.id === message.id ? { ...r, is_deleted: false } : r,
+                ),
+              })),
+            };
+          },
+        );
+      }
+    },
+    [conversationId, queryClient],
+  );
+
   const renderTripMessage = useCallback(
     (m: TripMessageRow) => {
       if (m.is_deleted) {
@@ -795,7 +840,11 @@ export function DriverChatSlackThread({
         }
       }
 
-      if (m.message_type === "document_share") {
+      if (
+        m.message_type === "document_share" ||
+        m.message_type === "document" ||
+        m.message_type === "document_upload"
+      ) {
         const doc = resolveDocumentShareDisplay(m);
         if (doc?.isImage && doc.storagePath) {
           return (
@@ -871,6 +920,13 @@ export function DriverChatSlackThread({
           variant="mobile"
           group={slackGroupMetaRef.current.get(m.id)}
           isNew={Date.parse(m.created_at) > mountedAtMs}
+          deliveryStatus={own ? resolveOutgoingDeliveryStatus(m) : undefined}
+          readCursors={own ? peerReads.cursors : undefined}
+          onDelete={
+            own && canUnsendOutgoing(resolveOutgoingDeliveryStatus(m))
+              ? () => void deleteOwnTripMessage(m)
+              : undefined
+          }
         />
       );
     },
@@ -887,6 +943,7 @@ export function DriverChatSlackThread({
       tripId,
       conversationId,
       queryClient,
+      deleteOwnTripMessage,
       locationPingRunInfo,
     ],
   );

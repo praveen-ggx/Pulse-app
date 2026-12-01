@@ -234,8 +234,9 @@ function resolveDriver(party: DriverParty): AvatarResolution {
   const directUrl = publicHttpUrl(party.avatarUrl);
   const seedUri = party.avatarSeed ? driverSeedSyncUri(party.avatarSeed) : null;
 
+  // Uploaded / OAuth photo wins over avatar_seed cartoon presets.
   return {
-    syncUri: (seedUri ?? directUrl ?? driverFallbackUri(party.name)) ?? '',
+    syncUri: (directUrl ?? seedUri ?? driverFallbackUri(party.name)) ?? '',
     storagePath: privatePath,
     initials: initials(party.name),
     initialsBackground: initialsBackground(party.name),
@@ -274,8 +275,10 @@ function resolveUserPersonal(party: UserParty): AvatarResolution {
   const directUrl = publicHttpUrl(party.avatarUrl);
   const seedUri = party.avatarSeed ? getUser2DAvatarUriForSeed(party.avatarSeed) : null;
 
+  // Profile photo (storage / Google OAuth URL) must beat avatar_seed presets —
+  // Team chat was showing seed cartoons when profiles.avatar_url was a real URL.
   return {
-    syncUri: (seedUri ?? directUrl ?? userFallbackUri(party.name)) ?? '',
+    syncUri: (directUrl ?? seedUri ?? userFallbackUri(party.name)) ?? '',
     storagePath: privatePath,
     initials: initials(party.name),
     initialsBackground: initialsBackground(party.name),

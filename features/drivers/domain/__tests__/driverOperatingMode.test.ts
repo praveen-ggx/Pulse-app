@@ -56,7 +56,7 @@ describe('parseDriverOperatingMode', () => {
     expect(canManageDcoSelfBook(m)).toBe(false);
     expect(canTagOfflineParty(m)).toBe(true);
     expect(canAttributeToEmployer(m)).toBe(false);
-    expect(driverWalletBookTabLabel(m)).toBe('Receivables');
+    expect(driverWalletBookTabLabel(m)).toBe('Direct');
     expect(driverOfflinePartyBookKicker(m)).toBe('Saved customers');
   });
 
@@ -333,9 +333,10 @@ describe('driverHistoryLane / driverHistoryTabsForMode', () => {
   });
 
   it('labels DCO as offline/marketplace and employee as offline/fleet', () => {
-    expect(driverHistoryLaneLabel('marketplace')).toBe('Marketplace trip');
-    expect(driverHistoryLaneLabel('offline')).toBe('Offline trip');
-    expect(driverHistoryLaneLabel('fleet')).toBe('Fleet trip');
+    expect(driverHistoryLaneLabel('marketplace')).toBe('Shipper-Assigned · Marketplace');
+    expect(driverHistoryLaneLabel('offline')).toBe('Shipper-Assigned');
+    expect(driverHistoryLaneLabel('fleet')).toBe('Fleet Trip');
+    expect(driverHistoryLaneLabel('offline', true)).toBe('Offline trip');
   });
 });
 
@@ -343,7 +344,7 @@ describe('isClientSupplierTaggedTrip', () => {
   it('client trip tagging the employer as supplier is offline, not fleet', () => {
     const trip = { organization_id: 'org-nihas', supplier_id: 'supplier-gk', operating_mode: null };
     expect(isClientSupplierTaggedTrip(trip)).toBe(true);
-    expect(driverHistoryLaneLabel(driverHistoryLane(trip, false))).toBe('Offline trip');
+    expect(driverHistoryLaneLabel(driverHistoryLane(trip, false))).toBe('Shipper-Assigned');
   });
 
   it('employer-dispatched trip without a supplier is unaffected', () => {

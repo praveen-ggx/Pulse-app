@@ -1,4 +1,5 @@
 import Theme from "@/constants/Theme";
+import { partyPageChrome } from "@/features/party/components/partyProfilePageChrome";
 import type { ClientWarehouseExtended } from "@/features/clients/types/clientManagement.types";
 import {
   createWarehouse,
@@ -53,7 +54,33 @@ const emptyDraft = (): HubDraft => ({
 });
 
 function formatHubAddress(wh: ClientWarehouseExtended): string {
-  return [wh.address, wh.city, wh.state, wh.pincode].filter(Boolean).join(", ") || "—";
+  return compactHubPlace(wh).listLine;
+}
+
+function compactHubPlace(wh: ClientWarehouseExtended) {
+  const city = (wh.city ?? "").trim();
+  const state = (wh.state ?? "").trim();
+  const pin = (wh.pincode ?? "").trim();
+  const address = (wh.address ?? "").trim();
+  const cityState = [city, state].filter(Boolean).join(", ");
+  const addrNorm = address.replace(/\s+/g, " ").toLowerCase();
+  const repeatsPlace =
+    !!address &&
+    !!city &&
+    addrNorm.includes(city.toLowerCase()) &&
+    (!state || addrNorm.includes(state.toLowerCase()));
+  const street = repeatsPlace ? null : address || null;
+  const placeLine = cityState || street || "Location not set";
+  const listLine =
+    [street && !repeatsPlace ? street : null, cityState, pin].filter(Boolean).join(", ") ||
+    "—";
+  return {
+    placeLine,
+    street,
+    pin,
+    mapped: wh.latitude != null && wh.longitude != null,
+    listLine,
+  };
 }
 
 type Props = {
@@ -77,7 +104,9 @@ export function ClientProfileHubsEditSection({
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<"cards" | "list">("cards");
   const { width } = useWindowDimensions();
-  const cardColumns = width >= 1100 ? 3 : width >= 720 ? 2 : 1;
+  const isPhone = width < 900;
+  const cardColumns =
+    width >= 1400 ? 4 : width >= 1024 ? 3 : width >= 720 ? 2 : 1;
   const hubsListScroll = width < 720;
 
   useEffect(() => {
@@ -198,10 +227,12 @@ export function ClientProfileHubsEditSection({
   return (
     <View style={styles.root}>
       <View style={styles.headerRow}>
-        <View style={styles.editSectionBarAmber} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={styles.sectionTitle}>Operations Hubs</Text>
-          <Text style={styles.sectionHint}>Register pickup and distribution nodes</Text>
+          <Text style={styles.sectionHint}>
+            {warehouses.length} pickup & distribution node
+            {warehouses.length === 1 ? "" : "s"}
+          </Text>
         </View>
         {showForm ? (
           <TouchableOpacity
@@ -211,40 +242,42 @@ export function ClientProfileHubsEditSection({
             accessibilityRole="button"
             accessibilityLabel="Back to hubs list"
           >
-            <FontAwesome name="chevron-left" size={12} color={Theme.textPrimaryDark} />
+            <FontAwesome name="chevron-left" size={12} color={Theme.textMutedDemo} />
             <Text style={styles.backCtaText}>Back</Text>
           </TouchableOpacity>
         ) : (
           <View style={styles.headerActions}>
-            <View style={styles.viewToggle}>
-              <TouchableOpacity
-                style={[styles.viewToggleBtn, viewMode === "cards" && styles.viewToggleBtnOn]}
-                onPress={() => setViewMode("cards")}
-                accessibilityRole="button"
-                accessibilityLabel="Card view"
-              >
-                <FontAwesome
-                  name="th-large"
-                  size={12}
-                  color={viewMode === "cards" ? Theme.textOnPrimary : Theme.textRouteCard}
-                />
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.viewToggleBtn, viewMode === "list" && styles.viewToggleBtnOn]}
-                onPress={() => setViewMode("list")}
-                accessibilityRole="button"
-                accessibilityLabel="List view"
-              >
-                <FontAwesome
-                  name="list"
-                  size={12}
-                  color={viewMode === "list" ? Theme.textOnPrimary : Theme.textRouteCard}
-                />
-              </TouchableOpacity>
-            </View>
-            <TouchableOpacity style={styles.smallCtaAmber} onPress={startAdd} activeOpacity={0.85}>
-              <FontAwesome name="plus" size={11} color={Theme.warning} />
-              <Text style={styles.smallCtaAmberText}>Register Hub</Text>
+            {!isPhone ? (
+              <View style={styles.viewToggle}>
+                <TouchableOpacity
+                  style={[styles.viewToggleBtn, viewMode === "cards" && styles.viewToggleBtnOn]}
+                  onPress={() => setViewMode("cards")}
+                  accessibilityRole="button"
+                  accessibilityLabel="Card view"
+                >
+                  <FontAwesome
+                    name="th-large"
+                    size={12}
+                    color={viewMode === "cards" ? Theme.buttonPrimaryText : Theme.textRouteCard}
+                  />
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.viewToggleBtn, viewMode === "list" && styles.viewToggleBtnOn]}
+                  onPress={() => setViewMode("list")}
+                  accessibilityRole="button"
+                  accessibilityLabel="List view"
+                >
+                  <FontAwesome
+                    name="list"
+                    size={12}
+                    color={viewMode === "list" ? Theme.buttonPrimaryText : Theme.textRouteCard}
+                  />
+                </TouchableOpacity>
+              </View>
+            ) : null}
+            <TouchableOpacity style={styles.registerCta} onPress={startAdd} activeOpacity={0.85}>
+              <FontAwesome name="plus" size={10} color={Theme.textPrimaryDark} />
+              <Text style={styles.registerCtaText}>Register hub</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -255,54 +288,25 @@ export function ClientProfileHubsEditSection({
       ) : null}
 
       {!showForm && warehouses.length > 0 ? (
-        viewMode === "cards" ? (
+        isPhone || viewMode === "cards" ? (
           <View style={styles.cardGrid}>
             {(() => {
+              const cols = isPhone ? 1 : cardColumns;
               const rows: ClientWarehouseExtended[][] = [];
-              for (let i = 0; i < warehouses.length; i += cardColumns) {
-                rows.push(warehouses.slice(i, i + cardColumns));
+              for (let i = 0; i < warehouses.length; i += cols) {
+                rows.push(warehouses.slice(i, i + cols));
               }
               return rows.map((row) => (
                 <View key={row[0]?.id} style={styles.cardRow}>
                   {row.map((wh) => (
-                    <View key={wh.id} style={styles.cardInner}>
-                      <View style={styles.hubTop}>
-                        <View style={styles.hubIcon}>
-                          <FontAwesome name="archive" size={12} color={Theme.textRouteCard} />
-                        </View>
-                        <View style={styles.hubTitleBlock}>
-                          <Text style={styles.hubName} numberOfLines={1}>
-                            {wh.name}
-                          </Text>
-                          <Text style={styles.gstLine} numberOfLines={1}>
-                            GST {(wh.local_gstin ?? "").trim() || "—"}
-                          </Text>
-                        </View>
-                        <HubActions
-                          busy={deletingId === wh.id}
-                          onEdit={() => startEdit(wh)}
-                          onDelete={() => void handleDelete(wh.id, wh.name)}
-                        />
-                      </View>
-                      <Text style={styles.hubAddr} numberOfLines={2}>
-                        {formatHubAddress(wh)}
-                      </Text>
-                      <View style={styles.cardMeta}>
-                        <FontAwesome name="user" size={11} color={Theme.textMuted} />
-                        <Text style={styles.hubContact} numberOfLines={1}>
-                          {(wh.contact_name ?? "").trim() || "—"}
-                        </Text>
-                        <Text style={styles.hubPhone} numberOfLines={1}>
-                          {(wh.contact_phone ?? "").trim() || "—"}
-                        </Text>
-                      </View>
-                    </View>
+                    <HubDossierCard
+                      key={wh.id}
+                      warehouse={wh}
+                      busy={deletingId === wh.id}
+                      onEdit={() => startEdit(wh)}
+                      onDelete={() => void handleDelete(wh.id, wh.name)}
+                    />
                   ))}
-                  {row.length < cardColumns
-                    ? Array.from({ length: cardColumns - row.length }, (_, index) => (
-                        <View key={`pad-${row[0]?.id}-${index}`} style={styles.cardPad} />
-                      ))
-                    : null}
                 </View>
               ));
             })()}
@@ -316,7 +320,7 @@ export function ClientProfileHubsEditSection({
                   style={[styles.listRow, index === warehouses.length - 1 && styles.listRowLast]}
                 >
                   <View style={styles.hubIcon}>
-                    <FontAwesome name="archive" size={12} color={Theme.textRouteCard} />
+                    <FontAwesome name="archive" size={12} color={Theme.textMutedDemo} />
                   </View>
                   <View style={styles.listName}>
                     <Text style={styles.hubName} numberOfLines={1}>
@@ -512,6 +516,78 @@ export function ClientProfileHubsEditSection({
   );
 }
 
+function HubDossierCard({
+  warehouse: wh,
+  busy,
+  onEdit,
+  onDelete,
+}: {
+  warehouse: ClientWarehouseExtended;
+  busy: boolean;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
+  const gst = (wh.local_gstin ?? "").trim();
+  const contact = (wh.contact_name ?? "").trim();
+  const phone = (wh.contact_phone ?? "").trim();
+  const place = compactHubPlace(wh);
+  return (
+    <View style={styles.cardInner}>
+      <View style={styles.dossierHero}>
+        <View style={styles.dossierHeroIcon}>
+          <FontAwesome name="archive" size={14} color={Theme.textPrimaryDark} />
+        </View>
+        <View style={styles.dossierHeroCopy}>
+          <Text style={styles.dossierKicker}>
+            {place.mapped ? "Pinned hub" : "Operations hub"}
+          </Text>
+          <Text style={styles.dossierName} numberOfLines={2}>
+            {wh.name}
+          </Text>
+        </View>
+        <HubActions busy={busy} onEdit={onEdit} onDelete={onDelete} />
+      </View>
+      <View style={styles.dossierGrid}>
+        <View style={styles.dossierFact}>
+          <Text style={styles.dossierLabel}>GSTIN</Text>
+          <Text style={styles.dossierValue} numberOfLines={2}>
+            {gst || "—"}
+          </Text>
+        </View>
+        <View style={styles.dossierFact}>
+          <Text style={styles.dossierLabel}>PIN</Text>
+          <Text style={styles.dossierValue} numberOfLines={1}>
+            {place.pin || "—"}
+          </Text>
+        </View>
+        <View style={[styles.dossierFact, styles.dossierFactWide]}>
+          <Text style={styles.dossierLabel}>Location</Text>
+          <Text style={styles.dossierValue} numberOfLines={2}>
+            {place.placeLine}
+          </Text>
+          {place.street ? (
+            <Text style={styles.dossierHint} numberOfLines={2}>
+              {place.street}
+            </Text>
+          ) : null}
+        </View>
+        <View style={styles.dossierFact}>
+          <Text style={styles.dossierLabel}>Contact</Text>
+          <Text style={styles.dossierValue} numberOfLines={1}>
+            {contact || "—"}
+          </Text>
+        </View>
+        <View style={[styles.dossierFact, styles.dossierFactLast]}>
+          <Text style={styles.dossierLabel}>Phone</Text>
+          <Text style={styles.dossierValue} numberOfLines={1}>
+            {phone ? formatMobileNumber(phone) : "—"}
+          </Text>
+        </View>
+      </View>
+    </View>
+  );
+}
+
 function HubActions({
   busy,
   onEdit,
@@ -523,19 +599,19 @@ function HubActions({
 }) {
   return (
     <View style={styles.actionRow}>
-      <TouchableOpacity onPress={onEdit} style={styles.iconBtn} accessibilityLabel="Edit hub">
-        <FontAwesome name="pencil" size={12} color={Theme.textMuted} />
+      <TouchableOpacity onPress={onEdit} style={styles.iconBtnEdit} accessibilityLabel="Edit hub">
+        <FontAwesome name="pencil" size={12} color={Theme.textMutedDemo} />
       </TouchableOpacity>
       <TouchableOpacity
         onPress={onDelete}
-        style={styles.iconBtn}
+        style={styles.iconBtnDelete}
         disabled={busy}
         accessibilityLabel="Delete hub"
       >
         {busy ? (
-          <LoadingIndicator size="small" color={Theme.negative} />
+          <LoadingIndicator size="small" color={Theme.destructive} />
         ) : (
-          <FontAwesome name="trash-o" size={13} color={Theme.negative} />
+          <FontAwesome name="trash-o" size={13} color={Theme.destructive} />
         )}
       </TouchableOpacity>
     </View>
@@ -575,114 +651,220 @@ function Field({
 
 const styles = StyleSheet.create({
   root: { width: "100%", alignSelf: "stretch" },
-  headerRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 10, flexWrap: "wrap" },
-  editSectionBarAmber: { width: 2, height: 12, borderRadius: 1, backgroundColor: Theme.textPrimaryDark },
-  sectionTitle: {
-    fontSize: 9,
-    fontWeight: "700",
-    color: Theme.textRouteCard,
-    textTransform: "uppercase",
-    letterSpacing: 0.6,
-  },
-  sectionHint: {
-    marginTop: 2,
-    fontSize: 9,
-    fontWeight: "500",
-    color: Theme.textMuted,
-    letterSpacing: 0.2,
-  },
-  smallCtaAmber: {
+  headerRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 6,
-    backgroundColor: Theme.warningMuted,
+    gap: 10,
+    marginBottom: 14,
+    flexWrap: "wrap",
   },
-  smallCtaAmberText: { fontSize: 9, fontWeight: "700", color: Theme.warning, textTransform: "uppercase", letterSpacing: 0.3 },
-  backCta: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 6,
-    backgroundColor: Theme.cardWhite,
-    borderWidth: 1,
-    borderColor: Theme.borderInput,
-  },
-  backCtaText: {
-    fontSize: 9,
-    fontWeight: "700",
-    color: Theme.textPrimaryDark,
-    textTransform: "uppercase",
-    letterSpacing: 0.3,
-  },
+  sectionTitle: partyPageChrome.sectionTitle,
+  sectionHint: { ...partyPageChrome.hint, marginTop: 3 },
+  registerCta: partyPageChrome.ghostBtn,
+  registerCtaText: partyPageChrome.ghostBtnText,
+  backCta: partyPageChrome.ghostBtn,
+  backCtaText: partyPageChrome.ghostBtnText,
   headerActions: { flexDirection: "row", alignItems: "center", gap: 8 },
   viewToggle: {
     flexDirection: "row",
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: Theme.borderInput,
-    backgroundColor: Theme.surfaceGray,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+    backgroundColor: Theme.surfaceForm,
     padding: 2,
     gap: 2,
   },
   viewToggleBtn: {
     width: 28,
     height: 28,
-    borderRadius: 6,
+    borderRadius: 999,
     alignItems: "center",
     justifyContent: "center",
   },
-  viewToggleBtnOn: { backgroundColor: Theme.analyticsHeroBg },
-  emptyMuted: { fontSize: 11, fontWeight: "500", color: Theme.textMuted, marginBottom: 8 },
-  cardGrid: { width: "100%", gap: 8 },
-  cardRow: { width: "100%", flexDirection: "row", alignItems: "stretch", gap: 8 },
+  viewToggleBtnOn: {
+    backgroundColor: Theme.textPrimaryDark,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.textPrimaryDark,
+  },
+  emptyMuted: { ...partyPageChrome.empty, marginBottom: 8 },
+  cardGrid: { width: "100%", gap: 10 },
+  cardRow: { width: "100%", flexDirection: "row", alignItems: "stretch", gap: 10 },
   cardInner: {
     flex: 1,
     minWidth: 0,
-    padding: 10,
-    backgroundColor: Theme.cardWhite,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: Theme.borderInput,
+    ...partyPageChrome.card,
+    overflow: "hidden",
+  },
+  hubBanner: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingTop: 12,
+    paddingBottom: 10,
+    backgroundColor: Theme.surfaceForm,
+  },
+  hubTitleBlock: { flex: 1, minWidth: 0, gap: 6 },
+  hubIcon: partyPageChrome.iconWrap,
+  hubName: partyPageChrome.name,
+  hubBadgeRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
     gap: 6,
   },
-  cardPad: { flex: 1, minWidth: 0 },
-  hubTop: { flexDirection: "row", alignItems: "center", gap: 8 },
-  hubTitleBlock: { flex: 1, minWidth: 0 },
-  hubIcon: {
-    width: 28,
-    height: 28,
-    borderRadius: 8,
-    backgroundColor: Theme.surfaceGray,
-    alignItems: "center",
-    justifyContent: "center",
+  gstChip: {
+    alignSelf: "flex-start",
+    ...partyPageChrome.pill,
   },
-  hubName: { fontSize: 13, fontWeight: "700", color: Theme.textPrimaryDark },
+  gstChipText: partyPageChrome.pillText,
+  mappedChip: {
+    ...partyPageChrome.pill,
+    backgroundColor: Theme.surfaceForm,
+  },
+  mappedChipText: partyPageChrome.pillText,
   gstLine: { marginTop: 1, fontSize: 10, fontWeight: "600", color: Theme.textRouteCard },
-  actionRow: { flexDirection: "row", alignItems: "center", gap: 4 },
-  iconBtn: {
+  actionRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  iconBtnEdit: {
+    ...partyPageChrome.iconWrap,
     width: 28,
     height: 28,
-    borderRadius: 8,
-    backgroundColor: Theme.surface,
-    borderWidth: 1,
-    borderColor: Theme.borderInput,
+    borderRadius: 14,
+  },
+  iconBtnDelete: {
+    ...partyPageChrome.iconWrap,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+  },
+  dossierHero: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Theme.borderLight,
+  },
+  dossierHeroIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: Theme.surfaceForm,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
     alignItems: "center",
     justifyContent: "center",
   },
-  hubAddr: { fontSize: 12, fontWeight: "500", color: Theme.textPrimary, lineHeight: 16 },
-  cardMeta: { flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0 },
-  hubContact: { flexShrink: 1, fontSize: 12, fontWeight: "600", color: Theme.textPrimaryDark },
-  hubPhone: { fontSize: 11, fontWeight: "600", color: Theme.textMuted },
+  dossierHeroCopy: { flex: 1, minWidth: 0 },
+  dossierKicker: partyPageChrome.label,
+  dossierName: {
+    fontSize: 16,
+    fontWeight: "700",
+    fontStyle: "italic",
+    color: Theme.textPrimaryDark,
+    letterSpacing: -0.3,
+    lineHeight: 20,
+    marginTop: 1,
+  },
+  dossierGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+  },
+  dossierFact: {
+    width: "50%",
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Theme.borderLight,
+    borderRightWidth: StyleSheet.hairlineWidth,
+    borderRightColor: Theme.borderLight,
+  },
+  dossierFactWide: {
+    width: "100%",
+    borderRightWidth: 0,
+  },
+  dossierFactLast: {
+    borderBottomWidth: 0,
+  },
+  dossierLabel: partyPageChrome.label,
+  dossierValue: partyPageChrome.value,
+  dossierHint: { ...partyPageChrome.hint, marginTop: 2 },
+  hubAddr: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 12,
+    fontWeight: "500",
+    color: Theme.textPrimary,
+    lineHeight: 17,
+  },
+  placeStrip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    minWidth: 0,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Theme.borderLight,
+  },
+  placePin: {
+    ...partyPageChrome.iconWrap,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+  },
+  placeCopy: { flex: 1, minWidth: 0, gap: 2 },
+  placeLine: partyPageChrome.value,
+  streetLine: partyPageChrome.hint,
+  pinChip: {
+    alignItems: "flex-end",
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 11,
+    backgroundColor: Theme.screenBackground,
+  },
+  pinChipLabel: partyPageChrome.label,
+  pinChipValue: partyPageChrome.value,
+  contactChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    minWidth: 0,
+    margin: 10,
+    paddingVertical: 8,
+    paddingHorizontal: 8,
+    borderRadius: 12,
+    backgroundColor: Theme.surfaceForm,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+  },
+  contactAvatar: {
+    width: 28,
+    height: 28,
+    borderRadius: 999,
+    backgroundColor: Theme.brandBlueSoft,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  contactAvatarText: {
+    fontSize: 10,
+    fontWeight: "800",
+    color: Theme.textPrimaryDark,
+  },
+  hubContact: { flex: 1, minWidth: 0, ...partyPageChrome.value },
+  phoneChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    maxWidth: "48%",
+  },
+  hubPhone: { flexShrink: 1, fontSize: 12, fontWeight: "700", color: Theme.textMuted, letterSpacing: 0.2 },
   listWrap: {
     width: "100%",
     borderWidth: 1,
-    borderColor: Theme.borderInput,
-    borderRadius: 10,
+    borderColor: Theme.borderLight,
+    borderRadius: 12,
     backgroundColor: Theme.cardWhite,
     overflow: "hidden",
   },
@@ -693,22 +875,20 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    paddingVertical: 8,
-    paddingHorizontal: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Theme.borderInput,
+    borderBottomColor: Theme.borderLight,
   },
   listRowLast: { borderBottomWidth: 0 },
   listName: { width: 148, flexShrink: 0 },
   listAddr: { flex: 1, minWidth: 160 },
-  listPerson: { width: 110, flexShrink: 0 },
+  listPerson: { width: 110, flexShrink: 0, flexGrow: 0, flex: 0 },
   listPhone: { width: 108, flexShrink: 0 },
   formCard: {
     marginTop: 4,
     padding: 14,
-    backgroundColor: Theme.surfaceGray,
-    borderWidth: 1,
-    borderColor: Theme.borderInput,
+    ...partyPageChrome.card,
     width: "100%",
   },
   formTitleRow: {
@@ -720,33 +900,19 @@ const styles = StyleSheet.create({
   formBackBtn: {
     width: 32,
     height: 32,
+    borderRadius: 8,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: Theme.cardWhite,
     borderWidth: 1,
     borderColor: Theme.borderInput,
   },
-  formTitle: {
-    fontSize: 12,
-    fontWeight: "900",
-    color: Theme.textPrimaryDark,
-    textTransform: "uppercase",
-    letterSpacing: 0.6,
-    flex: 1,
-  },
+  formTitle: { ...partyPageChrome.sectionTitle, flex: 1 },
   mapFieldWrap: {
     marginBottom: 12,
     width: "100%",
   },
-  mapFieldLabel: {
-    fontSize: 10,
-    fontWeight: "900",
-    color: Theme.textSection,
-    textTransform: "uppercase",
-    letterSpacing: 1.2,
-    marginLeft: 4,
-    marginBottom: 6,
-  },
+  mapFieldLabel: { ...partyPageChrome.label, marginLeft: 4, marginBottom: 6 },
   mapFieldInput: {
     backgroundColor: Theme.cardWhite,
     borderWidth: 1,
@@ -763,16 +929,9 @@ const styles = StyleSheet.create({
     color: Theme.textMuted,
   },
   fieldGroup: { marginBottom: 10, width: "100%" },
-  fieldLabel: {
-    fontSize: 8,
-    fontWeight: "700",
-    color: Theme.textRouteCard,
-    textTransform: "uppercase",
-    letterSpacing: 0.45,
-    marginBottom: 4,
-  },
+  fieldLabel: { ...partyPageChrome.label, marginBottom: 4 },
   fieldInput: {
-    backgroundColor: Theme.surfaceGray,
+    backgroundColor: Theme.cardWhite,
     paddingHorizontal: 10,
     paddingVertical: 8,
     fontSize: 12,
@@ -787,20 +946,18 @@ const styles = StyleSheet.create({
   fieldHalf: { flex: 1, minWidth: 0 },
   formActions: { flexDirection: "row", gap: 10, marginTop: 4 },
   cancelBtn: {
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: Theme.cardWhite,
-    borderWidth: 1,
-    borderColor: Theme.borderInput,
+    ...partyPageChrome.ghostBtn,
+    paddingHorizontal: 14,
+    minHeight: 28,
   },
-  cancelBtnText: { fontSize: 11, fontWeight: "800", color: Theme.textMuted, textTransform: "uppercase" },
+  cancelBtnText: partyPageChrome.ghostBtnText,
   saveBtn: {
     flex: 1,
-    paddingVertical: 12,
+    ...partyPageChrome.ghostBtn,
+    minHeight: 28,
     backgroundColor: Theme.textPrimaryDark,
-    alignItems: "center",
-    justifyContent: "center",
+    borderColor: Theme.textPrimaryDark,
   },
   saveBtnDisabled: { opacity: 0.6 },
-  saveBtnText: { fontSize: 11, fontWeight: "900", color: Theme.textOnPrimary, textTransform: "uppercase" },
+  saveBtnText: { ...partyPageChrome.ghostBtnText, color: Theme.textOnPrimary },
 });

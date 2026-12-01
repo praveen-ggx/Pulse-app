@@ -1,0 +1,13 @@
+# Prod 2026-11-26-b, apply set 1 (required; the app code is already on prod via #156): new/hardened trip event server functions. Functions only: no table, policy or data change.
+# 1. record_trip_workflow_event             - quiet idempotent insert (removes the duplicate-key errors on trip_workflow_events)
+# 2. record_trip_operational_timeline_event - lets the trip's assigned driver write timeline rows (removes 42501 errors)
+# 3. harden_trip_event_functions            - replaces both after code review (driver limits, party-org rule, active members) + private.org_is_trip_party
+# All are CREATE OR REPLACE FUNCTION plus REVOKE/GRANT (authenticated only). Apply in the listed order.
+# Apply set 2 (required with the V1.0.37 code): prod-v1037-dco-reminder-2026-11-26-b (Gowtham). Not part of this set.
+# The trips-rls-hoist set (20261125131559) is deliberately NOT shipped: prod already has membership-checks-once-per-query on trips.
+# sha256 9e097741e1ccf111e240f71b6ce564d1f4ac8b15c11c1a6f4dd5922050455b29  20261125124952_record_trip_workflow_event.sql
+20261125124952
+# sha256 90c201ca032194fd1737e76246593458e842101ab8089fe12e8717812ace5fad  20261125132909_record_trip_operational_timeline_event.sql
+20261125132909
+# sha256 75d5306577a8c6bd6a9764f58b63f33f86ca515e03874660e8b83a25de32989a  20261125142041_harden_trip_event_functions.sql
+20261125142041

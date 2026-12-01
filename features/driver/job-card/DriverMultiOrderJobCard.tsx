@@ -163,6 +163,26 @@ export function DriverMultiOrderJobCard({
       ? { ...rawModel, kind: 'idle' as const, cta: null }
       : rawModel;
 
+  const stopCaptions = useMemo(() => {
+    const map = new Map<string, string>();
+    let pickupN = 0;
+    let dropN = 0;
+    const ordered = [...stops].sort((a, b) => a.sequence - b.sequence);
+    for (const stop of ordered) {
+      const kind = routePlanKind(String(stop.stopType));
+      if (kind === 'pickup') {
+        pickupN += 1;
+        map.set(stop.stopId, `Pickup ${String.fromCharCode(64 + pickupN)}`);
+      } else if (kind === 'drop') {
+        dropN += 1;
+        map.set(stop.stopId, `Drop ${String.fromCharCode(64 + dropN)}`);
+      } else {
+        map.set(stop.stopId, `Stop ${stop.sequence}`);
+      }
+    }
+    return map;
+  }, [stops]);
+
   const timelineStops = useMemo((): RouteTimelineStop[] => {
     const modelById = new Map(commerce.stops.map((stop) => [stop.id, stop]));
     const ordered = [...stops].sort((a, b) => a.sequence - b.sequence);
@@ -190,13 +210,14 @@ export function DriverMultiOrderJobCard({
       const productCount = orders.reduce((sum, order) => sum + order.productCount, 0);
       const status = stop.status;
       const isCurrent = stop.stopId === currentId;
+      // Align pill labels with RouteProgressHeader chips (Pending / At stop / Done / Issues).
       const statusLabel =
         status === 'completed'
           ? 'Done'
           : status === 'skipped'
             ? 'Skipped'
             : status === 'arrived'
-              ? 'Arrived'
+              ? 'At stop'
               : status === 'failed'
                 ? 'Failed'
                 : isCurrent
@@ -226,6 +247,7 @@ export function DriverMultiOrderJobCard({
         sequence: stop.sequence,
         typeLabel: isDeliveryStop(String(stop.stopType)) ? 'Delivery' : 'Pickup',
         location: formatStopPlace(stop),
+        caption: stopCaptions.get(stop.stopId) ?? null,
         statusLabel,
         statusTone,
         timeLabel: at ? formatTime(at) : null,
@@ -236,7 +258,7 @@ export function DriverMultiOrderJobCard({
         orders,
       };
     });
-  }, [commerce.stops, stops, mission, currentId]);
+  }, [commerce.stops, stops, mission, currentId, stopCaptions]);
 
   const stopStats = useMemo((): RouteStopStats | null => {
     if (!sesReady) return null;
@@ -254,6 +276,7 @@ export function DriverMultiOrderJobCard({
     ? (routePlanKind(String(currentStop.stopType)) === 'drop' ? 'drop' : 'pickup')
     : 'pickup';
 
+  // Keep corridor pins published even in page mode so Map-on-demand can fit the route.
   useEffect(() => {
     if (!onRoutePlanMapChange) return;
     onRoutePlanMapChange(buildDriverRoutePlanMap(trip.id, stops, currentId, focusKind, currentId));
@@ -588,8 +611,26 @@ export function DriverMultiOrderJobCard({
     />
   );
 
+  const pageFlow = variant === 'page';
+  const currentCaption = currentStop ? stopCaptions.get(currentStop.stopId) ?? null : null;
+
   const routeBody = (
     <>
+      {/* Overview first on full-page so the job flow reads as progress → act → steps. */}
+      {pageFlow ? (
+        <RouteProgressHeader
+          colors={colors}
+          done={done}
+          total={stops.length}
+          orderCount={orderCount}
+          remainingKmLabel={remainingKmLabel}
+          onViewTripPlan={() => setPlanOpen(true)}
+          kicker="Commerce Delivery"
+          summary={commerceSummary}
+          stats={stopStats}
+        />
+      ) : null}
+
       {currentStop && !routeFinished ? (
         <CurrentStopCard
           colors={colors}
@@ -597,6 +638,8 @@ export function DriverMultiOrderJobCard({
           orders={ordersOnStop(mission, currentStop.stopId)}
           ordersLoading={missionState.status === 'loading'}
           distanceKm={distanceToTargetKm}
+          caption={currentCaption}
+          omitOrderNumbers={pageFlow}
           onOpenDetails={() => openTimelineStop(currentStop.stopId)}
           onNavigate={
             currentStop.latitude != null && currentStop.longitude != null
@@ -626,17 +669,20 @@ export function DriverMultiOrderJobCard({
         </View>
       )}
 
-      <RouteProgressHeader
-        colors={colors}
-        done={done}
-        total={stops.length}
-        orderCount={orderCount}
-        remainingKmLabel={remainingKmLabel}
-        onViewTripPlan={() => setPlanOpen(true)}
-        kicker="Commerce Delivery"
-        summary={commerceSummary}
-        stats={stopStats}
-      />
+      {!pageFlow ? (
+        <RouteProgressHeader
+          colors={colors}
+          done={done}
+          total={stops.length}
+          orderCount={orderCount}
+          remainingKmLabel={remainingKmLabel}
+          onViewTripPlan={() => setPlanOpen(true)}
+          kicker="Commerce Delivery"
+          summary={commerceSummary}
+          stats={stopStats}
+        />
+      ) : null}
+
       <RouteTimeline
         colors={colors}
         stops={timelineStops}
@@ -726,9 +772,9 @@ const styles = StyleSheet.create({
   },
   pageBody: {
     paddingHorizontal: Layout.screenPaddingHorizontal,
-    paddingTop: 6,
-    paddingBottom: 16,
-    gap: 10,
+    paddingTop: 8,
+    paddingBottom: 28,
+    gap: 12,
   },
   actionDock: {
     paddingHorizontal: Layout.screenPaddingHorizontal,

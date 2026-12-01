@@ -94,4 +94,47 @@ describe("useDispatcherIncomingUnreadAlert", () => {
 
     expect(result.current.alert).toBeNull();
   });
+
+  it("parks the toast as a floating unread chip on Later", () => {
+    const { result, rerender } = renderHook(
+      (props: {
+        conversations: TripConversation[];
+        selectedConversationId: string | null;
+      }) =>
+        useDispatcherIncomingUnreadAlert({
+          conversations: props.conversations,
+          selectedConversationId: props.selectedConversationId,
+          enabled: true,
+        }),
+      {
+        initialProps: {
+          conversations: [conv({ id: "c1", unread_dispatcher_count: 0 })],
+          selectedConversationId: null as string | null,
+        },
+      },
+    );
+
+    act(() => {
+      rerender({
+        conversations: [
+          conv({
+            id: "c1",
+            unread_dispatcher_count: 2,
+            last_message_preview: "Reached plant",
+          }),
+        ],
+        selectedConversationId: null,
+      });
+    });
+
+    expect(result.current.alert?.conversationId).toBe("c1");
+
+    act(() => {
+      result.current.snooze();
+    });
+
+    expect(result.current.alert).toBeNull();
+    expect(result.current.fabCount).toBe(2);
+    expect(result.current.parked?.preview).toBe("Reached plant");
+  });
 });

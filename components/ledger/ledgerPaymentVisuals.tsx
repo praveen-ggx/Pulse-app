@@ -9,11 +9,14 @@ import {
   type LucideIcon,
 } from "lucide-react-native";
 import { memo } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { PaymentModeLogo } from "@/components/ledger/paymentModeLogos";
 import { PaymentTypeLogo, PaymentTypeStripGlyph } from "@/components/ledger/paymentTypeLogos";
-import { ledgerPaymentTypeVisual } from "@/components/ledger/paymentTypeVisuals.util";
+import {
+  ledgerPaymentTypeStripLabel,
+  ledgerPaymentTypeVisual,
+} from "@/components/ledger/paymentTypeVisuals.util";
 import { FinanceTxnTypography } from "@/constants/FinanceTxnTypography";
 import Theme from "@/constants/Theme";
 
@@ -144,16 +147,18 @@ export const LedgerPaymentModeTile = memo(function LedgerPaymentModeTile({
 export const LedgerPaymentTypeIcon = memo(function LedgerPaymentTypeIcon({
   kind,
   size = 32,
+  color,
 }: {
   kind: string;
   size?: number;
+  color?: string;
 }) {
   if (size > 26) {
-    return <PaymentTypeLogo kind={kind} size={size} />;
+    return <PaymentTypeLogo kind={kind} size={size} color={color} />;
   }
   return (
     <View style={[stripStyles.iconSlot, { width: size, height: size }]}>
-      <PaymentTypeStripGlyph kind={kind} size={size} />
+      <PaymentTypeStripGlyph kind={kind} size={size} color={color} />
     </View>
   );
 });
@@ -166,7 +171,7 @@ export type LedgerProtocolStripVariant = "desktop" | "compact";
 
 export const LEDGER_PROTOCOL_STRIP = {
   iconSlot: 30,
-  logo: { desktop: 22, compact: 22 },
+  logo: { desktop: 22, compact: 16 },
   tileHeight: { desktop: 60, compact: 58 },
 } as const;
 
@@ -180,7 +185,7 @@ type LedgerProtocolStripTileBaseProps = {
 
 function stripTileSize(variant: LedgerProtocolStripVariant) {
   return {
-    iconSlot: LEDGER_PROTOCOL_STRIP.iconSlot,
+    iconSlot: variant === "compact" ? 20 : LEDGER_PROTOCOL_STRIP.iconSlot,
     logo: LEDGER_PROTOCOL_STRIP.logo[variant],
     minHeight: LEDGER_PROTOCOL_STRIP.tileHeight[variant],
   };
@@ -212,7 +217,7 @@ export const LedgerProtocolStripModeTile = memo(function LedgerProtocolStripMode
         selected && {
           borderColor: mode.color,
           backgroundColor: mode.tint,
-          borderWidth: 2,
+          borderWidth: 1.5,
         },
         pressed && stripStyles.tilePressed,
       ]}
@@ -246,33 +251,41 @@ export const LedgerProtocolStripTypeTile = memo(function LedgerProtocolStripType
 }: LedgerProtocolStripTileBaseProps & { kind: string }) {
   const visual = ledgerPaymentTypeVisual(kind);
   const dims = stripTileSize(variant);
+  const ink = selected ? visual.color : Theme.textPrimaryDark;
+  const chipLabel = ledgerPaymentTypeStripLabel(kind || label);
 
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
+      accessibilityLabel={label}
       accessibilityState={{ selected: !!selected }}
       style={({ pressed }) => [
         stripStyles.tile,
         { minHeight: dims.minHeight },
-        width != null && { width },
         variant === "compact" && stripStyles.tileCompact,
-        selected && { borderColor: visual.color, backgroundColor: visual.tint },
+        width != null && { width: Math.max(width, 88) },
+        selected && {
+          borderColor: visual.color,
+          backgroundColor: visual.tint,
+          borderWidth: 1.5,
+        },
         pressed && stripStyles.tilePressed,
       ]}
     >
       <View style={[stripStyles.iconSlot, { width: dims.iconSlot, height: dims.iconSlot }]}>
-        <PaymentTypeStripGlyph kind={kind} size={dims.iconSlot} />
+        <PaymentTypeStripGlyph kind={kind} size={dims.logo} color={ink} />
       </View>
       <Text
         style={[
           stripStyles.label,
           variant === "compact" && stripStyles.labelCompact,
-          selected && { color: visual.color, fontWeight: "800" },
+          { color: ink },
+          selected && stripStyles.labelSelected,
         ]}
-        numberOfLines={2}
+        numberOfLines={1}
       >
-        {label}
+        {chipLabel}
       </Text>
     </Pressable>
   );
@@ -291,17 +304,21 @@ const stripStyles = StyleSheet.create({
     paddingTop: 10,
     paddingBottom: 9,
     paddingHorizontal: 4,
+    ...Platform.select({
+      web: { outlineStyle: "none" as const, outlineWidth: 0 },
+      default: {},
+    }),
   },
   tileCompact: {
     flex: 1,
     alignSelf: "stretch",
     width: "100%",
     minWidth: 0,
-    borderRadius: 12,
-    gap: 5,
-    paddingTop: 9,
+    borderRadius: 10,
+    gap: 4,
+    paddingTop: 8,
     paddingBottom: 8,
-    paddingHorizontal: 3,
+    paddingHorizontal: 2,
   },
   tilePressed: {
     opacity: 0.9,
@@ -323,9 +340,10 @@ const stripStyles = StyleSheet.create({
     paddingHorizontal: 1,
   },
   labelCompact: {
-    fontSize: 10,
-    lineHeight: 12,
-    letterSpacing: 0.3,
+    fontSize: 9,
+    lineHeight: 11,
+    letterSpacing: 0.2,
+    paddingBottom: 1,
   },
   labelSelected: {
     fontWeight: "900",

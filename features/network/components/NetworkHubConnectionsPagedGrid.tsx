@@ -127,7 +127,8 @@ export function NetworkHubConnectionsPagedGrid<T>({
     [isWeb],
   );
 
-  const swipePager = !isWeb && pageCount > 1 && slideWidth > 0;
+  const swipePager =
+    !isWeb && pageCount > 1 && slideWidth > 0 && viewportWidth >= 820;
 
   const goToPage = useCallback(
     (target: number, animated = true) => {
@@ -187,7 +188,6 @@ export function NetworkHubConnectionsPagedGrid<T>({
           ? event.deltaX
           : 0;
       if (horizontal === 0) return;
-      event.preventDefault();
       wheelAccRef.current += horizontal;
       if (wheelAccRef.current > 70) {
         wheelAccRef.current = 0;
@@ -437,13 +437,13 @@ const styles = StyleSheet.create({
   root: {
     width: "100%",
     minWidth: 0,
-    gap: 8,
+    gap: 6,
   },
   webSurface: {
     width: "100%",
     minWidth: 0,
     ...(Platform.OS === "web"
-      ? ({ touchAction: "pan-x", cursor: "grab" } as object)
+      ? ({ touchAction: "pan-y", cursor: "grab" } as object)
       : null),
   },
   pagerList: {
@@ -465,8 +465,8 @@ const styles = StyleSheet.create({
     gap: NETWORK_HUB_GRID_GAP_PX,
   },
   gridTwoRow: {
-    gap: 14,
-    paddingBottom: 4,
+    gap: 8,
+    paddingBottom: 2,
   },
   row: {
     flexDirection: "row",
@@ -476,7 +476,7 @@ const styles = StyleSheet.create({
   },
   rowHubTiles: {
     alignItems: "stretch",
-    gap: 12,
+    gap: 8,
   },
   cell: {
     flex: 1,
@@ -499,19 +499,19 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: NETWORK_HUB_GRID_ROW_PADDING_H,
-    paddingTop: 2,
-    paddingBottom: 4,
-    gap: 8,
+    paddingHorizontal: 12,
+    paddingTop: 0,
+    paddingBottom: 2,
+    gap: 6,
   },
   pagerBtn: {
     flexDirection: "row",
     alignItems: "center",
     gap: 3,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    minHeight: 36,
-    minWidth: 96,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    minHeight: 32,
+    minWidth: 80,
     zIndex: 6,
     borderRadius: 8,
     borderWidth: StyleSheet.hairlineWidth,

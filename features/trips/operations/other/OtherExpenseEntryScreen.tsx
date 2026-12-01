@@ -72,7 +72,6 @@ import {
 } from "../shared/driverExpenseCategoryNav.util";
 import {
   DriverExpenseEntryLayout,
-  DriverExpenseFieldDivider,
   DriverExpenseFieldLabel,
   DriverExpenseSection,
   DriverExpenseTextInput,
@@ -486,6 +485,27 @@ export function OtherExpenseEntryScreen({
             onPick: () => void handleCapture("library"),
             onRemove: handleRemovePhoto,
           }}
+          classifySlot={
+            <DriverExpenseSection title="Category & payment">
+              <DriverExpenseCategorySwitch
+                tripId={trip.id}
+                formKind="other"
+                otherCategory={expenseCategory}
+                onOtherCategoryChange={handleSelectCategory}
+                onCategoryNavChange={onCategoryNavChange}
+                lockCategorySwitch={lockCategorySwitch}
+                lockKindSwitch={isEditing}
+              />
+              <DriverExpenseChipSelect
+                label="Payment mode"
+                options={PAYMENT_MODE_OPTIONS}
+                value={paymentMode}
+                onChange={setPaymentMode}
+                columns={3}
+                visualGroup="payment_mode"
+              />
+            </DriverExpenseSection>
+          }
           amountSlot={
             <>
               <SmartInput
@@ -509,27 +529,6 @@ export function OtherExpenseEntryScreen({
             </>
           }
         >
-          <DriverExpenseSection title="Category & payment">
-            <DriverExpenseCategorySwitch
-              tripId={trip.id}
-              formKind="other"
-              otherCategory={expenseCategory}
-              onOtherCategoryChange={handleSelectCategory}
-              onCategoryNavChange={onCategoryNavChange}
-              lockCategorySwitch={lockCategorySwitch}
-              lockKindSwitch={isEditing}
-            />
-            <DriverExpenseFieldDivider />
-            <DriverExpenseChipSelect
-              label="Payment mode"
-              options={PAYMENT_MODE_OPTIONS}
-              value={paymentMode}
-              onChange={setPaymentMode}
-              columns={3}
-              visualGroup="payment_mode"
-            />
-          </DriverExpenseSection>
-
           <DriverExpenseSection>
             <RevealToggle
               compact

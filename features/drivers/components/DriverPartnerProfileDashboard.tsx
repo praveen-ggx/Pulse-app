@@ -92,6 +92,8 @@ export type DriverPartnerProfileDashboardProps = {
   editProfileLabel?: string;
   /** When true, hide the edit / view identity CTA (e.g. left stints). */
   hideEditProfile?: boolean;
+  /** Opens driver payroll / ledger payment. Shown next to Edit Profile when set. */
+  onPayPress?: () => void;
   driver: DriverRow;
   profileAvatarUri: string | null;
   /** Formatted total earnings / contract exposure for the KPI strip */
@@ -120,6 +122,7 @@ export function DriverPartnerProfileDashboard({
   onEditPress,
   editProfileLabel = "Edit Profile",
   hideEditProfile = false,
+  onPayPress,
   driver,
   profileAvatarUri,
   businessVolumeLabel,
@@ -202,6 +205,19 @@ export function DriverPartnerProfileDashboard({
         </View>
         <View style={styles.viewStickyRight}>
           <Badge variant="gray">Driver</Badge>
+          {onPayPress && leftAtFormatted == null ? (
+            <TouchableOpacity
+              style={styles.payProfileBtn}
+              onPress={onPayPress}
+              activeOpacity={0.9}
+              accessibilityRole="button"
+              accessibilityLabel="Pay driver"
+              testID="driver-payroll-pay-btn"
+            >
+              <FontAwesome name="rupee" size={14} color={Theme.textOnPrimary} />
+              <Text style={styles.editProfileBtnText}>Pay</Text>
+            </TouchableOpacity>
+          ) : null}
           {!hideEditProfile ? (
             <TouchableOpacity
               style={styles.editProfileBtn}
@@ -394,18 +410,32 @@ export function DriverPartnerProfileDashboard({
             <View style={styles.sectionHeadingRow}>
               <View style={styles.accentIndigo} />
               <Text style={styles.sectionHeading}>Compensation Terms</Text>
-              {onEditCompensationPress ? (
-                <TouchableOpacity
-                  onPress={onEditCompensationPress}
-                  hitSlop={12}
-                  style={{ marginLeft: "auto" }}
-                  accessibilityLabel="Edit compensation terms"
-                >
-                  <Text style={{ fontSize: 12, fontWeight: "700", color: Theme.primary }}>
-                    Edit
-                  </Text>
-                </TouchableOpacity>
-              ) : null}
+              <View style={{ marginLeft: "auto", flexDirection: "row", alignItems: "center", gap: 12 }}>
+                {onPayPress && leftAtFormatted == null ? (
+                  <TouchableOpacity
+                    onPress={onPayPress}
+                    hitSlop={12}
+                    accessibilityRole="button"
+                    accessibilityLabel="Pay driver payroll"
+                    testID="driver-payroll-comp-pay-btn"
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: "700", color: Theme.driverEmerald }}>
+                      Pay
+                    </Text>
+                  </TouchableOpacity>
+                ) : null}
+                {onEditCompensationPress ? (
+                  <TouchableOpacity
+                    onPress={onEditCompensationPress}
+                    hitSlop={12}
+                    accessibilityLabel="Edit compensation terms"
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: "700", color: Theme.primary }}>
+                      Edit
+                    </Text>
+                  </TouchableOpacity>
+                ) : null}
+              </View>
             </View>
             {!hasAnyCompensationTerm ? (
               <Text style={styles.compMissingNote}>

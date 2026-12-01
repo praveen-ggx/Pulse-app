@@ -20,6 +20,7 @@ import { Plus } from "lucide-react-native";
 import { useRouter } from "expo-router";
 
 import Theme from "@/constants/Theme";
+import { partyPageChrome } from "@/features/party/components/partyProfilePageChrome";
 import { showAppAlert } from "@/lib/appAlert";
 import { confirmDialog } from "@/lib/confirmDialog";
 import { isSameDriverPhone } from "@/features/trips/utils/reassignChangeDetection.util";
@@ -90,13 +91,6 @@ type Props = {
   focus?: "driver" | "vehicle";
 };
 
-function pilotCode(name: string) {
-  const p = name.trim().split(/\s+/).filter(Boolean);
-  const a = (p[0]?.[0] ?? "?").toUpperCase();
-  const b = (p[1]?.[0] ?? "").toUpperCase();
-  return (a + b).slice(0, 2);
-}
-
 function vehicleCode(v: VehicleRow) {
   const plate = formatIndianVehicleNumber(v.vehicle_number).replace(/\s/g, "");
   return plate.slice(-3).toUpperCase() || "V";
@@ -152,7 +146,7 @@ export function FleetAssignWorkspace({
   organizationId,
   drivers,
   vehicles,
-  driversLoading = false,
+  driversLoading: _driversLoading = false,
   vehiclesLoading = false,
   activeDriverIds,
   activeVehicleIds,
@@ -177,7 +171,6 @@ export function FleetAssignWorkspace({
   const [vehicleAction, setVehicleAction] = useState<AssignmentPanelAction>(() =>
     focus === "vehicle" ? "EDIT" : "PREVIEW",
   );
-  const [driverSearch, setDriverSearch] = useState("");
   const [vehicleSearch, setVehicleSearch] = useState("");
   const [changeReason, setChangeReason] =
     useState<ChangeReasonCode>("AD_HOC_SUBSTITUTION");
@@ -192,6 +185,8 @@ export function FleetAssignWorkspace({
   );
   const [editDriverName, setEditDriverName] = useState("");
   const [editDriverPhone, setEditDriverPhone] = useState("");
+  const [changePhone, setChangePhone] = useState("");
+  const [changeName, setChangeName] = useState("");
   const [editVehiclePlate, setEditVehiclePlate] = useState("");
   const [editVehicleType, setEditVehicleType] = useState("");
   const [wizardStep, setWizardStep] = useState<"details" | "reason">("details");
@@ -237,13 +232,22 @@ export function FleetAssignWorkspace({
   const [suggestedAppName, setSuggestedAppName] = useState<string | null>(null);
   const nameOwnedLocallyRef = useRef(false);
   const nameOwnedForLast10Ref = useRef("");
+  const lockedDriverPhoneRef = useRef("");
+  const lockedDriverNameRef = useRef("");
 
   useEffect(() => {
     if (selectedDriverId === seededDriverIdRef.current) return;
     seededDriverIdRef.current = selectedDriverId;
     const localName = trip.driver_display_name?.trim() || "";
     const appName = selectedDriver?.name?.trim() || "";
-    setEditDriverName(localName || appName);
+    const seededName = localName || appName;
+    lockedDriverNameRef.current = seededName;
+    const seededPhone = selectedDriver?.phone
+      ? formatMobileNumber(selectedDriver.phone)
+      : "";
+    lockedDriverPhoneRef.current = seededPhone;
+    if (driverAction === "SWAP") return;
+    setEditDriverName(seededName);
     if (localName && localName !== appName) {
       nameOwnedLocallyRef.current = true;
       nameOwnedForLast10Ref.current = normalizeIndianMobileLast10(
@@ -251,10 +255,8 @@ export function FleetAssignWorkspace({
       );
     }
     setSuggestedAppName(appName || null);
-    setEditDriverPhone(
-      selectedDriver?.phone ? formatMobileNumber(selectedDriver.phone) : "",
-    );
-  }, [selectedDriver, selectedDriverId, trip.driver_display_name]);
+    setEditDriverPhone(seededPhone);
+  }, [driverAction, selectedDriver, selectedDriverId, trip.driver_display_name]);
 
   useEffect(() => {
     const seedKey = selectedVehicleId ?? `plate:${trip.vehicle_display_number ?? ""}`;
@@ -284,9 +286,14 @@ export function FleetAssignWorkspace({
   ]);
 
   useEffect(() => {
-    const last10 = normalizeIndianMobileLast10(editDriverPhone);
+    if (driverAction !== "SWAP") return;
+    const last10 = normalizeIndianMobileLast10(changePhone);
     if (last10.length < 10) {
       setSuggestedAppName(null);
+      if (!nameOwnedLocallyRef.current) {
+        setChangeName("");
+        setEditDriverName("");
+      }
       return;
     }
     if (nameOwnedForLast10Ref.current !== last10) {
@@ -298,43 +305,16 @@ export function FleetAssignWorkspace({
       const match = matches[0] ?? null;
       const appName = trimDriverLabel(match?.full_name);
       setSuggestedAppName(appName);
-      if (match) {
-        const matchPhone = normalizeIndianMobileLast10(match.phone);
-        const fleet = drivers.find((d) => {
-          if (d.left_at || d.tracking_only) return false;
-          if (match.user_id && d.user_id === match.user_id) return true;
-          return (
-            matchPhone.length >= 10 &&
-            normalizeIndianMobileLast10(d.phone ?? "") === matchPhone
-          );
-        });
-        if (fleet) {
-          seededDriverIdRef.current = fleet.id;
-          setSelectedDriverId(fleet.id);
-        }
+      if (!nameOwnedLocallyRef.current) {
+        const nextName = appName ?? "";
+        setChangeName(nextName);
+        setEditDriverName(nextName);
       }
-      setEditDriverName((current) =>
-        suggestedNameForPhoneLookup({
-          currentName: current,
-          suggestedAppName: appName,
-          nameOwnedLocally: nameOwnedLocallyRef.current,
-        }),
-      );
     });
     return () => {
       cancelled = true;
     };
-  }, [drivers, editDriverPhone]);
-
-  const filteredDrivers = useMemo(() => {
-    const q = driverSearch.trim().toLowerCase();
-    if (!q) return drivers;
-    return drivers.filter(
-      (d) =>
-        (d.name ?? "").toLowerCase().includes(q) ||
-        (d.phone ?? "").replace(/\D/g, "").includes(q.replace(/\D/g, "")),
-    );
-  }, [drivers, driverSearch]);
+  }, [changePhone, driverAction, drivers]);
 
   const filteredVehicles = useMemo(() => {
     const q = vehicleSearch.trim().toLowerCase();
@@ -516,35 +496,10 @@ export function FleetAssignWorkspace({
     trip,
   ]);
 
-  const openAddDriver = () => {
-    onClose();
-    onBeforeRegisterNavigate?.();
-    router.push("/(modals)/add-driver");
-  };
   const openAddVehicle = () => {
     onClose();
     onBeforeRegisterNavigate?.();
     router.push("/(modals)/add-vehicle");
-  };
-
-  const selectDriver = (id: string) => {
-    if (saving) return;
-    const picked = drivers.find((d) => d.id === id);
-    if (isDriverBusy(id)) {
-      const other = activeDriverTripLabelById[id] ?? "another trip";
-      showAppAlert(
-        "Driver already on a trip",
-        `${picked?.name?.trim() || "This driver"} is already on ${other}. That trip keeps this driver. This trip updates after that trip is changed.`,
-      );
-      return;
-    }
-    setSelectedDriverId(id);
-    nameOwnedLocallyRef.current = false;
-    nameOwnedForLast10Ref.current = normalizeIndianMobileLast10(picked?.phone ?? "");
-    setSuggestedAppName(picked?.name?.trim() || null);
-    setEditDriverName(picked?.name?.trim() || "");
-    setEditDriverPhone(picked?.phone ? formatMobileNumber(picked.phone) : "");
-    setDriverAction("EDIT");
   };
 
   const selectVehicle = (id: string) => {
@@ -569,193 +524,92 @@ export function FleetAssignWorkspace({
     setVehicleAction("EDIT");
   };
 
-  const modeRow = (
-    editing: boolean,
-    onEdit: () => void,
-    onPick: () => void,
-    pickLabel: string,
-  ) => (
-    <View style={styles.modeRow}>
-      <Pressable
-        onPress={onEdit}
-        style={[styles.modeChip, editing && styles.modeChipOn]}
-        accessibilityRole="button"
-      >
-        <Text style={[styles.modeChipText, editing && styles.modeChipTextOn]}>
-          Update details
-        </Text>
-      </Pressable>
-      <Pressable
-        onPress={onPick}
-        style={[styles.modeChip, !editing && styles.modeChipOn]}
-        accessibilityRole="button"
-      >
-        <Text style={[styles.modeChipText, !editing && styles.modeChipTextOn]}>
-          {pickLabel}
-        </Text>
-      </Pressable>
-    </View>
-  );
-
+  const phoneReady = normalizeIndianMobileLast10(changePhone).length >= 10;
   const driverPanelBody =
     driverAction === "SWAP" ? (
       <View style={styles.panelStack}>
-        {modeRow(
-          false,
-          () => setDriverAction("EDIT"),
-          () => setDriverAction("SWAP"),
-          "Pick from fleet",
-        )}
-        {!isCompact ? (
-          <Text style={aws.sectionHint}>Select on-duty fleet driver</Text>
-        ) : null}
-        <View style={styles.searchWrap}>
-          <FontAwesome
-            name="search"
-            size={12}
-            color={Theme.textMuted}
-            style={styles.searchIcon}
-          />
+        <Text style={aws.dockHint}>
+          Enter the new number first. If it is already in the app, the name fills in.
+        </Text>
+        <View style={styles.fieldStack}>
+          <Text style={aws.dockLabel}>Phone</Text>
           <TextInput
-            style={styles.searchInput}
-            value={driverSearch}
-            onChangeText={setDriverSearch}
-            placeholder="Search name or phone…"
+            style={aws.dockInput}
+            value={changePhone}
+            onChangeText={(value) => {
+              const next = formatMobileNumber(value);
+              setChangePhone(next);
+              setEditDriverPhone(next);
+            }}
+            placeholder="Enter the new number first"
             placeholderTextColor={Theme.textMuted}
+            keyboardType="phone-pad"
+            autoComplete="off"
+            autoCorrect={false}
+            autoFocus
           />
-        </View>
-        <Pressable
-          onPress={openAddDriver}
-          style={({ pressed }) => [styles.row, styles.addRow, pressed && styles.rowPressed]}
-        >
-          <View style={styles.addIcon}>
-            <Plus size={18} color={Theme.textMuted} strokeWidth={3} />
-          </View>
-          <View style={styles.rowText}>
-            <Text style={styles.rowTitle} numberOfLines={1}>
-              Add new driver
-            </Text>
-            {!isCompact ? (
-              <Text style={styles.rowSub} numberOfLines={2}>
-                Opens a short form; they appear in your fleet next time.
+          <Text style={aws.dockLabel}>Name</Text>
+          <TextInput
+            style={aws.dockInput}
+            value={changeName}
+            onChangeText={(value) => {
+              nameOwnedLocallyRef.current = true;
+              nameOwnedForLast10Ref.current = normalizeIndianMobileLast10(changePhone);
+              setChangeName(value);
+              setEditDriverName(value);
+            }}
+            editable={phoneReady}
+            placeholder={phoneReady ? "Name for this number" : "Filled after the number"}
+            placeholderTextColor={Theme.textMuted}
+            autoCapitalize="words"
+            autoCorrect={false}
+          />
+          {suggestedAppName && changeName.trim() === suggestedAppName ? (
+            <Text style={aws.dockHint}>Name filled from this number.</Text>
+          ) : suggestedAppName ? (
+            <Pressable
+              onPress={() => {
+                nameOwnedLocallyRef.current = false;
+                setChangeName(suggestedAppName);
+                setEditDriverName(suggestedAppName);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={`Use app name ${suggestedAppName}`}
+            >
+              <Text style={aws.dockHint}>
+                This number is already in the app as {suggestedAppName}. Tap to use it.
               </Text>
-            ) : null}
-          </View>
-        </Pressable>
-        {driversLoading ? (
-          <ActivityIndicator color={Theme.primary} style={{ marginVertical: 16 }} />
-        ) : (
-          <AssetPickList>
-            {filteredDrivers.map((d) => {
-              const busy = isDriverBusy(d.id);
-              const selected = selectedDriverId === d.id;
-              return (
-                <Pressable
-                  key={d.id}
-                  disabled={busy}
-                  onPress={() => selectDriver(d.id)}
-                  style={({ pressed }) => [
-                    styles.row,
-                    selected && styles.rowSelectedDriver,
-                    busy && styles.rowBusy,
-                    pressed && !busy && styles.rowPressed,
-                  ]}
-                >
-                  <View style={[aws.snapshotAvatarDriver, styles.avatarSm]}>
-                    <Text style={[aws.snapshotAvatarText, { fontSize: 13 }]}>
-                      {pilotCode(d.name ?? "?")}
-                    </Text>
-                  </View>
-                  <View style={styles.rowText}>
-                    <Text style={styles.rowTitle} numberOfLines={1}>
-                      {d.name ?? "—"}
-                    </Text>
-                    <Text style={styles.rowSub} numberOfLines={1}>
-                      {busy
-                        ? `Already in ${activeDriverTripLabelById[d.id] ?? "another trip"}`
-                        : d.phone
-                          ? formatMobileNumber(d.phone)
-                          : "Ready"}
-                    </Text>
-                  </View>
-                  {selected ? (
-                    <FontAwesome
-                      name="check-circle"
-                      size={18}
-                      color={Theme.networkHubListCardConnectedText}
-                    />
-                  ) : null}
-                </Pressable>
-              );
-            })}
-            {filteredDrivers.length === 0 ? (
-              <Text style={styles.emptyText}>No drivers match your search.</Text>
-            ) : null}
-          </AssetPickList>
-        )}
+            </Pressable>
+          ) : phoneReady ? (
+            <Text style={aws.dockHint}>New number. This name is saved on this trip only.</Text>
+          ) : null}
+        </View>
       </View>
     ) : (
       <View style={styles.panelStack}>
-        {modeRow(
-          true,
-          () => setDriverAction("EDIT"),
-          () => setDriverAction("SWAP"),
-          "Pick from fleet",
-        )}
-        <View style={[styles.fieldStack, isCompact && aws.fieldsGridPhone]}>
-          <View style={isCompact ? aws.fieldPhone : undefined}>
-            <Text style={aws.fieldLabel}>Name</Text>
-            <TextInput
-              style={aws.input}
-              value={editDriverName}
-              onChangeText={(value) => {
-                nameOwnedLocallyRef.current = true;
-                nameOwnedForLast10Ref.current =
-                  normalizeIndianMobileLast10(editDriverPhone);
-                setEditDriverName(value);
-              }}
-              placeholder="Driver name"
-              placeholderTextColor={Theme.textMuted}
-              autoCapitalize="words"
-              autoCorrect={false}
-            />
-            {suggestedAppName &&
-            editDriverName.trim() !== suggestedAppName ? (
-              <Pressable
-                onPress={() => {
-                  nameOwnedLocallyRef.current = false;
-                  setEditDriverName(suggestedAppName);
-                }}
-                accessibilityRole="button"
-                accessibilityLabel={`Use app name ${suggestedAppName}`}
-              >
-                <Text style={styles.rowSub}>
-                  App name: {suggestedAppName}. Tap to use.
-                </Text>
-              </Pressable>
-            ) : suggestedAppName ? (
-              <Text style={styles.rowSub}>
-                Existing driver matched by phone. Name on this trip can stay
-                different.
-              </Text>
-            ) : normalizeIndianMobileLast10(editDriverPhone).length >= 10 ? (
-              <Text style={styles.rowSub}>
-                New number. This name is saved on this trip only.
-              </Text>
-            ) : null}
+        <View style={styles.fieldStack}>
+          <Text style={aws.dockLabel}>Name</Text>
+          <TextInput
+            style={aws.dockInput}
+            value={editDriverName}
+            onChangeText={(value) => {
+              nameOwnedLocallyRef.current = true;
+              setEditDriverName(value);
+            }}
+            placeholder="Driver name"
+            placeholderTextColor={Theme.textMuted}
+            autoCapitalize="words"
+            autoCorrect={false}
+          />
+          <Text style={aws.dockLabel}>Phone</Text>
+          <View style={aws.dockLocked}>
+            <Text style={aws.dockLockedText} numberOfLines={1}>
+              {lockedDriverPhoneRef.current || "No number on this trip"}
+            </Text>
           </View>
-          <View style={isCompact ? aws.fieldPhone : undefined}>
-            <Text style={aws.fieldLabel}>Phone</Text>
-            <TextInput
-              style={aws.input}
-              value={editDriverPhone}
-              onChangeText={(value) => setEditDriverPhone(formatMobileNumber(value))}
-              placeholder="Phone number"
-              placeholderTextColor={Theme.textMuted}
-              keyboardType="phone-pad"
-              autoCorrect={false}
-            />
-          </View>
+          <Text style={aws.dockHint}>
+            Only the name changes. This phone stays on the trip.
+          </Text>
         </View>
       </View>
     );
@@ -763,12 +617,6 @@ export function FleetAssignWorkspace({
   const vehiclePanelBody =
     vehicleAction === "SWAP" ? (
       <View style={styles.panelStack}>
-        {modeRow(
-          false,
-          () => setVehicleAction("EDIT"),
-          () => setVehicleAction("SWAP"),
-          "Pick from fleet",
-        )}
         {!isCompact ? (
           <Text style={aws.sectionHint}>Select available registered truck</Text>
         ) : null}
@@ -858,17 +706,11 @@ export function FleetAssignWorkspace({
       </View>
     ) : (
       <View style={styles.panelStack}>
-        {modeRow(
-          true,
-          () => setVehicleAction("EDIT"),
-          () => setVehicleAction("SWAP"),
-          "Pick from fleet",
-        )}
         <View style={[styles.fieldStack, isCompact && aws.fieldsGridPhone]}>
           <View style={isCompact ? aws.fieldPhone : undefined}>
-            <Text style={aws.fieldLabel}>Plate</Text>
+            <Text style={aws.dockLabel}>Plate</Text>
             <TextInput
-              style={[aws.input, { fontWeight: "700" }]}
+              style={[aws.dockInput, { fontWeight: "700" }]}
               value={editVehiclePlate}
               onChangeText={(value) =>
                 setEditVehiclePlate(formatIndianVehicleNumber(value))
@@ -880,9 +722,9 @@ export function FleetAssignWorkspace({
             />
           </View>
           <View style={isCompact ? aws.fieldPhone : undefined}>
-            <Text style={aws.fieldLabel}>Type</Text>
+            <Text style={aws.dockLabel}>Type</Text>
             <TextInput
-              style={aws.input}
+              style={aws.dockInput}
               value={editVehicleType}
               onChangeText={setEditVehicleType}
               placeholder="e.g. Mini Truck / LCV"
@@ -901,8 +743,20 @@ export function FleetAssignWorkspace({
         organizationId={organizationId}
         driverDisplayName={driverDisplayName}
         driverPhoneDisplay={driverPhoneDisplay}
+        driverAvatarUrl={selectedDriver?.avatar_url ?? null}
+        driverAvatarSeed={selectedDriver?.avatar_seed ?? null}
         vehicleDisplayLabel={vehicleDisplayLabel}
         vehicleCategory={vehicleTypeDisplay}
+        vehicleTypeLabel={vehicleTypeDisplay}
+        vehicleCapacityLabel={selectedVehicle?.capacity?.trim() || null}
+        vehicleMakeLabel={
+          [selectedVehicle?.vehicle_brand, selectedVehicle?.vehicle_model]
+            .map((part) => part?.trim())
+            .filter(Boolean)
+            .join(" ") || null
+        }
+        vehicleAvatarUrl={selectedVehicle?.avatar_url ?? null}
+        vehicleAvatarSeed={selectedVehicle?.avatar_seed ?? null}
         fulfillmentMode="ASSET"
         fulfillmentModeEditable={false}
         driverAction={driverAction}
@@ -910,6 +764,18 @@ export function FleetAssignWorkspace({
           if (next === "EDIT") {
             const seed = selectedDriverId ?? initialDriverId ?? trip.driver_id;
             if (seed) setSelectedDriverId(seed);
+            setEditDriverPhone(lockedDriverPhoneRef.current);
+            setEditDriverName(lockedDriverNameRef.current);
+            nameOwnedLocallyRef.current = true;
+          }
+          if (next === "SWAP") {
+            nameOwnedLocallyRef.current = false;
+            nameOwnedForLast10Ref.current = "";
+            setSuggestedAppName(null);
+            setChangePhone("");
+            setChangeName("");
+            setEditDriverPhone("");
+            setEditDriverName("");
           }
           setDriverAction(next);
         }}
@@ -937,7 +803,6 @@ export function FleetAssignWorkspace({
         panelScope={focus === "vehicle" ? "vehicle" : "driver"}
         contained
         directSave
-        wizardStep="details"
         confirmLabel={focus === "vehicle" ? "Change vehicle" : "Change driver"}
         confirmHint={
           focus === "vehicle"
@@ -969,32 +834,6 @@ const styles = {
   rootDesktop: {
     maxWidth: Platform.OS === "web" ? 1360 : undefined,
     alignSelf: "center" as const,
-  },
-  modeRow: {
-    flexDirection: "row" as const,
-    gap: 8,
-    padding: 4,
-    borderRadius: 12,
-    backgroundColor: Theme.surface,
-  },
-  modeChip: {
-    flex: 1,
-    minHeight: 36,
-    borderRadius: 10,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    paddingHorizontal: 10,
-  },
-  modeChipOn: {
-    backgroundColor: Theme.buttonDark,
-  },
-  modeChipText: {
-    fontSize: 13,
-    fontWeight: "600" as const,
-    color: Theme.textSecondary,
-  },
-  modeChipTextOn: {
-    color: Theme.buttonDarkText,
   },
   panelStack: {
     gap: 10,
@@ -1076,15 +915,12 @@ const styles = {
     minWidth: 0,
   },
   rowTitle: {
-    fontSize: 15,
-    lineHeight: 21,
-    fontWeight: "600" as const,
-    color: Theme.textPrimaryDark,
+    ...partyPageChrome.name,
+    fontSize: 13,
+    lineHeight: 16,
   },
   rowSub: {
-    fontSize: 13,
-    lineHeight: 18,
-    color: Theme.textSecondary,
+    ...partyPageChrome.hint,
     marginTop: 2,
   },
   emptyText: {

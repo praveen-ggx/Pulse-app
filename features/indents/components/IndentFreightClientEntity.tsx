@@ -7,8 +7,10 @@ import {
   type StyleProp,
   type ViewStyle,
 } from "react-native";
-import { useRouter } from "expo-router";
+import { useRouter, type Href } from "expo-router";
 import { Package } from "lucide-react-native";
+
+import { ROUTES } from "@/lib/routes";
 
 import { PartyAvatar } from "@/components/PartyAvatar";
 import Theme from "@/constants/Theme";
@@ -85,12 +87,12 @@ export const IndentFreightClientEntity = memo(function IndentFreightClientEntity
   const openProfile = () => {
     if (!canOpenPublicProfile) return;
     if (isOwner && publicProfileClientId) {
-      router.push(`/public-profile/client/${publicProfileClientId}`);
+      router.push(ROUTES.clientProfile(publicProfileClientId) as Href);
       return;
     }
     if (publicProfileTarget) {
       router.push(
-        `/public-profile/${publicProfileTarget.type}/${publicProfileTarget.id}`,
+        ROUTES.publicProfile(publicProfileTarget.type, publicProfileTarget.id) as Href,
       );
     }
   };

@@ -2,7 +2,8 @@
  * DocumentPreviewModal — in-app document/image preview (Slack/WhatsApp style).
  *
  * Images  → full-screen expo-image with close button (no external browser).
- * PDF/other → expo-web-browser in-app session (dismisses back into the app).
+ * PDF     → in-app pdf.js viewer, all pages scroll (no new tab / browser).
+ * Other   → expo-web-browser in-app session (web: new tab — no in-app renderer).
  *
  * Never pre-fetches: the signed URL is resolved only when the user taps Open.
  */
@@ -27,9 +28,88 @@ import { WEB_APP_VIEWPORT_STYLE } from "@/lib/webViewportHeight";
 import { Image } from "expo-image";
 import * as WebBrowser from "expo-web-browser";
 import { X } from "lucide-react-native";
+import { ChatPdfViewerModal } from "@/features/chat/components/shared/ChatPdfViewerModal";
 
 const IMAGE_MIME_RE = /^image\//i;
 const IMAGE_EXT_RE = /\.(jpe?g|png|gif|webp|heic|heif|bmp)(\?|$)/i;
+
+const PDF_EXT_RE = /\.pdf(\?|#|$)/i;
+
+export function isPdfDocument(
+  mime?: string | null,
+  name?: string | null,
+  url?: string | null,
+): boolean {
+  if (mime && /pdf/i.test(mime)) return true;
+  if (name && PDF_EXT_RE.test(name)) return true;
+  if (url && PDF_EXT_RE.test(url.split("?")[0] ?? "")) return true;
+  return false;
+}
+
+export function isJsonDocument(mime?: string | null, name?: string | null): boolean {
+  if (mime && /json/i.test(mime)) return true;
+  return Boolean(name && /\.json(\?|#|$)/i.test(name));
+}
+
+function JsonLightbox({ url, fileName, onClose }: DocumentPreviewProps) {
+  const insets = useSafeAreaInsets();
+  const [text, setText] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    void fetch(url)
+      .then((res) => res.text())
+      .then((raw) => {
+        if (!live) return;
+        const trimmed = raw.trim();
+        try {
+          setText(JSON.stringify(JSON.parse(trimmed), null, 2));
+        } catch {
+          setText(raw);
+        }
+      })
+      .catch(() => {
+        if (live) setFailed(true);
+      });
+    return () => {
+      live = false;
+    };
+  }, [url]);
+
+  return (
+    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
+      <View style={[s.fullScreen, { backgroundColor: "#0f172a" }]}>
+        <Pressable
+          onPress={onClose}
+          style={[s.closeBtn, { top: Math.max(insets.top, 12) }]}
+          accessibilityRole="button"
+          accessibilityLabel="Close preview"
+        >
+          <X size={18} color="#fff" strokeWidth={2.4} />
+        </Pressable>
+        <Text style={[s.jsonTitle, { top: Math.max(insets.top, 12) + 8 }]} numberOfLines={1}>
+          {fileName || "JSON"}
+        </Text>
+        <ScrollView
+          contentContainerStyle={{
+            paddingTop: insets.top + 56,
+            paddingBottom: insets.bottom + 24,
+            paddingHorizontal: 16,
+          }}
+        >
+          {failed ? (
+            <Text style={s.jsonBody}>Couldn’t read this JSON file.</Text>
+          ) : text ? (
+            <Text style={s.jsonBody}>{text}</Text>
+          ) : (
+            <ActivityIndicator color="#fff" />
+          )}
+        </ScrollView>
+      </View>
+    </Modal>
+  );
+}
 
 export function isImageMime(mime?: string | null, name?: string | null): boolean {
   if (mime && IMAGE_MIME_RE.test(mime)) return true;
@@ -204,12 +284,22 @@ export function useDocumentPreview() {
     mime?: string | null;
     name?: string | null;
   } | null>(null);
+  const [pdf, setPdf] = useState<{ url: string; name?: string | null } | null>(null);
+  const [jsonDoc, setJsonDoc] = useState<{ url: string; name?: string | null } | null>(null);
 
   const open = useCallback(
     async (url: string, mime?: string | null, name?: string | null) => {
       if (!url) return;
       if (isImageMime(mime, name)) {
         setLightbox({ url, mime, name });
+        return;
+      }
+      if (isPdfDocument(mime, name, url)) {
+        setPdf({ url, name });
+        return;
+      }
+      if (isJsonDocument(mime, name)) {
+        setJsonDoc({ url, name });
         return;
       }
       if (Platform.OS === "web") {
@@ -226,6 +316,8 @@ export function useDocumentPreview() {
   );
 
   const close = useCallback(() => setLightbox(null), []);
+  const closePdf = useCallback(() => setPdf(null), []);
+  const closeJson = useCallback(() => setJsonDoc(null), []);
 
   const node = lightbox ? (
     <ImageLightbox
@@ -234,6 +326,10 @@ export function useDocumentPreview() {
       fileName={lightbox.name}
       onClose={close}
     />
+  ) : pdf ? (
+    <ChatPdfViewerModal url={pdf.url} fileName={pdf.name} onClose={closePdf} />
+  ) : jsonDoc ? (
+    <JsonLightbox url={jsonDoc.url} fileName={jsonDoc.name} onClose={closeJson} />
   ) : null;
 
   return { open, node };
@@ -243,6 +339,21 @@ const s = StyleSheet.create({
   fullScreen: {
     flex: 1,
     backgroundColor: "#000",
+  },
+  jsonTitle: {
+    position: "absolute",
+    left: 16,
+    right: 64,
+    zIndex: 10,
+    color: "#fff",
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  jsonBody: {
+    color: "#e2e8f0",
+    fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
+    fontSize: 12,
+    lineHeight: 18,
   },
   closeBtn: {
     position: "absolute",

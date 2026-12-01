@@ -12,7 +12,11 @@ import {
 } from "@/lib/fabIconAssets";
 import { resolveFabLottie } from "@/lib/fabLottieAssets";
 import { useGlobalFabAnimation } from "@/lib/hooks/useGlobalFabAnimation";
-import { PartyAddChip, type PartyAddChipIcon } from "@/components/PartyAddChip";
+import {
+  PartyAddChip,
+  type PartyAddChipIcon,
+  type PartyAddChipTone,
+} from "@/components/PartyAddChip";
 import * as Haptics from "expo-haptics";
 import LottieView from "lottie-react-native";
 import {
@@ -56,6 +60,8 @@ export interface FinanceFABProps {
   size?: number;
   /** Visible add label (defaults from icon for party adds). */
   label?: string;
+  /** Party chip tone — `driver` for payroll / driver Pay FABs. */
+  tone?: PartyAddChipTone;
 }
 
 function triggerHapticMedium() {
@@ -115,6 +121,7 @@ export function FinanceFAB({
   style,
   size = Layout.fabSize,
   label,
+  tone = "brand",
 }: FinanceFABProps) {
   const { shellStyle, ringStyle } = useGlobalFabAnimation();
   const pressScale = React.useRef(new RNAnimated.Value(1)).current;
@@ -203,6 +210,7 @@ export function FinanceFAB({
           accessibilityLabel={accessibilityLabel}
           expandOnHover
           collapsedGlyph="icon"
+          tone={tone}
           align="end"
           testID={testID}
         />

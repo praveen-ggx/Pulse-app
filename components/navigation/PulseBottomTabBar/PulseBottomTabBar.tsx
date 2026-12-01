@@ -1,12 +1,12 @@
 /**
- * Mobile bottom navigation — Verify-pill colour: light blue fill, brown
- * border, brown icons. Layout unchanged. Main tabs share one pill; Marketplace
- * and Chat each sit in their own pill on the same tray.
- * Each slot follows the same member access as the desktop top nav.
+ * Mobile bottom navigation — Driver-dock silhouette (charcoal capsule) with
+ * Pulse gold active chips. Two trays: Home / Cash / Trips, and
+ * Comply / Marketplace / Chat. Each slot follows desktop member access.
  */
-import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Platform, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import * as Haptics from 'expo-haptics';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -16,7 +16,6 @@ import Animated, {
 import {
   DollarSign,
   Home,
-  MessageSquare,
   ShieldCheck,
   Signpost,
   Store,
@@ -29,15 +28,24 @@ import { pe } from '@/lib/platformViewStyle.util';
 import { preloadPulseLoadsRoute, preloadTabScreen } from '@/lib/preloadRoutes';
 import type { PreloadableTab } from '@/lib/preloadRoutes';
 
+import { TAB_NAV_TIMING_MS } from '@/lib/mobileTabNav/constants';
 import { PULSE_BOTTOM_TAB_DOCK, pulseTabBarBodyHeight } from './dockMetrics';
+import { PulseChatDockIcon } from './PulseChatDockIcon';
 import { PulseBottomTabSlot } from './PulseBottomTabSlot';
+
+type ClusterKey = 'network' | 'finance' | 'trips';
+type SatelliteId = 'compliance' | 'loadCenter' | 'chat';
+
+function isClusterKey(key: string): key is ClusterKey {
+  return key === 'network' || key === 'finance' || key === 'trips';
+}
 
 export type PulseBottomTabBarProps = {
   activeTab: DemoTabId;
   /** Per-domain tab visibility (functional member roles). Omitted → all visible. */
   visibility?: DemoTabVisibility;
   isChatRoute: boolean;
-  /** `sales.chat` grant — without it the Chat slot is a dead end, so it is hidden. */
+  /** Any chat entry surface (`team.chat` / `tripops.chat` / `sales.chat`). */
   showChat?: boolean;
   isCompactMobile: boolean;
   footerPadBottom: number;
@@ -53,49 +61,52 @@ export type PulseBottomTabBarProps = {
 };
 
 type DockTab = {
-  id: DemoTabId;
+  id: ClusterKey;
   label: string;
   Icon: LucideIcon;
   badgeCount?: number;
-  /** Solid fill when active (Home). */
   fillWhenActive?: boolean;
 };
 
-const HIGHLIGHT_INSET = 3;
-/** Glide starts on finger-down. The route opens on the next frame so this is not blocked by the screen. */
-const FLOW = { duration: 240, easing: Easing.bezier(0.22, 1, 0.36, 1) } as const;
+type SatelliteTab = {
+  id: SatelliteId;
+  label: string;
+  /** Spoken name when the dock label is shortened to fit. */
+  accessibilityLabel?: string;
+  badgeCount?: number;
+};
 
-/** Even top-to-bottom tone on the Marketplace pill. No outline, no highlight bar. */
-function MarketFill() {
+const HIGHLIGHT_INSET = 3;
+/** Same-tray chip slide — short timing, no spring lag. */
+const SLIDE = { duration: 72, easing: Easing.out(Easing.cubic) } as const;
+/** Opacity only used for same-tray edge cases; cross-tray is always instant. */
+const FADE = { duration: TAB_NAV_TIMING_MS, easing: Easing.out(Easing.quad) } as const;
+
+function tapDock() {
+  if (Platform.OS === 'web') return;
+  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+}
+
+/** Active chip — liquid gold mirror (specular rim + soft inner glow). */
+function GoldFill() {
   return (
     <View style={styles.mirror} pointerEvents="none">
       <LinearGradient
-        colors={[Theme.accentBrownLight, Theme.accentBrown, Theme.accentBrownDeep]}
+        colors={[Theme.loadGetTabBg, Theme.accentGold, Theme.accentGoldPressed]}
         locations={[0, 0.45, 1]}
         start={{ x: 0.5, y: 0 }}
         end={{ x: 0.5, y: 1 }}
         style={StyleSheet.absoluteFill}
       />
-    </View>
-  );
-}
-
-/** Apple-style mirror thumb: glass falloff and a hairline specular. */
-function MirrorFill() {
-  return (
-    <View style={styles.mirror} pointerEvents="none">
       <LinearGradient
-        colors={[
-          Theme.pulseTabClusterThumbGlassTop,
-          Theme.pulseTabClusterThumbSolid,
-          Theme.pulseTabClusterThumbGlassBottom,
-        ]}
-        locations={[0, 0.42, 1]}
+        colors={[Theme.driverDockChipSpecular, "transparent"]}
+        locations={[0, 1]}
         start={{ x: 0.5, y: 0 }}
-        end={{ x: 0.5, y: 1 }}
-        style={StyleSheet.absoluteFill}
+        end={{ x: 0.5, y: 0.55 }}
+        style={styles.mirrorSheen}
       />
       <View style={styles.mirrorSpecular} />
+      <View style={styles.mirrorRim} />
     </View>
   );
 }
@@ -105,40 +116,101 @@ function DockIcon({
   active,
   size,
   fill,
-  tint,
 }: {
   Icon: LucideIcon;
   active: boolean;
   size: number;
   fill?: boolean;
-  /** Resting colour for a feature pill (Marketplace). Active is dock ink. */
-  tint?: string;
 }) {
   return (
     <Icon
       size={size}
-      color={tint ?? (active ? Theme.dockIconActive : Theme.dockIconMuted)}
-      fill={fill && active ? Theme.dockIconActive : 'transparent'}
+      color={active ? Theme.brandBlueInk : Theme.driverDockIcon}
+      fill={fill && active ? Theme.brandBlueInk : 'transparent'}
       strokeWidth={active ? 2.05 : 1.75}
     />
   );
 }
 
-/** Side pill mirror. The glass fades in with the same curve as the sliding thumb. */
-function SideTrack({ fillStyle, children }: { fillStyle: StyleProp<ViewStyle>; children: ReactNode }) {
+function DockPill({ children, style }: { children: ReactNode; style?: object }) {
   return (
-    <View style={styles.sideTrack}>
-      <Animated.View style={[styles.sideFill, pe('none'), fillStyle]}>
-        <MirrorFill />
-      </Animated.View>
-      {children}
+    <View style={[styles.pill, style]}>
+      <LinearGradient
+        colors={[
+          Theme.driverDockGlassTop,
+          Theme.driverDockGlassMid,
+          Theme.driverDockGlassBottom,
+        ]}
+        locations={[0, 0.48, 1]}
+        start={{ x: 0.5, y: 0 }}
+        end={{ x: 0.5, y: 1 }}
+        style={styles.pillGlass}
+        pointerEvents="none"
+      />
+      <View style={styles.pillRim} pointerEvents="none" />
+      <View style={styles.pillInner}>{children}</View>
     </View>
   );
 }
 
-/** One pill on the shared tray. No per-pill shadow — that made the row look uneven. */
-function DockPill({ children, style }: { children: ReactNode; style?: object }) {
-  return <View style={[styles.pill, style]}>{children}</View>;
+function ClusterTrack({
+  tabs,
+  selectedKey,
+  slotWidth,
+  highlightStyle,
+  compact,
+  iconSize,
+  onLayout,
+  onPress,
+}: {
+  tabs: DockTab[];
+  selectedKey: string;
+  slotWidth: number;
+  highlightStyle: object;
+  compact: boolean;
+  iconSize: number;
+  onLayout: (event: LayoutChangeEvent) => void;
+  onPress: (tab: DockTab) => { onPressIn: () => void; onPress: () => void };
+}) {
+  return (
+    <View style={styles.track} onLayout={onLayout} collapsable={false}>
+      {slotWidth > 0 ? (
+        <Animated.View
+          style={[
+            styles.highlight,
+            { width: Math.max(slotWidth - HIGHLIGHT_INSET * 2, 0) },
+            highlightStyle,
+            pe('none'),
+          ]}
+        >
+          <GoldFill />
+        </Animated.View>
+      ) : null}
+      {tabs.map((tab) => {
+        const active = selectedKey === tab.id;
+        const press = onPress(tab);
+        return (
+          <PulseBottomTabSlot
+            key={tab.id}
+            label={tab.label}
+            active={active}
+            badgeCount={tab.badgeCount}
+            compact={compact}
+            onPressIn={press.onPressIn}
+            onPress={press.onPress}
+            icon={
+              <DockIcon
+                Icon={tab.Icon}
+                active={active}
+                size={iconSize}
+                fill={tab.fillWhenActive}
+              />
+            }
+          />
+        );
+      })}
+    </View>
+  );
 }
 
 function PulseBottomTabBarInner({
@@ -159,104 +231,142 @@ function PulseBottomTabBarInner({
 }: PulseBottomTabBarProps) {
   const iconSize = PULSE_BOTTOM_TAB_DOCK.dockIconSize;
 
-  const tabs: DockTab[] = [
-    (visibility?.network ?? true) && {
-      id: 'network' as const,
-      label: 'Home',
-      Icon: Home,
-      badgeCount: pendingInvites,
-      fillWhenActive: true,
-    },
-    (visibility?.finance ?? true) && { id: 'finance' as const, label: 'Cash', Icon: DollarSign },
-    (visibility?.trips ?? true) && { id: 'trips' as const, label: 'Trips', Icon: Signpost },
-    (visibility?.compliance ?? true) && {
-      id: 'compliance' as const,
-      label: 'Comply',
-      Icon: ShieldCheck,
-    },
-  ].filter(Boolean) as DockTab[];
-  const showMarketplace = visibility?.loadCenter ?? true;
+  const tabs = useMemo(
+    () =>
+      [
+        (visibility?.network ?? true) && {
+          id: 'network' as const,
+          label: 'Home',
+          Icon: Home,
+          badgeCount: pendingInvites,
+          fillWhenActive: true,
+        },
+        (visibility?.finance ?? true) && {
+          id: 'finance' as const,
+          label: 'Cash',
+          Icon: DollarSign,
+        },
+        (visibility?.trips ?? true) && { id: 'trips' as const, label: 'Trips', Icon: Signpost },
+      ].filter(Boolean) as DockTab[],
+    [visibility?.network, visibility?.finance, visibility?.trips, pendingInvites],
+  );
+
+  const satelliteTabs = useMemo(
+    () =>
+      [
+        (visibility?.compliance ?? true) && { id: 'compliance' as const, label: 'Comply' },
+        (visibility?.loadCenter ?? true) && {
+          id: 'loadCenter' as const,
+          // Short dock label — full "Marketplace" overflows the gold chip onto the icon.
+          label: 'Market',
+          accessibilityLabel: 'Marketplace',
+          badgeCount: activeLoadCount,
+        },
+        showChat && { id: 'chat' as const, label: 'Chat', badgeCount: messageUnreadCount },
+      ].filter(Boolean) as SatelliteTab[],
+    [
+      visibility?.compliance,
+      visibility?.loadCenter,
+      showChat,
+      activeLoadCount,
+      messageUnreadCount,
+    ],
+  );
 
   const routeKey = isChatRoute ? 'chat' : activeTab;
-  const [pressedKey, setPressedKey] = useState<string | null>(null);
-  const selectedKey = pressedKey ?? routeKey;
-  const marketplaceActive = selectedKey === 'loadCenter';
-  const chatActive = selectedKey === 'chat';
+  const selectedKey = routeKey;
 
-  const [trackWidth, setTrackWidth] = useState(0);
-  const slotWidth = tabs.length > 0 ? trackWidth / tabs.length : 0;
+  const [clusterWidth, setClusterWidth] = useState(0);
+  const [satWidth, setSatWidth] = useState(0);
+  const clusterSlot = tabs.length > 0 ? clusterWidth / tabs.length : 0;
+  const satSlot = satelliteTabs.length > 0 ? satWidth / satelliteTabs.length : 0;
+
   const tabsRef = useRef(tabs);
   tabsRef.current = tabs;
-  const slotWidthRef = useRef(slotWidth);
-  slotWidthRef.current = slotWidth;
+  const satRef = useRef(satelliteTabs);
+  satRef.current = satelliteTabs;
+  const clusterSlotRef = useRef(clusterSlot);
+  clusterSlotRef.current = clusterSlot;
+  const satSlotRef = useRef(satSlot);
+  satSlotRef.current = satSlot;
+
   const highlightX = useSharedValue(0);
-  const highlightOpacity = useSharedValue(routeKey === 'chat' || routeKey === 'loadCenter' ? 0 : 1);
-  const chatFill = useSharedValue(routeKey === 'chat' ? 1 : 0);
+  const highlightOpacity = useSharedValue(isClusterKey(routeKey) ? 1 : 0);
+  const satX = useSharedValue(0);
+  const satOpacity = useSharedValue(isClusterKey(routeKey) ? 0 : 1);
   const gestureOpened = useRef(false);
   const laidOut = useRef(false);
   const placedKey = useRef(routeKey);
-  const placedWidth = useRef(0);
+  const placedCluster = useRef(0);
+  const placedSat = useRef(0);
 
   const placeHighlight = useCallback(
-    (key: string, flow: boolean) => {
-      const width = slotWidthRef.current;
-      if (width <= 0) return;
+    (key: string, animate: boolean) => {
+      const prevKey = placedKey.current;
       placedKey.current = key;
-      const index =
-        key === 'chat' || key === 'loadCenter'
-          ? -1
-          : tabsRef.current.findIndex((tab) => tab.id === key);
-      const shown = index >= 0 ? 1 : 0;
-      const chatOn = key === 'chat' ? 1 : 0;
-      highlightOpacity.value = flow ? withTiming(shown, FLOW) : shown;
-      chatFill.value = flow ? withTiming(chatOn, FLOW) : chatOn;
-      if (index >= 0) {
-        const target = index * width + HIGHLIGHT_INSET;
-        highlightX.value = flow ? withTiming(target, FLOW) : target;
+      const clusterIndex = tabsRef.current.findIndex((tab) => tab.id === key);
+      const satIndex = satRef.current.findIndex((tab) => tab.id === key);
+      const prevInCluster = tabsRef.current.some((tab) => tab.id === prevKey);
+      const prevInSat = satRef.current.some((tab) => tab.id === prevKey);
+      const nextInCluster = clusterIndex >= 0;
+      const nextInSat = satIndex >= 0;
+      // Hopping trays must snap — fading across the gap feels laggy and misaligned.
+      const crossTray =
+        (prevInCluster && nextInSat) || (prevInSat && nextInCluster);
+      const flow = animate && !crossTray && prevKey !== key;
+
+      const clusterOn = nextInCluster ? 1 : 0;
+      const satOn = nextInSat ? 1 : 0;
+      highlightOpacity.value = flow ? withTiming(clusterOn, FADE) : clusterOn;
+      satOpacity.value = flow ? withTiming(satOn, FADE) : satOn;
+
+      const cSlot = clusterSlotRef.current;
+      if (nextInCluster && cSlot > 0) {
+        const target = clusterIndex * cSlot + HIGHLIGHT_INSET;
+        highlightX.value = flow ? withTiming(target, SLIDE) : target;
+      }
+      const sSlot = satSlotRef.current;
+      if (nextInSat && sSlot > 0) {
+        const target = satIndex * sSlot + HIGHLIGHT_INSET;
+        satX.value = flow ? withTiming(target, SLIDE) : target;
       }
     },
-    [chatFill, highlightOpacity, highlightX],
+    [highlightOpacity, highlightX, satOpacity, satX],
   );
 
   useEffect(() => {
-    setPressedKey((current) => (current == null || current === routeKey ? null : current));
-  }, [routeKey]);
-
-  useEffect(() => {
-    if (pressedKey != null) return;
-    const widthChanged = placedWidth.current !== slotWidth;
-    if (!widthChanged && laidOut.current && placedKey.current === routeKey) return;
-    placeHighlight(routeKey, laidOut.current && !widthChanged && placedKey.current !== routeKey);
-    placedWidth.current = slotWidth;
-    laidOut.current = true;
-  }, [placeHighlight, pressedKey, routeKey, slotWidth]);
+    const clusterChanged = placedCluster.current !== clusterSlot;
+    const satChanged = placedSat.current !== satSlot;
+    if (!clusterChanged && !satChanged && laidOut.current && placedKey.current === routeKey) {
+      return;
+    }
+    const canFlow =
+      laidOut.current && !clusterChanged && !satChanged && placedKey.current !== routeKey;
+    placeHighlight(routeKey, canFlow);
+    placedCluster.current = clusterSlot;
+    placedSat.current = satSlot;
+    laidOut.current = clusterSlot > 0 || satSlot > 0;
+  }, [placeHighlight, routeKey, clusterSlot, satSlot]);
 
   const openFromPress = useCallback(
     (key: string, open: () => void) => {
       if (gestureOpened.current) return;
       gestureOpened.current = true;
-      setPressedKey(key);
+      tapDock();
       placeHighlight(key, true);
-      requestAnimationFrame(() => {
-        gestureOpened.current = false;
-        open();
-      });
+      open();
     },
     [placeHighlight],
   );
 
-  const chatFillStyle = useAnimatedStyle(() => ({
-    opacity: chatFill.value,
-  }));
-
-  const highlightStyle = useAnimatedStyle(() => ({
+  const clusterHighlightStyle = useAnimatedStyle(() => ({
     opacity: highlightOpacity.value,
     transform: [{ translateX: highlightX.value }],
   }));
-
-  const onTrackLayout = useCallback((event: LayoutChangeEvent) => {
-    setTrackWidth(event.nativeEvent.layout.width);
-  }, []);
+  const satHighlightStyle = useAnimatedStyle(() => ({
+    opacity: satOpacity.value,
+    transform: [{ translateX: satX.value }],
+  }));
 
   const switchTab = useCallback(
     (tab: DemoTabId) => {
@@ -278,33 +388,44 @@ function PulseBottomTabBarInner({
     [onWarmTab],
   );
 
-  const warmAfterSelect = useCallback(
-    (tab: DemoTabId) => {
-      requestAnimationFrame(() => {
-        warmTab(tab);
-      });
-    },
-    [warmTab],
-  );
-
   const rowHeight = pulseTabBarBodyHeight(isCompactMobile);
 
   const mainPress = (tab: DockTab) => ({
     onPressIn: () => {
-      openFromPress(tab.id, () => {
-        switchTab(tab.id);
-        warmAfterSelect(tab.id);
-      });
+      warmTab(tab.id);
+      openFromPress(tab.id, () => switchTab(tab.id));
     },
     onPress: () => {
       if (gestureOpened.current) {
         gestureOpened.current = false;
         return;
       }
-      openFromPress(tab.id, () => {
-        switchTab(tab.id);
-        warmAfterSelect(tab.id);
-      });
+      warmTab(tab.id);
+      openFromPress(tab.id, () => switchTab(tab.id));
+    },
+  });
+
+  const openSatellite = (tab: SatelliteTab) => {
+    if (tab.id === 'chat') {
+      onOpenChatWarm?.();
+      onCollapseNetworkDock();
+      onOpenChat();
+      return;
+    }
+    warmTab(tab.id);
+    switchTab(tab.id);
+  };
+
+  const satellitePress = (tab: SatelliteTab) => ({
+    onPressIn: () => {
+      openFromPress(tab.id, () => openSatellite(tab));
+    },
+    onPress: () => {
+      if (gestureOpened.current) {
+        gestureOpened.current = false;
+        return;
+      }
+      openFromPress(tab.id, () => openSatellite(tab));
     },
   });
 
@@ -313,112 +434,69 @@ function PulseBottomTabBarInner({
       <View style={[styles.row, { height: rowHeight }, pe('box-none')]}>
         {tabs.length > 0 ? (
           <DockPill style={styles.mainPill}>
-            <View style={styles.track} onLayout={onTrackLayout}>
-              {slotWidth > 0 ? (
+            <ClusterTrack
+              tabs={tabs}
+              selectedKey={selectedKey}
+              slotWidth={clusterSlot}
+              highlightStyle={clusterHighlightStyle}
+              compact={isCompactMobile}
+              iconSize={iconSize}
+              onLayout={(event) => setClusterWidth(event.nativeEvent.layout.width)}
+              onPress={mainPress}
+            />
+          </DockPill>
+        ) : null}
+        {satelliteTabs.length > 0 ? (
+          <DockPill style={styles.satellitePill}>
+            <View
+              style={styles.track}
+              onLayout={(event) => setSatWidth(event.nativeEvent.layout.width)}
+            >
+              {satSlot > 0 ? (
                 <Animated.View
                   style={[
                     styles.highlight,
-                    { width: Math.max(slotWidth - HIGHLIGHT_INSET * 2, 0) },
-                    highlightStyle,
+                    { width: Math.max(satSlot - HIGHLIGHT_INSET * 2, 0) },
+                    satHighlightStyle,
                     pe('none'),
                   ]}
                 >
-                  <MirrorFill />
+                  <GoldFill />
                 </Animated.View>
               ) : null}
-              {tabs.map((tab) => {
+              {satelliteTabs.map((tab) => {
                 const active = selectedKey === tab.id;
-                const press = mainPress(tab);
+                const press = satellitePress(tab);
                 return (
                   <PulseBottomTabSlot
                     key={tab.id}
                     label={tab.label}
+                    accessibilityLabel={tab.accessibilityLabel}
                     active={active}
                     badgeCount={tab.badgeCount}
                     compact={isCompactMobile}
                     onPressIn={press.onPressIn}
                     onPress={press.onPress}
                     icon={
-                      <DockIcon
-                        Icon={tab.Icon}
-                        active={active}
-                        size={iconSize}
-                        fill={tab.fillWhenActive}
-                      />
+                      tab.id === 'chat' ? (
+                        <PulseChatDockIcon
+                          active={active}
+                          size={iconSize}
+                          unread={(tab.badgeCount ?? 0) > 0 && !active}
+                        />
+                      ) : (
+                        <DockIcon
+                          Icon={tab.id === 'loadCenter' ? Store : ShieldCheck}
+                          active={active}
+                          size={iconSize}
+                          fill={tab.id === 'compliance'}
+                        />
+                      )
                     }
                   />
                 );
               })}
             </View>
-          </DockPill>
-        ) : null}
-        {showMarketplace ? (
-          <DockPill style={styles.featurePill}>
-            <MarketFill />
-            <View style={styles.sideTrack}>
-              <PulseBottomTabSlot
-                label="Marketplace"
-                tone="market"
-                active={marketplaceActive}
-                badgeCount={activeLoadCount}
-                compact={isCompactMobile}
-                onPressIn={() => {
-                  openFromPress('loadCenter', () => {
-                    switchTab('loadCenter');
-                    warmAfterSelect('loadCenter');
-                  });
-                }}
-                onPress={() => {
-                  if (gestureOpened.current) {
-                    gestureOpened.current = false;
-                    return;
-                  }
-                  openFromPress('loadCenter', () => {
-                    switchTab('loadCenter');
-                    warmAfterSelect('loadCenter');
-                  });
-                }}
-                icon={
-                  <DockIcon
-                    Icon={Store}
-                    active={marketplaceActive}
-                    size={iconSize}
-                    tint={marketplaceActive ? Theme.accentGold : Theme.accentBrownWash}
-                  />
-                }
-              />
-            </View>
-          </DockPill>
-        ) : null}
-        {showChat ? (
-          <DockPill style={styles.sidePill}>
-            <SideTrack fillStyle={chatFillStyle}>
-              <PulseBottomTabSlot
-                label="Chat"
-                active={chatActive}
-                badgeCount={messageUnreadCount}
-                compact={isCompactMobile}
-                onPressIn={() => {
-                  openFromPress('chat', () => {
-                    onCollapseNetworkDock();
-                    onOpenChat();
-                    requestAnimationFrame(() => onOpenChatWarm?.());
-                  });
-                }}
-                onPress={() => {
-                  if (gestureOpened.current) {
-                    gestureOpened.current = false;
-                    return;
-                  }
-                  openFromPress('chat', () => {
-                    onCollapseNetworkDock();
-                    onOpenChat();
-                    requestAnimationFrame(() => onOpenChatWarm?.());
-                  });
-                }}
-                icon={<DockIcon Icon={MessageSquare} active={chatActive} size={iconSize} />}
-              />
-            </SideTrack>
           </DockPill>
         ) : null}
       </View>
@@ -453,6 +531,14 @@ export const PulseBottomTabBar = memo(PulseBottomTabBarInner, propsEqual);
 
 const D = PULSE_BOTTOM_TAB_DOCK;
 
+const webGlass: Record<string, string> | null =
+  Platform.OS === 'web'
+    ? {
+        backdropFilter: 'saturate(180%) blur(22px)',
+        WebkitBackdropFilter: 'saturate(180%) blur(22px)',
+      }
+    : null;
+
 const styles = StyleSheet.create({
   footerWrap: {
     width: '100%',
@@ -470,52 +556,62 @@ const styles = StyleSheet.create({
     gap: D.dockSideGap,
   },
   pill: {
+    position: 'relative',
     flexDirection: 'row',
     alignItems: 'stretch',
     borderRadius: 999,
     overflow: 'hidden',
-    backgroundColor: Theme.dockPillFill,
+    backgroundColor: Theme.driverDock,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.driverDockGlassBorder,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.34,
+    shadowRadius: 24,
+    elevation: 16,
+    ...(webGlass ?? {}),
+  },
+  pillGlass: {
+    ...StyleSheet.absoluteFillObject,
+    borderRadius: 999,
+  },
+  pillRim: {
+    position: 'absolute',
+    top: 0,
+    left: 16,
+    right: 16,
+    height: StyleSheet.hairlineWidth * 2,
+    borderRadius: 999,
+    backgroundColor: Theme.driverDockGlassRim,
+  },
+  pillInner: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'stretch',
     padding: D.dockPillInset,
+    minWidth: 0,
   },
   mainPill: {
     flex: 1,
     minWidth: 0,
   },
-  featurePill: {
-    width: 96,
-    flexShrink: 0,
-    overflow: 'visible',
-    backgroundColor: Theme.accentBrown,
+  satellitePill: {
+    flex: 1.08,
+    minWidth: 0,
+    overflow: 'hidden',
   },
   track: {
     flex: 1,
     flexDirection: 'row',
+    alignItems: 'stretch',
     position: 'relative',
+    overflow: 'hidden',
   },
   highlight: {
     position: 'absolute',
-    top: 1,
-    bottom: 1,
+    top: 0,
+    bottom: 0,
     left: 0,
-    borderRadius: 999,
-    overflow: 'hidden',
-  },
-  sidePill: {
-    width: 62,
-    flexShrink: 0,
-  },
-  sideTrack: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 999,
-  },
-  sideFill: {
-    position: 'absolute',
-    top: 2,
-    right: 2,
-    bottom: 2,
-    left: 2,
     borderRadius: 999,
     overflow: 'hidden',
   },
@@ -524,12 +620,23 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     overflow: 'hidden',
   },
+  mirrorSheen: {
+    ...StyleSheet.absoluteFillObject,
+    borderRadius: 999,
+  },
   mirrorSpecular: {
     position: 'absolute',
-    top: 0,
-    left: 14,
-    right: 14,
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: Theme.pulseTabClusterThumbSpecular,
+    top: 1,
+    left: 12,
+    right: 12,
+    height: StyleSheet.hairlineWidth * 2,
+    borderRadius: 999,
+    backgroundColor: Theme.driverDockChipSpecular,
+  },
+  mirrorRim: {
+    ...StyleSheet.absoluteFillObject,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.driverDockChipRim,
   },
 });

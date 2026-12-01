@@ -1,31 +1,46 @@
 /**
- * Vehicle profile hub — Counterparty-style chrome; existing Overview / Documents / Finance content.
+ * Vehicle profile hub — party-aligned page chrome (client/supplier parity).
+ * Tabs: Overview · Documents · Performance · Drivers
  */
 import Theme from "@/constants/Theme";
+import Layout from "@/constants/Layout";
+import { partyPageChrome } from "@/features/party/components/partyProfilePageChrome";
 import {
-  clientProfileStyles as cpStyles,
-  hubStyles as styles,
-} from "@/features/clients/components/desktop/clientProfileHub.styles";
-import { partnerProfileDashboardStyles as party } from "@/features/drivers/components/partnerProfileDashboard.styles";
-import { profileHubLayoutStyles as mobile } from "@/features/party/components/profileHubLayout.styles";
-import { useProfileHubCompact } from "@/features/party/hooks/useProfileHubCompact";
+  PartyProfileCompactChrome,
+  vehicleToChromeModel,
+} from "@/features/party/components/PartyProfileCompactChrome";
+import { VehicleProfileDriversSection } from "@/features/vehicles/components/desktop/VehicleProfileDriversSection";
 import { VehicleProfileOverviewPanel } from "@/features/vehicles/components/desktop/VehicleProfileOverviewPanel";
+import { VehicleProfilePerformanceSection } from "@/features/vehicles/components/desktop/VehicleProfilePerformanceSection";
 import { VehicleDocumentsSection } from "@/features/vehicles/components/VehicleDocumentsSection";
+import type { MissionRow } from "@/features/vehicles/components/analytics/analyticsUtils";
 import type { VehicleRow } from "@/features/vehicles/services/vehicles.service";
 import type { VehicleDocuments } from "@/features/vehicles/utils/vehicleDocuments.util";
+import { formatIndianVehicleNumber } from "@/lib/format";
 import { useLayoutInsets } from "@/lib/layoutInsets";
 import FontAwesome from "@expo/vector-icons/FontAwesome";
-import { Wallet } from "lucide-react-native";
-import { useRouter } from "expo-router";
-import { useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { useMemo, useState } from "react";
+import {
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from "react-native";
 
-type VehicleProfileTab = "overview" | "documents" | "finance";
+export type VehicleProfileTab =
+  | "OVERVIEW"
+  | "DOCUMENTS"
+  | "PERFORMANCE"
+  | "DRIVERS";
 
 const TABS: { id: VehicleProfileTab; label: string }[] = [
-  { id: "overview", label: "Overview" },
-  { id: "documents", label: "Documents" },
-  { id: "finance", label: "Finance · Statement" },
+  { id: "OVERVIEW", label: "Overview" },
+  { id: "DOCUMENTS", label: "Documents" },
+  { id: "PERFORMANCE", label: "Performance" },
+  { id: "DRIVERS", label: "Drivers" },
 ];
 
 type Props = {
@@ -35,7 +50,21 @@ type Props = {
   organizationId?: string | null;
   canEditDocuments?: boolean;
   onDocumentsUpdated?: (docs: VehicleDocuments) => void;
+  /** page = full route chrome; sheet = modal from vehicle detail */
+  presentation?: "page" | "sheet";
+  initialTab?: VehicleProfileTab;
+  missionRows?: MissionRow[];
+  analyticsLoading?: boolean;
 };
+
+function normalizeTab(raw?: string | null): VehicleProfileTab {
+  const key = (raw ?? "").trim().toUpperCase();
+  if (key === "DOCUMENTS" || key === "DOCS") return "DOCUMENTS";
+  if (key === "PERFORMANCE" || key === "PNL" || key === "FINANCE") return "PERFORMANCE";
+  if (key === "DRIVERS" || key === "DRIVER") return "DRIVERS";
+  if (key === "OVERVIEW" || key === "DETAILS") return "OVERVIEW";
+  return "OVERVIEW";
+}
 
 export function VehicleProfileHub({
   vehicle,
@@ -44,125 +73,498 @@ export function VehicleProfileHub({
   organizationId,
   canEditDocuments = false,
   onDocumentsUpdated,
+  presentation = "page",
+  initialTab,
+  missionRows = [],
+  analyticsLoading = false,
 }: Props) {
-  const router = useRouter();
-  const compact = useProfileHubCompact();
   const layoutInsets = useLayoutInsets();
-  const [tab, setTab] = useState<VehicleProfileTab>("overview");
-  const docs = vehicle.documents;
+  const { width: windowWidth } = useWindowDimensions();
+  const isPage = presentation === "page";
+  const isWide = windowWidth >= 720;
+  const [tab, setTab] = useState<VehicleProfileTab>(() => normalizeTab(initialTab));
+
+  const pagePad = isPage
+    ? isWide
+      ? Math.max(24, Math.min(40, Math.round(windowWidth * 0.028)))
+      : Layout.screenPaddingHorizontal
+    : 16;
+  const chromeModel = useMemo(
+    () => vehicleToChromeModel(vehicle, tripCount),
+    [vehicle, tripCount],
+  );
+  const pageMaxWidth = isPage && isWide ? undefined : isPage ? 720 : 960;
+  const pageFrameStyle = useMemo(
+    () =>
+      ({
+        paddingHorizontal: pagePad,
+        width: "100%" as const,
+        ...(pageMaxWidth != null
+          ? { maxWidth: pageMaxWidth, alignSelf: "center" as const }
+          : null),
+      }) as const,
+    [pagePad, pageMaxWidth],
+  );
+
+  const plate =
+    formatIndianVehicleNumber(vehicle.vehicle_number) ||
+    vehicle.vehicle_number ||
+    "Vehicle";
+  const vehicleLabel = plate;
 
   const panel =
-    tab === "overview" ? (
-      <VehicleProfileOverviewPanel vehicle={vehicle} tripCount={tripCount} />
-    ) : tab === "documents" ? (
-      organizationId && canEditDocuments && onDocumentsUpdated ? (
-        <VehicleDocumentsSection
-          organizationId={organizationId}
-          vehicleId={vehicle.id}
-          documents={docs}
-          onDocumentsUpdated={onDocumentsUpdated}
-        />
-      ) : (
-        <View style={[styles.card, compact && mobile.cardCompact]}>
-          <Text style={[styles.cardTitle, compact && mobile.cardTitleCompact]}>
-            Compliance documents
-          </Text>
-          <Text style={[styles.aboutBody, compact && mobile.aboutBodyCompact]}>
-            RC: {docs?.rc?.expiryDate ?? "—"}
-            {"\n"}Insurance: {docs?.insurance?.expiryDate ?? "—"}
-            {"\n"}Fitness: {docs?.fitness?.expiryDate ?? "—"}
-            {"\n"}PUC: {docs?.pollution?.expiryDate ?? "—"}
+    tab === "OVERVIEW" ? (
+      <VehicleProfileOverviewPanel
+        vehicle={vehicle}
+        tripCount={tripCount}
+        onOpenDocuments={() => setTab("DOCUMENTS")}
+        onOpenPerformance={() => setTab("PERFORMANCE")}
+        onOpenDrivers={() => setTab("DRIVERS")}
+      />
+    ) : tab === "DOCUMENTS" ? (
+      <View style={hub.panelGap}>
+        <View style={hub.headingBlock}>
+          <Text style={hub.heading}>Documents & validity</Text>
+          <Text style={hub.hint}>
+            Attach RC, insurance, fitness, PUC and keep expiry dates current
           </Text>
         </View>
-      )
-    ) : (
-      <View style={[styles.card, compact && mobile.cardCompact]}>
-        <Text style={[styles.cardTitle, compact && mobile.cardTitleCompact]}>
-          Finance · Statement
-        </Text>
-        <Text style={[styles.aboutBody, compact && mobile.aboutBodyCompact]}>
-          View vehicle operations ledger, fuel entries, and trip-linked costs.
-        </Text>
-        <Pressable
-          style={[
-            cpStyles.quickActionBtn,
-            cpStyles.quickActionBtnPrimary,
-            { alignSelf: "flex-start", marginTop: 12 },
-          ]}
-          onPress={() =>
-            router.push(`/vehicle/${vehicle.id}` as Parameters<typeof router.push>[0])
-          }
-        >
-          <Wallet size={14} color={Theme.textOnPrimary} />
-          <Text style={[cpStyles.quickActionText, cpStyles.quickActionTextPrimary]}>
-            Open ledger
-          </Text>
-        </Pressable>
+        {organizationId && canEditDocuments && onDocumentsUpdated ? (
+          <VehicleDocumentsSection
+            organizationId={organizationId}
+            vehicleId={vehicle.id}
+            documents={vehicle.documents}
+            onDocumentsUpdated={onDocumentsUpdated}
+          />
+        ) : (
+          <View style={hub.readOnlyCard}>
+            <Text style={hub.readOnlyTitle}>Compliance documents</Text>
+            <Text style={hub.readOnlyBody}>
+              RC: {vehicle.documents?.rc?.expiryDate ?? "—"}
+              {"\n"}Insurance: {vehicle.documents?.insurance?.expiryDate ?? "—"}
+              {"\n"}Fitness: {vehicle.documents?.fitness?.expiryDate ?? "—"}
+              {"\n"}PUC: {vehicle.documents?.pollution?.expiryDate ?? "—"}
+            </Text>
+            {!canEditDocuments ? (
+              <Text style={hub.readOnlyHint}>
+                You don’t have permission to upload vehicle documents.
+              </Text>
+            ) : null}
+          </View>
+        )}
       </View>
+    ) : tab === "PERFORMANCE" ? (
+      <VehicleProfilePerformanceSection
+        missionRows={missionRows}
+        loading={analyticsLoading}
+        vehicleLabel={vehicleLabel}
+      />
+    ) : (
+      <VehicleProfileDriversSection
+        missionRows={missionRows}
+        loading={analyticsLoading}
+        vehicleLabel={vehicleLabel}
+      />
     );
 
-  return (
-    <View style={party.viewRoot}>
-      <View style={party.viewStickyHeader}>
-        <View style={party.viewStickyLeft}>
-          {onBack ? (
-            <Pressable
-              onPress={onBack}
-              style={party.iconBtn}
-              hitSlop={12}
-              accessibilityLabel="Back"
-            >
-              <FontAwesome name="chevron-left" size={22} color={Theme.textPrimaryDark} />
-            </Pressable>
-          ) : null}
-          <Text style={party.viewStickyTitle} numberOfLines={1}>
-            Vehicle Profile
-          </Text>
-        </View>
-        <View style={party.viewStickyRight}>
-          <View
-            style={[
-              party.badge,
-              { backgroundColor: Theme.surfaceGray, borderColor: Theme.borderMedium },
-            ]}
+  const renderTabChip = (t: (typeof TABS)[number], variant: "page" | "side" | "sheet") => {
+    const active = tab === t.id;
+    if (variant === "side") {
+      return (
+        <Pressable
+          key={t.id}
+          style={(state) => [
+            hub.sideNavItem,
+            active && hub.sideNavItemActive,
+            !active &&
+              (state.pressed || Boolean((state as { hovered?: boolean }).hovered)) &&
+              hub.sideNavItemHover,
+          ]}
+          onPress={() => setTab(t.id)}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: active }}
+        >
+          <View style={[hub.sideNavAccent, active && hub.sideNavAccentActive]} />
+          <Text style={[hub.sideNavText, active && hub.sideNavTextActive]}>{t.label}</Text>
+        </Pressable>
+      );
+    }
+    if (variant === "page") {
+      return (
+        <Pressable
+          key={t.id}
+          style={(state) => [
+            hub.tabChipPage,
+            active && hub.tabChipPageActive,
+            !active &&
+              (state.pressed || Boolean((state as { hovered?: boolean }).hovered)) &&
+              hub.tabChipHover,
+          ]}
+          onPress={() => setTab(t.id)}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: active }}
+        >
+          <Text
+            style={[hub.tabChipPageText, active && hub.tabChipPageTextActive]}
+            numberOfLines={1}
           >
-            <Text style={[party.badgeText, { color: Theme.textMuted }]}>VEHICLE</Text>
+            {t.label}
+          </Text>
+        </Pressable>
+      );
+    }
+    return (
+      <Pressable
+        key={t.id}
+        style={[hub.tabChip, active && hub.tabChipActive]}
+        onPress={() => setTab(t.id)}
+        accessibilityRole="tab"
+        accessibilityState={{ selected: active }}
+      >
+        <Text style={[hub.tabChipText, active && hub.tabChipTextActive]}>{t.label}</Text>
+      </Pressable>
+    );
+  };
+
+  return (
+    <View style={[hub.root, isPage && hub.rootPage]}>
+      {isPage ? (
+        <PartyProfileCompactChrome
+          model={chromeModel}
+          onBack={onBack}
+          horizontalInset={pagePad}
+        />
+      ) : (
+      <View style={[hub.stickyHeader, isPage && hub.stickyHeaderPage]}>
+        <View
+          style={[
+            hub.stickyInner,
+            isPage && pageFrameStyle,
+            isPage && { paddingVertical: isWide ? 6 : 8 },
+          ]}
+        >
+          <View style={hub.stickyLeft}>
+            {onBack ? (
+              <Pressable
+                onPress={onBack}
+                style={[hub.iconBtn, isPage && hub.iconBtnPage]}
+                hitSlop={12}
+                accessibilityLabel="Back"
+              >
+                <FontAwesome
+                  name="chevron-left"
+                  size={14}
+                  color={Theme.textPrimaryDark}
+                />
+              </Pressable>
+            ) : null}
+            {isPage ? (
+              <View style={hub.headerIdentity}>
+                <Text style={hub.headerEyebrow}>Vehicle Profile</Text>
+                <Text style={hub.headerName} numberOfLines={1}>
+                  {plate}
+                </Text>
+              </View>
+            ) : (
+              <Text style={hub.stickyTitle} numberOfLines={1}>
+                Vehicle Profile
+              </Text>
+            )}
           </View>
+          {!isPage ? (
+            <View style={hub.badge}>
+              <Text style={hub.badgeText}>VEHICLE</Text>
+            </View>
+          ) : null}
         </View>
       </View>
+      )}
 
-      <View style={party.viewTabBar}>
-        {TABS.map((t) => {
-          const active = tab === t.id;
-          return (
-            <Pressable
-              key={t.id}
-              style={[party.viewTabChip, active && party.viewTabChipActive]}
-              onPress={() => setTab(t.id)}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: active }}
-            >
-              <Text
-                style={[party.viewTabChipText, active && party.viewTabChipTextActive]}
+      {!(isPage && isWide) ? (
+        <View style={[hub.tabBar, isPage && hub.tabBarPage, isPage && pageFrameStyle]}>
+          {isPage ? (
+            <View style={hub.exploreShell}>
+              <Text style={hub.exploreEyebrow}>Explore</Text>
+              <ScrollView
+                horizontal
+                nestedScrollEnabled
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={hub.tabScrollContent}
+                keyboardShouldPersistTaps="handled"
               >
-                {t.label}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
+                {TABS.map((t) => renderTabChip(t, "page"))}
+              </ScrollView>
+            </View>
+          ) : (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={hub.tabScrollContent}
+            >
+              {TABS.map((t) => renderTabChip(t, "sheet"))}
+            </ScrollView>
+          )}
+        </View>
+      ) : null}
 
-      <ScrollView
-        style={{ flex: 1 }}
-        contentContainerStyle={[
-          party.hubBody,
-          compact && mobile.scrollContentCompact,
-          { paddingBottom: layoutInsets.scrollBottomPadding(compact ? 16 : 24) },
+      <View
+        style={[
+          hub.bodyRow,
+          !(isPage && isWide) && hub.bodyRowStack,
+          isPage && pageFrameStyle,
+          isPage && isWide && hub.bodyRowWide,
         ]}
-        showsVerticalScrollIndicator={false}
       >
-        {panel}
-      </ScrollView>
+        {isPage && isWide ? (
+          <View style={hub.sideNav}>
+            <Text style={hub.sideNavEyebrow}>Explore</Text>
+            {TABS.map((t) => renderTabChip(t, "side"))}
+          </View>
+        ) : null}
+
+        <ScrollView
+          style={hub.scroll}
+          contentContainerStyle={[
+            hub.scrollContent,
+            isPage && isWide && hub.scrollBesideNav,
+            {
+              paddingBottom: layoutInsets.scrollBottomPadding(isWide ? 28 : 20),
+            },
+          ]}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
+          <View style={[hub.panelShell, isPage && hub.panelShellPage]}>{panel}</View>
+        </ScrollView>
+      </View>
     </View>
   );
 }
+
+const hub = StyleSheet.create({
+  root: {
+    flex: 1,
+    backgroundColor: Theme.surface,
+  },
+  rootPage: {
+    backgroundColor: Theme.screenBackground,
+  },
+  stickyHeader: {
+    backgroundColor: Theme.cardWhite,
+    borderBottomWidth: 1,
+    borderBottomColor: Theme.surfaceBorder,
+    ...Platform.select({
+      ios: {
+        shadowColor: Theme.shadow,
+        shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: 0.06,
+        shadowRadius: 6,
+      },
+      android: { elevation: 2 },
+      default: {},
+    }),
+  },
+  stickyHeaderPage: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  stickyInner: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: 12,
+    gap: 10,
+  },
+  stickyLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    flex: 1,
+    minWidth: 0,
+  },
+  stickyTitle: {
+    ...partyPageChrome.name,
+    textTransform: "uppercase",
+    letterSpacing: 0.4,
+    flexShrink: 1,
+  },
+  headerIdentity: { flexShrink: 1, minWidth: 120, justifyContent: "center", gap: 2 },
+  headerEyebrow: {
+    ...partyPageChrome.label,
+  },
+  headerName: {
+    ...partyPageChrome.name,
+    color: Theme.brandBlueInk,
+  },
+  iconBtn: {
+    ...partyPageChrome.iconWrap,
+  },
+  iconBtnPage: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+  },
+  badge: {
+    ...partyPageChrome.pill,
+  },
+  badgeText: {
+    ...partyPageChrome.pillText,
+    color: Theme.textMutedDemo,
+  },
+  tabBar: {
+    backgroundColor: Theme.cardWhite,
+    borderBottomWidth: 1,
+    borderBottomColor: Theme.borderInput,
+    paddingTop: 8,
+    paddingBottom: 8,
+  },
+  tabBarPage: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Theme.surfaceBorder,
+    paddingTop: 8,
+    paddingBottom: 10,
+  },
+  exploreShell: { width: "100%", gap: 8 },
+  exploreEyebrow: {
+    ...partyPageChrome.label,
+    paddingHorizontal: 2,
+  },
+  tabScrollContent: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  tabChip: {
+    ...partyPageChrome.pill,
+    paddingHorizontal: 10,
+    justifyContent: "center",
+  },
+  tabChipActive: {
+    backgroundColor: Theme.textPrimaryDark,
+    borderColor: Theme.textPrimaryDark,
+  },
+  tabChipText: {
+    ...partyPageChrome.pillText,
+    color: Theme.textMutedDemo,
+  },
+  tabChipTextActive: { color: Theme.textOnPrimary },
+  tabChipPage: {
+    ...partyPageChrome.ghostBtn,
+    paddingHorizontal: 10,
+  },
+  tabChipPageActive: {
+    backgroundColor: Theme.brandBlue,
+    borderColor: Theme.buttonPrimaryBorder,
+  },
+  tabChipHover: {
+    backgroundColor: Theme.brandBlueMist,
+    borderColor: Theme.brandBlue,
+  },
+  tabChipPageText: {
+    ...partyPageChrome.ghostBtnText,
+  },
+  tabChipPageTextActive: {
+    color: Theme.buttonPrimaryText,
+    fontWeight: "800",
+  },
+  bodyRow: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "stretch",
+    minHeight: 0,
+  },
+  bodyRowStack: { flexDirection: "column" },
+  bodyRowWide: { gap: 0 },
+  sideNav: {
+    width: 196,
+    flexShrink: 0,
+    paddingTop: 16,
+    paddingBottom: 24,
+    paddingHorizontal: 10,
+    borderRightWidth: StyleSheet.hairlineWidth,
+    borderRightColor: Theme.surfaceBorder,
+    backgroundColor: Theme.cardWhite,
+    gap: 4,
+  },
+  sideNavEyebrow: {
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 0.7,
+    textTransform: "uppercase",
+    color: Theme.textMuted,
+    paddingHorizontal: 10,
+    marginBottom: 8,
+  },
+  sideNavItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    minHeight: 40,
+    paddingVertical: 8,
+    paddingRight: 10,
+    borderRadius: 12,
+  },
+  sideNavItemHover: {
+    backgroundColor: Theme.surface,
+  },
+  sideNavItemActive: {
+    backgroundColor: Theme.fiscalTabActiveBg,
+  },
+  sideNavAccent: {
+    width: 3,
+    alignSelf: "stretch",
+    borderRadius: 2,
+    backgroundColor: "transparent",
+  },
+  sideNavAccentActive: {
+    backgroundColor: Theme.analyticsHeroBg,
+  },
+  sideNavText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: "700",
+    color: Theme.textRouteCard,
+  },
+  sideNavTextActive: {
+    color: Theme.analyticsHeroBg,
+    fontWeight: "800",
+  },
+  scroll: { flex: 1 },
+  scrollContent: {
+    paddingTop: 16,
+    paddingBottom: 24,
+    width: "100%",
+  },
+  scrollBesideNav: {
+    paddingLeft: 20,
+    paddingRight: 4,
+    maxWidth: "100%",
+    flexGrow: 1,
+  },
+  panelShell: { width: "100%" },
+  panelShellPage: {
+    ...partyPageChrome.card,
+    padding: 12,
+  },
+  panelGap: { gap: 10 },
+  headingBlock: { gap: 4 },
+  heading: {
+    ...partyPageChrome.sectionTitle,
+  },
+  hint: { ...partyPageChrome.hint },
+  readOnlyCard: {
+    ...partyPageChrome.card,
+    backgroundColor: Theme.brandBlueMist,
+    padding: 12,
+    gap: 6,
+  },
+  readOnlyTitle: {
+    ...partyPageChrome.name,
+  },
+  readOnlyBody: {
+    ...partyPageChrome.hint,
+    color: Theme.textSecondary,
+  },
+  readOnlyHint: {
+    ...partyPageChrome.hint,
+  },
+});

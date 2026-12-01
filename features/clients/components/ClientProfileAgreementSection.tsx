@@ -1,4 +1,5 @@
 import Theme from "@/constants/Theme";
+import { partyPageChrome } from "@/features/party/components/partyProfilePageChrome";
 import {
   createClientContractAgreement,
   getClientContractAgreements,
@@ -447,7 +448,7 @@ export function ClientProfileAgreementSection({ organizationId, clientId, onChan
   if (loading) {
     return (
       <View style={styles.loading}>
-        <LoadingIndicator size="small" color={Theme.analyticsHeroBg} />
+        <LoadingIndicator size="small" color={Theme.brandBlueInk} />
       </View>
     );
   }
@@ -511,7 +512,7 @@ export function ClientProfileAgreementSection({ organizationId, clientId, onChan
             <Text style={styles.cardTitle}>Upload agreement</Text>
             <Text style={styles.cardHint}>PDF or image of the signed agreement.</Text>
             <View style={styles.fileRow}>
-              <FontAwesome name="file-text-o" size={16} color={Theme.analyticsHeroBg} />
+              <FontAwesome name="file-text-o" size={16} color={Theme.textMutedDemo} />
               <Text style={styles.fileName} numberOfLines={1}>
                 {agreement?.signed_storage_path
                   ? fileLabel(agreement.signed_storage_path)
@@ -521,7 +522,7 @@ export function ClientProfileAgreementSection({ organizationId, clientId, onChan
             <View style={styles.actionRow}>
               <TouchableOpacity style={styles.primaryBtn} onPress={() => void upload()} disabled={uploading}>
                 {uploading ? (
-                  <LoadingIndicator size="small" color={Theme.textOnPrimary} />
+                  <LoadingIndicator size="small" color={Theme.buttonPrimaryText} />
                 ) : (
                   <Text style={styles.primaryBtnText}>
                     {agreement?.signed_storage_path ? "Replace file" : "Upload"}
@@ -575,7 +576,7 @@ export function ClientProfileAgreementSection({ organizationId, clientId, onChan
                 accessibilityRole="button"
                 accessibilityLabel="Add debit card"
               >
-                <FontAwesome name="plus" size={14} color={Theme.analyticsHeroBg} />
+                <FontAwesome name="plus" size={14} color={Theme.brandBlueInk} />
                 <Text style={styles.addRowText}>Add debit card</Text>
               </TouchableOpacity>
             </View>
@@ -709,7 +710,7 @@ export function ClientProfileAgreementSection({ organizationId, clientId, onChan
             disabled={saving}
           >
             {saving ? (
-              <LoadingIndicator size="small" color={Theme.textOnPrimary} />
+              <LoadingIndicator size="small" color={Theme.buttonPrimaryText} />
             ) : (
               <Text style={styles.primaryBtnText}>Save agreement</Text>
             )}
@@ -1011,7 +1012,7 @@ function MoneyField({
 
 const styles = StyleSheet.create({
   loading: { padding: 24, alignItems: "flex-start" },
-  workspace: { flexDirection: "row", alignItems: "flex-start", gap: 12, width: "100%" },
+  workspace: { flexDirection: "row", alignItems: "stretch", gap: 16, width: "100%" },
   workspaceStack: {
     flexDirection: "column",
     flexWrap: "nowrap",
@@ -1021,14 +1022,11 @@ const styles = StyleSheet.create({
     maxWidth: "100%",
   },
   sideNav: {
-    width: 210,
+    width: 228,
     flexShrink: 0,
-    padding: 8,
+    padding: 10,
     gap: 4,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: Theme.borderInput,
-    backgroundColor: Theme.cardWhite,
+    ...partyPageChrome.card,
   },
   sideNavStack: { width: "100%" },
   sideNavMobile: {
@@ -1052,38 +1050,32 @@ const styles = StyleSheet.create({
   },
   navChip: {
     flexShrink: 0,
-    minHeight: 34,
-    paddingHorizontal: 12,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: Theme.borderInput,
-    backgroundColor: Theme.surface,
+    minHeight: 22,
+    paddingHorizontal: 8,
+    borderRadius: 11,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+    backgroundColor: Theme.screenBackground,
     justifyContent: "center",
   },
   navChipOn: {
-    backgroundColor: Theme.analyticsHeroBg,
-    borderColor: Theme.analyticsHeroBg,
+    backgroundColor: Theme.textPrimaryDark,
+    borderColor: Theme.textPrimaryDark,
   },
-  navChipText: { fontSize: 12, fontWeight: "700", color: Theme.textPrimaryDark },
-  navChipTextOn: { color: Theme.textOnPrimary },
-  sideLabel: {
-    fontSize: 10,
-    fontWeight: "800",
-    color: Theme.textMuted,
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
+  navChipText: partyPageChrome.pillText,
+  navChipTextOn: { ...partyPageChrome.pillText, color: Theme.textOnPrimary },
+  sideLabel: { ...partyPageChrome.label, paddingHorizontal: 8, paddingVertical: 4 },
   navItem: {
-    minHeight: 34,
+    minHeight: 28,
     paddingHorizontal: 10,
-    borderRadius: 8,
+    borderRadius: 11,
     justifyContent: "center",
   },
-  navItemOn: { backgroundColor: Theme.analyticsHeroBg },
-  navItemText: { fontSize: 12, fontWeight: "700", color: Theme.textPrimaryDark },
-  navItemTextOn: { color: Theme.textOnPrimary },
+  navItemOn: {
+    backgroundColor: Theme.textPrimaryDark,
+  },
+  navItemText: partyPageChrome.pillText,
+  navItemTextOn: { ...partyPageChrome.pillText, color: Theme.textOnPrimary },
   panel: { flex: 1, minWidth: 0, gap: 8, overflow: "visible" },
   panelNarrow: {
     width: "100%",
@@ -1092,38 +1084,27 @@ const styles = StyleSheet.create({
     alignSelf: "stretch",
   },
   card: {
-    padding: 12,
-    gap: 8,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: Theme.borderInput,
-    backgroundColor: Theme.cardWhite,
+    padding: 14,
+    gap: 10,
+    ...partyPageChrome.card,
   },
-  cardTitle: { fontSize: 14, fontWeight: "800", color: Theme.textPrimaryDark },
-  cardHint: { fontSize: 12, fontWeight: "500", color: Theme.textMuted },
+  cardTitle: partyPageChrome.name,
+  cardHint: partyPageChrome.hint,
   fileRow: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 36 },
   fileName: { flex: 1, minWidth: 0, fontSize: 13, fontWeight: "600", color: Theme.textPrimaryDark },
   actionRow: { flexDirection: "row", gap: 8 },
   pair: { flexDirection: "row", gap: 8 },
   pairStack: { flexDirection: "column", gap: 8, width: "100%" },
   field: { flex: 1, minWidth: 0, gap: 4, position: "relative" },
-  fieldLabel: {
-    fontSize: 10,
-    fontWeight: "700",
-    color: Theme.textRouteCard,
-    textTransform: "uppercase",
-    letterSpacing: 0.4,
-  },
+  fieldLabel: partyPageChrome.label,
   input: {
-    height: 34,
+    height: 32,
     paddingHorizontal: 10,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: Theme.borderInput,
-    backgroundColor: Theme.surface,
-    fontSize: 13,
-    fontWeight: "600",
-    color: Theme.textPrimaryDark,
+    borderRadius: 11,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+    backgroundColor: Theme.surfaceForm,
+    ...partyPageChrome.value,
   },
   select: {
     height: 34,
@@ -1153,9 +1134,12 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   selectOption: { minHeight: 32, paddingHorizontal: 10, justifyContent: "center" },
-  selectOptionOn: { backgroundColor: Theme.analyticsHeroBg },
+  selectOptionOn: {
+    backgroundColor: Theme.brandBlue,
+    borderColor: Theme.buttonPrimaryBorder,
+  },
   selectOptionText: { fontSize: 13, fontWeight: "600", color: Theme.textPrimaryDark },
-  selectOptionTextOn: { color: Theme.textOnPrimary },
+  selectOptionTextOn: { color: Theme.buttonPrimaryText },
   debitWrap: { width: "100%", gap: 10 },
   dialogPair: {
     flexDirection: "row",
@@ -1191,9 +1175,9 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     flexShrink: 0,
   },
-  eligibleOn: { backgroundColor: Theme.analyticsHeroBg, borderColor: Theme.analyticsHeroBg },
+  eligibleOn: { backgroundColor: Theme.brandBlue, borderColor: Theme.buttonPrimaryBorder },
   eligibleText: { fontSize: 11, fontWeight: "700", color: Theme.textMuted },
-  eligibleTextOn: { color: Theme.textOnPrimary },
+  eligibleTextOn: { color: Theme.buttonPrimaryText },
   remarkInput: { minHeight: 32 },
   debitCard: { flexBasis: "48%", flexGrow: 1, minWidth: 260 },
   debitCardNarrow: {
@@ -1298,7 +1282,9 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: Theme.analyticsHeroBg,
+    backgroundColor: Theme.brandBlue,
+    borderWidth: 1,
+    borderColor: Theme.buttonPrimaryBorder,
   },
   colHead: { flexDirection: "row", alignItems: "center", gap: 6, paddingRight: 34 },
   colLabel: {
@@ -1356,7 +1342,7 @@ const styles = StyleSheet.create({
     borderColor: Theme.borderInput,
     backgroundColor: Theme.cardWhite,
   },
-  addRowText: { fontSize: 12, fontWeight: "700", color: Theme.analyticsHeroBg },
+  addRowText: { fontSize: 12, fontWeight: "700", color: Theme.brandBlueInk },
   addDebitCard: {
     minHeight: 120,
     alignItems: "center",
@@ -1375,9 +1361,9 @@ const styles = StyleSheet.create({
     backgroundColor: Theme.surface,
     justifyContent: "center",
   },
-  chipOn: { backgroundColor: Theme.analyticsHeroBg, borderColor: Theme.analyticsHeroBg },
+  chipOn: { backgroundColor: Theme.brandBlue, borderColor: Theme.buttonPrimaryBorder },
   chipText: { fontSize: 12, fontWeight: "700", color: Theme.textPrimaryDark },
-  chipTextOn: { color: Theme.textOnPrimary },
+  chipTextOn: { color: Theme.buttonPrimaryText },
   scope: {
     flex: 1,
     minHeight: 40,
@@ -1388,19 +1374,21 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  scopeOn: { backgroundColor: Theme.analyticsHeroBg, borderColor: Theme.analyticsHeroBg },
+  scopeOn: { backgroundColor: Theme.brandBlue, borderColor: Theme.buttonPrimaryBorder },
   scopeText: { fontSize: 13, fontWeight: "700", color: Theme.textPrimaryDark },
-  scopeTextOn: { color: Theme.textOnPrimary },
+  scopeTextOn: { color: Theme.buttonPrimaryText },
   primaryBtn: {
-    minHeight: 34,
-    paddingHorizontal: 14,
-    borderRadius: 8,
-    backgroundColor: Theme.analyticsHeroBg,
+    minHeight: 40,
+    paddingHorizontal: 16,
+    borderRadius: Theme.buttonPrimaryRadius,
+    backgroundColor: Theme.brandBlue,
+    borderWidth: Theme.buttonPrimaryBorderWidth,
+    borderColor: Theme.buttonPrimaryBorder,
     alignItems: "center",
     justifyContent: "center",
   },
   saveBtn: { alignSelf: "flex-start", position: "relative", zIndex: 0 },
-  primaryBtnText: { fontSize: 12, fontWeight: "800", color: Theme.textOnPrimary },
+  primaryBtnText: { fontSize: 12, fontWeight: "800", color: Theme.buttonPrimaryText },
   ghostBtn: {
     minHeight: 34,
     paddingHorizontal: 14,

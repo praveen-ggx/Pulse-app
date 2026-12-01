@@ -4,7 +4,8 @@
  * Canonical bucket: `trip-documents` (same as tripDocuments.service / POD photos).
  * Current objects are signed exactly once — no `documents` / `pod-documents` probing.
  *
- * Signed URLs are valid for 60 min; caching at 50 min avoids serving an about-to-expire URL.
+ * Signed URLs are valid for 5 min; caching at 4 min avoids serving an about-to-expire URL.
+ * Short TTL reduces post-revocation exposure (storage signs are capability URLs until expiry).
  *
  * ONLY plain `/object/sign/` URLs are produced. Two endpoints are unusable here:
  *   • `/render/image/sign/…` (imgproxy transforms) → 403 FeatureNotEnabled,
@@ -17,8 +18,8 @@
  */
 import { supabase } from '@/lib/supabase';
 
-const SIGNED_EXPIRY_SEC = 3600;
-const CACHE_TTL_MS = 50 * 60 * 1000;
+const SIGNED_EXPIRY_SEC = 300;
+const CACHE_TTL_MS = 4 * 60 * 1000;
 
 const CANONICAL_BUCKET = 'trip-documents' as const;
 
@@ -42,19 +43,6 @@ const inFlightSignedUrl = new Map<string, Promise<string | null>>();
 const inFlightBlobUrl = new Map<string, Promise<string | null>>();
 
 type ImageTransformResize = "cover" | "contain";
-
-function signCanonicalBucket(
-  path: string,
-): Promise<{ url: string } | null> {
-  return supabase()
-    .storage.from(CANONICAL_BUCKET)
-    .createSignedUrl(path, SIGNED_EXPIRY_SEC)
-    .then(({ data, error }) => {
-      if (!error && data?.signedUrl) return { url: data.signedUrl };
-      return null;
-    })
-    .catch(() => null);
-}
 
 /** Strip accidental bucket prefix so createSignedUrl targets the object key inside the bucket. */
 export function normalizeTripDocumentsStoragePath(raw: string): string {
@@ -97,15 +85,35 @@ export function warmChatImageThumbnailCache(storagePath: string, signedUrl: stri
   warmChatDocumentSignedUrlCache(storagePath, signedUrl);
 }
 
+const SIGN_BUCKETS = [CANONICAL_BUCKET, "documents", "pod-documents"] as const;
+
+async function signAnyBucket(path: string): Promise<string | null> {
+  for (const bucket of SIGN_BUCKETS) {
+    try {
+      const { data, error } = await supabase()
+        .storage.from(bucket)
+        .createSignedUrl(path, SIGNED_EXPIRY_SEC);
+      if (!error && data?.signedUrl) return data.signedUrl;
+    } catch {
+      /* try next */
+    }
+  }
+  return null;
+}
+
 async function fetchChatDocumentStorageUrl(path: string): Promise<string | null> {
-  const signed = await signCanonicalBucket(path);
+  const signed = await signAnyBucket(path);
   if (signed) {
-    signedUrlCache.set(path, { url: signed.url, expiresAt: Date.now() + CACHE_TTL_MS });
-    return signed.url;
+    signedUrlCache.set(path, { url: signed, expiresAt: Date.now() + CACHE_TTL_MS });
+    return signed;
   }
 
-  // No getPublicUrl fallback — every bucket here is private, so a public URL is a
-  // guaranteed 400 (see file header). Returning null lets callers use the blob path.
+  const blob = await fetchChatDocumentBlobObjectUrl(path);
+  if (blob) {
+    signedUrlCache.set(path, { url: blob, expiresAt: Date.now() + CACHE_TTL_MS });
+    return blob;
+  }
+
   if (__DEV__) {
     console.warn('[resolveChatDocumentStorageUrl] no signed URL', path);
   }
@@ -162,17 +170,17 @@ function retainChatBlob(path: string): { url: string; revoke: () => void } | nul
 }
 
 async function fetchChatDocumentBlobObjectUrl(path: string): Promise<string | null> {
-  try {
-    const { data, error } = await supabase()
-      .storage.from(CANONICAL_BUCKET)
-      .download(path);
-    if (!error && data) {
-      const url = URL.createObjectURL(data);
-      blobUrlCache.set(path, { url, refs: 0 });
-      return url;
+  for (const bucket of SIGN_BUCKETS) {
+    try {
+      const { data, error } = await supabase().storage.from(bucket).download(path);
+      if (!error && data) {
+        const url = URL.createObjectURL(data);
+        blobUrlCache.set(path, { url, refs: 0 });
+        return url;
+      }
+    } catch {
+      /* try next bucket */
     }
-  } catch {
-    return null;
   }
   return null;
 }

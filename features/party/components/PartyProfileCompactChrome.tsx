@@ -85,7 +85,7 @@ export function publicEntityToChromeModel(entity: PublicProfileEntity): PartyPro
     ratingDisplay: display,
     ratingEmpty: empty,
     avatarUrl: entity.avatarUrl,
-    avatarSeed: entity.avatarSeed,
+    avatarSeed: (entity.avatarSeed ?? "").trim() || entity.id,
     showVerified: entity.isVerified,
     metaChips: entity.isIntegrated ? [{ label: "Verified partner" }] : [],
     metrics: entity.metrics,
@@ -108,9 +108,21 @@ type Props = {
   model: PartyProfileChromeModel;
   onBack?: () => void;
   chatAction?: ReactNode;
+  /** Offline client/supplier: tap logo to upload. */
+  onAvatarPress?: () => void;
+  avatarUploading?: boolean;
+  /** Match the detail-page side inset so the hero lines up with the explore rail. */
+  horizontalInset?: number;
 };
 
-export function PartyProfileCompactChrome({ model, onBack, chatAction }: Props) {
+export function PartyProfileCompactChrome({
+  model,
+  onBack,
+  chatAction,
+  onAvatarPress,
+  avatarUploading,
+  horizontalInset,
+}: Props) {
   const accent = partyAccentFromConnectionRole(model.roleLabel);
   const statItems = model.metrics.map((m) => ({
     label: m.label.toUpperCase(),
@@ -119,23 +131,13 @@ export function PartyProfileCompactChrome({ model, onBack, chatAction }: Props) 
   }));
 
   return (
-    <View style={[styles.shell, mobileS.heroShell]}>
-      <View style={[styles.topBar, mobileS.heroTopBar]}>
-        {onBack ? (
-          <Pressable
-            onPress={onBack}
-            style={[styles.chipBtn, mobileS.heroChipBtn]}
-            accessibilityRole="button"
-            accessibilityLabel="Go back"
-          >
-            <FontAwesome name="chevron-left" size={16} color={Theme.textPrimaryDark} />
-          </Pressable>
-        ) : (
-          <View style={styles.chipBtnSpacer} />
-        )}
-        {chatAction ? <View style={styles.chatSlot}>{chatAction}</View> : null}
-      </View>
-
+    <View
+      style={[
+        styles.shell,
+        mobileS.heroShell,
+        horizontalInset != null && { paddingHorizontal: horizontalInset },
+      ]}
+    >
       <View style={[styles.cardWrap, { borderColor: accent.ring }, mobileS.heroCardWrap]}>
         <NetworkProfileInviteHero
           name={model.name}
@@ -152,11 +154,26 @@ export function PartyProfileCompactChrome({ model, onBack, chatAction }: Props) 
           verificationState={model.verificationState}
           showVerificationTags={model.showVerificationTags !== false}
           metaChips={model.metaChips}
+          onAvatarPress={onAvatarPress}
+          avatarUploading={avatarUploading}
           avatarSize={68}
           compact
           style={inviteS.card}
+          headerLeading={
+            onBack ? (
+              <Pressable
+                onPress={onBack}
+                style={styles.chipBtn}
+                accessibilityRole="button"
+                accessibilityLabel="Go back"
+              >
+                <FontAwesome name="chevron-left" size={18} color={Theme.textPrimaryDark} />
+              </Pressable>
+            ) : null
+          }
           footer={<NetworkProfileInviteStats items={statItems} compact />}
         />
+        {chatAction ? <View style={styles.chatSlot}>{chatAction}</View> : null}
       </View>
     </View>
   );
@@ -171,25 +188,15 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: Theme.borderLight,
   },
-  topBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 6,
-  },
   chipBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: Theme.screenBackground,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: Theme.cardWhite,
     alignItems: "center",
     justifyContent: "center",
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1,
     borderColor: Theme.borderLight,
-  },
-  chipBtnSpacer: {
-    width: 40,
-    height: 40,
   },
   chatSlot: {
     flexShrink: 0,

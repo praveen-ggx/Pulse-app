@@ -23,11 +23,11 @@ import {
 import { useOptionalDriverAvatar } from "@/contexts/DriverAvatarContext";
 import { DriverDailySummaryCard } from "@/features/driver/components/DriverDailySummaryCard";
 import { DriverDashboardMapPreview } from "@/features/driver/components/DriverDashboardMapPreview";
+import { DriverMapSmartPreviewPanel } from "@/features/driver/components/DriverMapSmartPreviewPanel";
 import { DriverExpenseCaptureFab } from "@/features/driver/components/DriverExpenseCaptureFab";
 import { driverCaptureLaneForTrip } from "@/features/drivers/utils/driverCapturePayment.util";
 import { tripReceivableBilled } from "@/features/drivers/utils/driverPartyReceivables.util";
 import { DriverJobCard } from "@/features/driver/job-card/DriverJobCard";
-import { isCommerceDriverTrip } from "@/features/trips/domain/driverTripExperience";
 import type { DriverRoutePlanMap } from "@/features/driver/job-card/driverRoutePlanMap";
 import {
   buildDriverRoutePlanMap,
@@ -146,6 +146,7 @@ import {
   formatRoadDistanceM,
   formatEtaFromRouteSeconds,
   formatEtaArrivalClock,
+  estimateEtaSecondsFromMeters,
   formatTripDistance,
   type TripStage,
 } from "@/features/trips/domain";
@@ -170,6 +171,7 @@ import * as ExpoLocation from "expo-location";
 import { startForegroundPositionWatch } from "@/lib/safeForegroundPositionWatch";
 import { useRouter, type Href } from "expo-router";
 import { ROUTES } from "@/lib/routes";
+import { pushDriverTripExpense } from "@/features/trips/operations/shared/driverExpenseCategoryNav.util";
 import { openExternalNavigation } from "@/lib/mapsNavigation.util";
 import {
   Fragment,
@@ -232,7 +234,7 @@ const DRIVER_MAP_MY_LOCATION_ZOOM = 15;
 /** User +/- / pin taps — still below blank-tile range. */
 const DRIVER_MAP_MAX_ZOOM = 16;
 
-const MAP_CONTROLS_BAR_HEIGHT = 32;
+const MAP_CONTROLS_BAR_HEIGHT = 36;
 const MAP_CONTROLS_BELOW_TOP = 6;
 
 function mapControlsTopInset(
@@ -2274,12 +2276,22 @@ export default function DriverRadarScreen() {
   const canPeekAssignmentSheet = Boolean(showNewAssignmentCard && !otpClaimTripId);
   const canPeekSheetForMap = canMinimizeMissionSheet || canPeekAssignmentSheet;
   const missionSheetCollapsed = canPeekSheetForMap && missionSheetIndex <= 0;
-  const commerceOnMap = Boolean(
-    (activeMission && isCommerceDriverTrip(activeMission)) ||
-      (isAcceptedIncomingFlow &&
-        effectiveFirstIncoming &&
-        isCommerceDriverTrip(effectiveFirstIncoming)),
-  );
+  /**
+   * Active / accepted mission — full-page job flow (FTL + commerce), never the
+   * map bottom sheet. Map opens on demand via View map → full-screen modal.
+   */
+  const fullPageJobTrip =
+    activeMission
+      ? activeMission
+      : effectiveFirstIncoming &&
+          acceptedTripId &&
+          String(effectiveFirstIncoming.id).toLowerCase() ===
+            String(acceptedTripId).toLowerCase()
+        ? effectiveFirstIncoming
+        : null;
+  const fullPageJobOnHome = Boolean(fullPageJobTrip);
+  /** @deprecated alias — sheet snap still keys off full-page missions */
+  const commerceOnMap = fullPageJobOnHome;
   useEffect(() => {
     if (!canMinimizeMissionSheet) return;
     const start = 1;
@@ -2316,8 +2328,9 @@ export default function DriverRadarScreen() {
   }, [showNewAssignmentCard, newAssignmentBlinkAnim]);
 
   useEffect(() => {
-    if (activeMission) return;
-    const trip = showNewAssignmentCard ? effectiveFirstIncoming : null;
+    // Full-page jobs + new offers need a corridor for Map-on-demand / assignment preview.
+    const trip =
+      fullPageJobTrip ?? (showNewAssignmentCard ? effectiveFirstIncoming : null);
     if (!trip?.id) {
       setRoutePlanMap(null);
       return;
@@ -2364,22 +2377,22 @@ export default function DriverRadarScreen() {
     return () => {
       cancelled = true;
     };
-  }, [activeMission, showNewAssignmentCard, effectiveFirstIncoming?.id]);
+  }, [fullPageJobTrip?.id, showNewAssignmentCard, effectiveFirstIncoming?.id]);
 
-  // Show map shell for active mission, incoming assignment (including load-based pending OTP),
-  // or assignment feedback. Commerce uses the same map, with a summary sheet.
+  // Map shell only for pre-accept assignment / OTP / feedback.
+  // Active + accepted missions run as a full-page job card (FTL + commerce).
   const shouldShowMap = Boolean(
-    activeMission ||
-      isAcceptedIncomingFlow ||
-      otpClaimTripId ||
-      (effectiveFirstIncoming &&
-        !assignableTripsNotifyOnlyAfterMission &&
-        (hasSingleAssignableIncomingTrip || hasAssignableIncomingTrip)) ||
-      assignmentFeedback != null,
+    !fullPageJobTrip &&
+      (otpClaimTripId ||
+        (effectiveFirstIncoming &&
+          !assignableTripsNotifyOnlyAfterMission &&
+          (hasSingleAssignableIncomingTrip || hasAssignableIncomingTrip)) ||
+        assignmentFeedback != null),
   );
 
-  /** Idle dashboard map card — preview current area when not in trip map mode. */
-  const showDashboardMapPreview = !shouldShowMap && Boolean(driver);
+  /** Idle dashboard map card — hide while a full-page job owns the home surface. */
+  const showDashboardMapPreview =
+    !shouldShowMap && !fullPageJobOnHome && Boolean(driver);
 
   useDriverHomePerfMarks({
     loading,
@@ -2392,12 +2405,8 @@ export default function DriverRadarScreen() {
     activeTripId: activeGuidanceTrip?.id ?? null,
   });
 
-  /** Map GPS stream during live trip (including follow mode). Follow mode still
-   * owns camera recenter; this keeps the marker on real device fixes. */
-  useDriverMapLivePositionWatch({
-    enabled: Boolean(driver && activeGuidanceTrip && shouldShowMap),
-    onFix: onPingLocationFix,
-  });
+  /** Fullscreen Trip/Live map must route + GPS even when the half-map sheet is off. */
+  const mapRoutingEnabled = shouldShowMap || isFullMapVisible;
 
   const activeGuidanceStep = activeGuidanceTrip
     ? deriveDriverGuidanceStep(activeGuidanceTrip)
@@ -2420,6 +2429,13 @@ export default function DriverRadarScreen() {
       effectiveFirstIncoming,
     ],
   );
+
+  /** Map GPS stream during live trip (including follow mode). Follow mode still
+   * owns camera recenter; this keeps the marker on real device fixes. */
+  useDriverMapLivePositionWatch({
+    enabled: Boolean(driver && routeContextTrip && mapRoutingEnabled),
+    onFix: onPingLocationFix,
+  });
   const guidanceTargetCoordinate =
     activeGuidanceTrip && activeGuidance?.target
       ? getTripStopCoordinate(activeGuidanceTrip, activeGuidance.target)
@@ -2865,7 +2881,12 @@ export default function DriverRadarScreen() {
   );
 
   const tripLegRouteKey = useMemo(() => {
-    if (!shouldShowMap || !routeContextTrip || !routeContextPickup || !routeContextDrop) {
+    if (
+      !mapRoutingEnabled ||
+      !routeContextTrip ||
+      !routeContextPickup ||
+      !routeContextDrop
+    ) {
       return null;
     }
     return buildRouteFetchKey(
@@ -2873,7 +2894,12 @@ export default function DriverRadarScreen() {
       routeContextPickup,
       routeContextDrop,
     );
-  }, [shouldShowMap, routeContextTrip, routeContextPickup, routeContextDrop]);
+  }, [
+    mapRoutingEnabled,
+    routeContextTrip,
+    routeContextPickup,
+    routeContextDrop,
+  ]);
 
   /**
    * Start for active navigation polyline: live device GPS only.
@@ -2897,8 +2923,12 @@ export default function DriverRadarScreen() {
   ]);
 
   // Current location → pickup (road) while heading to / at pickup.
+  // Also preview approach for an assigned incoming trip on the map (accepted or pending).
   const approachRouteKey = useMemo(() => {
-    if (!shouldShowMap || !shouldShowDriverApproachRoute(activeGuidanceStep)) {
+    const previewToPickup =
+      shouldShowDriverApproachRoute(activeGuidanceStep) ||
+      (!activeGuidanceStep && Boolean(routeContextTrip && routeContextPickup));
+    if (!mapRoutingEnabled || !previewToPickup) {
       return null;
     }
     const start = navStartCoordinate ?? driverMapPosition ?? truckPosition;
@@ -2911,7 +2941,7 @@ export default function DriverRadarScreen() {
       3,
     );
   }, [
-    shouldShowMap,
+    mapRoutingEnabled,
     activeGuidanceStep,
     navStartCoordinate,
     truckPosition,
@@ -2923,11 +2953,16 @@ export default function DriverRadarScreen() {
   // Active guidance road route: driver (or pickup fallback) → current target.
   // To-pickup uses approachRouteKey; this key is for to-drop navigation.
   const routeFetchKey = useMemo(() => {
-    if (!shouldShowMap) return null;
+    if (!mapRoutingEnabled) return null;
     const tripForRoute = routeContextTrip;
     if (!tripForRoute) return null;
 
-    if (shouldShowDriverApproachRoute(activeGuidanceStep)) return null;
+    if (
+      shouldShowDriverApproachRoute(activeGuidanceStep) ||
+      (!activeGuidanceStep && Boolean(routeContextPickup))
+    ) {
+      return null;
+    }
 
     if (shouldShowDriverToDropRoute(activeGuidanceStep)) {
       const start = navStartCoordinate;
@@ -2945,7 +2980,7 @@ export default function DriverRadarScreen() {
       6,
     );
   }, [
-    shouldShowMap,
+    mapRoutingEnabled,
     routeContextTrip,
     activeGuidanceStep,
     navStartCoordinate,
@@ -3103,7 +3138,7 @@ export default function DriverRadarScreen() {
 
   // When map or dashboard preview is shown, get current position for center and "You" marker.
   useEffect(() => {
-    if (!shouldShowMap && !showDashboardMapPreview) {
+    if (!shouldShowMap && !showDashboardMapPreview && !isFullMapVisible) {
       commitMapPosition(null, { force: true });
       return;
     }
@@ -3157,28 +3192,29 @@ export default function DriverRadarScreen() {
     return () => {
       cancelled = true;
     };
-  }, [shouldShowMap, showDashboardMapPreview, commitMapPosition]);
+  }, [shouldShowMap, showDashboardMapPreview, isFullMapVisible, commitMapPosition]);
 
   // Web/permission fallback: recover last known driver position from DB so routing can still render.
   useEffect(() => {
-    if (!shouldShowMap) return;
+    if (!mapRoutingEnabled) return;
     if (driverMapPosition) return;
-    if (!activeGuidanceTrip?.id) return;
+    const tripId = routeContextTrip?.id ?? activeGuidanceTrip?.id ?? null;
+    if (!tripId) return;
     if (!driver?.id) return;
     let cancelled = false;
     (async () => {
       const { error, location } =
         await driverLocationService.getLatestDriverLocationForTripOrDriver(
-          activeGuidanceTrip.id,
+          tripId,
           driver.id,
         );
       if (cancelled) return;
       if (error || !location) {
-        const warnKey = `${activeGuidanceTrip.id}:${driver.id}`;
+        const warnKey = `${tripId}:${driver.id}`;
         if (gpsFallbackWarnedKeyRef.current !== warnKey) {
           gpsFallbackWarnedKeyRef.current = warnKey;
           console.warn("[driver-map][gps-fallback] unavailable", {
-            tripId: activeGuidanceTrip.id,
+            tripId,
             driverId: driver.id,
             reason: error ? "query_error" : "no_location_rows",
             error: error?.message ?? null,
@@ -3197,7 +3233,14 @@ export default function DriverRadarScreen() {
     return () => {
       cancelled = true;
     };
-  }, [shouldShowMap, driverMapPosition, activeGuidanceTrip?.id, driver?.id, commitMapPosition]);
+  }, [
+    mapRoutingEnabled,
+    driverMapPosition,
+    routeContextTrip?.id,
+    activeGuidanceTrip?.id,
+    driver?.id,
+    commitMapPosition,
+  ]);
 
   // If we switch to a different trip, reset the truck marker so it starts from current GPS.
   useEffect(() => {
@@ -3211,6 +3254,8 @@ export default function DriverRadarScreen() {
   // Road distance from driver's current position to the active guidance target (pickup or drop).
   const activeNavigationRoute = useMemo(() => {
     if (shouldShowDriverApproachRoute(activeGuidanceStep)) return approachRoute;
+    // Assigned / accepted preview: driver → pickup is the next action.
+    if (!activeGuidanceStep && approachRoute) return approachRoute;
     if (shouldShowDriverToDropRoute(activeGuidanceStep)) return optimalRoute;
     return optimalRoute ?? tripLegRoute;
   }, [activeGuidanceStep, approachRoute, optimalRoute, tripLegRoute]);
@@ -3263,8 +3308,23 @@ export default function DriverRadarScreen() {
   }, [activeMission?.id]);
 
   useEffect(() => {
+    // Reset on trip change; re-enable below when an approach / to-drop leg is active.
     setShowTrackingInfoCard(false);
-  }, [activeMission?.id, shouldShowMap]);
+  }, [activeMission?.id]);
+
+  useEffect(() => {
+    if (!shouldShowMap) {
+      setShowTrackingInfoCard(false);
+      return;
+    }
+    if (!activeGuidanceTrip?.id) return;
+    if (
+      shouldShowDriverApproachRoute(activeGuidanceStep) ||
+      shouldShowDriverToDropRoute(activeGuidanceStep)
+    ) {
+      setShowTrackingInfoCard(true);
+    }
+  }, [shouldShowMap, activeGuidanceTrip?.id, activeGuidanceStep]);
 
   // Live GPS owns the "You" marker. A previous status-driven animation walked
   // the avatar along a fabricated polyline (to pickup / mid-corridor / drop)
@@ -3544,6 +3604,8 @@ export default function DriverRadarScreen() {
    * Used by both Map and Route — Navigate stays the external turn-by-turn exit.
    */
   const previewTripPlanOnMap = useCallback(() => {
+    setShowTrackingInfoCard(true);
+    setShowRouteSummary(true);
     setMissionSheetIndex(0);
     try {
       bottomSheetRef.current?.snapToIndex(0);
@@ -3554,14 +3616,15 @@ export default function DriverRadarScreen() {
     fullMapUserInteractedRef.current = false;
     setIsFollowingLocation(false);
     setMapLocateCloseUp(false);
-    // Early fit as the sheet peeks; settled fit after snap animation.
-    // (scheduleFit coalesces — use a one-shot for the early pass.)
+    // Immersive map for Route / Map tiles — fit corridor after the modal mounts.
+    setIsFullMapVisible(true);
     try {
       fitMapToActiveContextRef.current(mapRef, { force: true });
     } catch {
       /* ignore */
     }
-    scheduleFit(mapRef, { force: true }, 480);
+    scheduleFit(mapRef, { force: true }, 200);
+    scheduleFit(fullMapRef, { force: true }, 520);
   }, [scheduleFit]);
 
   const handleViewTripPlan = useCallback(() => {
@@ -3930,22 +3993,20 @@ export default function DriverRadarScreen() {
     const showLeaflet =
       Platform.OS === "web" || useLeafletFallback || leafLetForced;
 
+    // Fullscreen Trip map must resolve stops even when half-map sheet mode is off.
+    const resolveStops = shouldShowMap || isFullScreen;
     const pickup =
-      shouldShowMap && routeContextTrip
-        ? getTripStopCoordinate(
-            routeContextTrip,
-            "pickup",
-          )
+      resolveStops && routeContextTrip
+        ? getTripStopCoordinate(routeContextTrip, "pickup")
         : null;
     const drop =
-      shouldShowMap && routeContextTrip
-        ? getTripStopCoordinate(
-            routeContextTrip,
-            "drop",
-          )
+      resolveStops && routeContextTrip
+        ? getTripStopCoordinate(routeContextTrip, "drop")
         : null;
     const toDropNav = shouldShowDriverToDropRoute(activeGuidanceStep);
-    const showApproachRoute = shouldShowDriverApproachRoute(activeGuidanceStep);
+    const showApproachRoute =
+      shouldShowDriverApproachRoute(activeGuidanceStep) ||
+      (!activeGuidanceStep && Boolean(pickup));
     const youCoordinate =
       driverMapPosition ??
       truckPosition ??
@@ -4263,13 +4324,29 @@ export default function DriverRadarScreen() {
     }
 
     // Road distance from driver to current guidance target (pickup or drop).
-    // Prefer live API route; fall back to from→to corridor — do not wait on GPS.
-    const distanceToTargetKm = activeGuidanceTrip
-      ? guidanceMetrics.remainingKm
-      : null;
-    const guidanceEtaSeconds = activeGuidanceTrip
-      ? guidanceMetrics.etaSeconds
-      : null;
+    // Prefer live API route; fall back to corridor / haversine — do not wait on GPS.
+    const guidanceTargetForPreview =
+      guidanceTargetCoordinate ??
+      (toDropNav ? drop : pickup) ??
+      pickup;
+    const haversineToTargetM =
+      youCoordinate && guidanceTargetForPreview
+        ? distanceMeters(
+            youCoordinate.latitude,
+            youCoordinate.longitude,
+            guidanceTargetForPreview.latitude,
+            guidanceTargetForPreview.longitude,
+          )
+        : null;
+    const distanceToTargetKm =
+      guidanceMetrics.remainingKm ??
+      (haversineToTargetM != null ? haversineToTargetM / 1000 : null);
+    const guidanceEtaSeconds =
+      guidanceMetrics.etaSeconds ??
+      estimateEtaSecondsFromMeters(haversineToTargetM) ??
+      (distanceToTargetKm != null
+        ? estimateEtaSecondsFromMeters(distanceToTargetKm * 1000)
+        : null);
 
     // Stable map "you" pin for locate / zoom controls (never null — defaults to region).
     const pinnedPosition =
@@ -4732,46 +4809,64 @@ export default function DriverRadarScreen() {
               style={[
                 styles.mapTopControlsRow,
                 {
+                  // Fullscreen modal keeps the close (X) on the first row — push
+                  // LIVE + zoom/Route below it so controls stay aligned.
                   top:
                     controlsVariant === "embedded"
                       ? insets.top + 96
-                      : insets.top + 10,
+                      : isFullScreen
+                        ? insets.top + 58
+                        : insets.top + 10,
                 },
               ]}
               pointerEvents="box-none"
             >
-              {showTrackingInfoCard &&
+              {(showTrackingInfoCard || isFullScreen) &&
               otpClaimTripId == null &&
-              (activeMission || effectiveFirstIncoming) ? (
+              (activeMission || effectiveFirstIncoming || routeContextTrip) ? (
                 (() => {
-                  const toLabel =
-                    activeGuidanceStep === "accepted" ||
-                    activeGuidanceStep === "pickup"
-                      ? "pickup"
-                      : "destination";
-                  const distM =
-                    distanceToTargetKm != null
-                      ? formatRoadDistanceM(distanceToTargetKm * 1000)
+                  const toLabel = toDropNav ? "destination" : "pickup";
+                  const livePickupM =
+                    youCoordinate && pickup
+                      ? distanceMeters(
+                          youCoordinate.latitude,
+                          youCoordinate.longitude,
+                          pickup.latitude,
+                          pickup.longitude,
+                        )
                       : null;
-                  const etaText = formatEtaFromRouteSeconds(
-                    guidanceEtaSeconds ?? activeNavigationRoute?.duration,
-                  );
-                  const arrivalClock = formatEtaArrivalClock(
-                    guidanceEtaSeconds ?? activeNavigationRoute?.duration,
-                  );
+                  const liveDropM =
+                    youCoordinate && drop
+                      ? distanceMeters(
+                          youCoordinate.latitude,
+                          youCoordinate.longitude,
+                          drop.latitude,
+                          drop.longitude,
+                        )
+                      : null;
+                  const fallbackM = toDropNav ? liveDropM : livePickupM;
+                  const distMeters =
+                    distanceToTargetKm != null
+                      ? distanceToTargetKm * 1000
+                      : fallbackM;
+                  const distM =
+                    distMeters != null
+                      ? formatRoadDistanceM(distMeters)
+                      : null;
+                  const etaSeconds =
+                    guidanceEtaSeconds ??
+                    activeNavigationRoute?.duration ??
+                    estimateEtaSecondsFromMeters(distMeters);
+                  const etaText = formatEtaFromRouteSeconds(etaSeconds);
+                  const arrivalClock = formatEtaArrivalClock(etaSeconds);
                   const bottomHint =
-                    !arrivalClock && !activeMission
-                      ? "Start trip for live ETA"
-                      : !arrivalClock &&
-                          activeMission &&
-                          distM == null &&
-                          tripLegRouteLoading
-                        ? "Calculating route…"
-                        : !arrivalClock &&
-                            activeMission &&
-                            distM == null &&
-                            !(driverMapPosition ?? truckPosition)
-                          ? "Getting GPS…"
+                    distM == null && tripLegRouteLoading
+                      ? "Calculating route…"
+                      : distM == null &&
+                          !(driverMapPosition ?? truckPosition)
+                        ? "Getting GPS…"
+                        : distM == null && !pickup && !drop
+                          ? "Waiting for stop coords…"
                           : undefined;
                   return (
                     <View style={styles.mapTopLiveRouteWrap} pointerEvents="box-none">
@@ -4780,7 +4875,7 @@ export default function DriverRadarScreen() {
                         colors={colors}
                         toLabel={toLabel}
                         distanceDisplay={distM}
-                        etaDisplay={etaText ?? "—"}
+                        etaDisplay={etaText}
                         arrivalClock={arrivalClock}
                         bottomHint={bottomHint}
                       />
@@ -4792,6 +4887,44 @@ export default function DriverRadarScreen() {
               )}
 
               <View style={styles.mapTopRightGroup}>
+                {(activeMission || effectiveFirstIncoming) &&
+                pickup &&
+                drop &&
+                otpClaimTripId == null ? (
+                  <TouchableOpacity
+                    style={[
+                      styles.mapTopPillButton,
+                      {
+                        backgroundColor: colors.emerald,
+                        borderColor: colors.emerald,
+                      },
+                    ]}
+                    onPress={() => {
+                      setShowTrackingInfoCard(true);
+                      setShowRouteSummary(true);
+                      setIsFollowingLocation(false);
+                      setMapLocateCloseUp(false);
+                      if (!isFullScreen) setIsFullMapVisible(true);
+                      inlineMapUserInteractedRef.current = false;
+                      fullMapUserInteractedRef.current = false;
+                      scheduleFit(
+                        isFullScreen ? fullMapRef : mapRef,
+                        { force: true },
+                        180,
+                      );
+                      if (!isFullScreen) {
+                        scheduleFit(fullMapRef, { force: true }, 520);
+                      }
+                    }}
+                    accessibilityLabel="View route on map"
+                    accessibilityRole="button"
+                  >
+                    <FontAwesome name="road" size={11} color="#fff" />
+                    <Text style={[styles.mapTopPillLabel, { color: "#fff" }]}>
+                      Route
+                    </Text>
+                  </TouchableOpacity>
+                ) : null}
                 <TouchableOpacity
                   style={[
                     styles.mapTopIconBtn,
@@ -4854,7 +4987,10 @@ export default function DriverRadarScreen() {
               </View>
             </View>
 
-            {routePlanMap && routePlanMap.stops.length > 0 ? (
+            {/* Half-map only: compact stop chip. Fullscreen uses the bottom smart panel. */}
+            {!isFullScreen &&
+            routePlanMap &&
+            routePlanMap.stops.length > 0 ? (
               <View
                 pointerEvents="none"
                 style={[
@@ -4972,8 +5108,10 @@ export default function DriverRadarScreen() {
               </View>
             ) : null}
 
-            {/* Sit above floating dock + collapsed peek; hide when sheet is open. */}
-            {(activeMission || isAcceptedIncomingFlow) &&
+            {/* Sit above floating dock + collapsed peek; hide when sheet is open
+                or fullscreen (smart preview panel covers that surface). */}
+            {!isFullScreen &&
+            (activeMission || isAcceptedIncomingFlow) &&
             (!canPeekSheetForMap || missionSheetCollapsed) ? (
               <TouchableOpacity
                 onPress={openDeliveryDetails}
@@ -4998,8 +5136,10 @@ export default function DriverRadarScreen() {
               </TouchableOpacity>
             ) : null}
 
-            {/* Route summary panel — readable pickup/drop addresses */}
-            {showRouteSummary && (activeMission || effectiveFirstIncoming) ? (() => {
+            {/* Half-map route strip only — fullscreen smart panel owns this info. */}
+            {showRouteSummary &&
+            !isFullScreen &&
+            (activeMission || effectiveFirstIncoming) ? (() => {
               const trip = (activeMission || effectiveFirstIncoming) as tripsService.TripRow;
               const resolvedKm = resolveDriverDisplayDistanceKm(trip);
               const routeDist =
@@ -5041,6 +5181,141 @@ export default function DriverRadarScreen() {
                 </View>
               );
             })() : null}
+
+            {(() => {
+              const trip = (routeContextTrip ||
+                activeMission ||
+                effectiveFirstIncoming) as tripsService.TripRow | null;
+              const hasTrip = Boolean(trip);
+              const hasTripPreview = Boolean(trip && (pickup || drop));
+              const panelBottom = isFullScreen
+                ? Math.max(16, insets.bottom + 14)
+                : driverTabBarClearance +
+                  (canPeekSheetForMap ? MISSION_SHEET_PEEK_HEIGHT + 12 : 16);
+              // Prefer the smart preview on fullscreen; keep half-map uncluttered unless trip is live.
+              if (!isFullScreen && !hasTripPreview) return null;
+              if (
+                !isFullScreen &&
+                !(activeMission || isAcceptedIncomingFlow)
+              ) {
+                return null;
+              }
+
+              const livePickupM =
+                youCoordinate && pickup
+                  ? distanceMeters(
+                      youCoordinate.latitude,
+                      youCoordinate.longitude,
+                      pickup.latitude,
+                      pickup.longitude,
+                    )
+                  : null;
+              const liveDropM =
+                youCoordinate && drop
+                  ? distanceMeters(
+                      youCoordinate.latitude,
+                      youCoordinate.longitude,
+                      drop.latitude,
+                      drop.longitude,
+                    )
+                  : null;
+              const toPickup = !toDropNav;
+              const targetMeters =
+                distanceToTargetKm != null
+                  ? distanceToTargetKm * 1000
+                  : toPickup
+                    ? livePickupM
+                    : liveDropM;
+              const pickupDistDisplay =
+                targetMeters != null
+                  ? formatRoadDistanceM(targetMeters)
+                  : null;
+              const corridorDisplay =
+                tripLegRoute?.distance != null
+                  ? formatRoadDistanceM(tripLegRoute.distance)
+                  : pickup && drop
+                    ? formatRoadDistanceM(
+                        distanceMeters(
+                          pickup.latitude,
+                          pickup.longitude,
+                          drop.latitude,
+                          drop.longitude,
+                        ),
+                      )
+                    : null;
+              const etaSeconds =
+                guidanceEtaSeconds ??
+                activeNavigationRoute?.duration ??
+                estimateEtaSecondsFromMeters(targetMeters);
+              const etaDisplay = formatEtaFromRouteSeconds(etaSeconds);
+
+              if (!hasTrip) {
+                return (
+                  <DriverMapSmartPreviewPanel
+                    colors={colors}
+                    bottomInset={panelBottom}
+                    idle
+                    isOnline={isOnline}
+                    locationLabel={locationLabel}
+                  />
+                );
+              }
+
+              return (
+                <DriverMapSmartPreviewPanel
+                  colors={colors}
+                  bottomInset={panelBottom}
+                  targetLabel={toPickup ? "pickup" : "drop"}
+                  pickupDistanceDisplay={
+                    pickupDistDisplay ??
+                    (tripLegRouteLoading
+                      ? "…"
+                      : !(driverMapPosition ?? truckPosition)
+                        ? "Getting GPS…"
+                        : "—")
+                  }
+                  tripDistanceDisplay={corridorDisplay}
+                  etaDisplay={
+                    etaDisplay !== "—"
+                      ? etaDisplay
+                      : pickupDistDisplay
+                        ? formatEtaFromRouteSeconds(
+                            estimateEtaSecondsFromMeters(targetMeters),
+                          )
+                        : null
+                  }
+                  pickupLabel={trip?.pickup_area?.trim() || null}
+                  dropLabel={
+                    (trip?.drop_location || trip?.drop_area)?.trim() || null
+                  }
+                  onViewRoute={() => {
+                    setShowTrackingInfoCard(true);
+                    setShowRouteSummary(true);
+                    setIsFollowingLocation(false);
+                    setMapLocateCloseUp(false);
+                    if (!isFullScreen) setIsFullMapVisible(true);
+                    scheduleFit(
+                      isFullScreen ? fullMapRef : mapRef,
+                      { force: true },
+                      180,
+                    );
+                    if (!isFullScreen) {
+                      scheduleFit(fullMapRef, { force: true }, 520);
+                    }
+                  }}
+                  onNavigate={
+                    pickup
+                      ? () => {
+                          void openExternalNavigation(
+                            pickup.latitude,
+                            pickup.longitude,
+                          );
+                        }
+                      : undefined
+                  }
+                />
+              );
+            })()}
           </>
         ) : null}
       </View>
@@ -5312,9 +5587,13 @@ export default function DriverRadarScreen() {
                     collapsed: missionSheetCollapsed,
                     onToggleCollapse: expandMissionSheetFromPeek,
                   }
-                : {})}
+                : {
+                    edgeToEdge: true,
+                    variant: "page" as const,
+                    collapsed: false,
+                  })}
               onExpense={() => {
-                router.push(ROUTES.tripOtherExpenseEntry(activeMission.id) as Href);
+                pushDriverTripExpense(router, activeMission.id);
               }}
             />
           </>
@@ -5366,11 +5645,13 @@ export default function DriverRadarScreen() {
                     collapsed: missionSheetCollapsed,
                     onToggleCollapse: expandMissionSheetFromPeek,
                   }
-                : {})}
+                : {
+                    edgeToEdge: true,
+                    variant: "page" as const,
+                    collapsed: false,
+                  })}
               onExpense={() => {
-                router.push(
-                  ROUTES.tripOtherExpenseEntry(effectiveFirstIncoming.id) as Href,
-                );
+                pushDriverTripExpense(router, effectiveFirstIncoming.id);
               }}
             />
           </>
@@ -6269,14 +6550,18 @@ export default function DriverRadarScreen() {
                       })
                     : incomingFleetLinked;
                   const lane = driverCaptureLaneForTrip(trip, fleetLinked);
+                  // Offline (shipper lane): only what the driver typed — never the
+                  // 10% guess / trip price. Fleet and marketplace keep their amounts.
                   const due = Math.max(
                     0,
                     Math.round(
-                      tripReceivableBilled(trip) ||
-                        (activeMission
-                          ? activeMissionCommission
-                          : newAssignmentCommission) ||
-                        0,
+                      lane === "shipper"
+                        ? tripReceivableBilled(trip, { lane: "offline" })
+                        : tripReceivableBilled(trip) ||
+                            (activeMission
+                              ? activeMissionCommission
+                              : newAssignmentCommission) ||
+                            0,
                     ),
                   );
                   router.push(
@@ -6304,7 +6589,17 @@ export default function DriverRadarScreen() {
         >
           {renderDriverMap(fullMapRef, { fullScreen: true })}
           <View
-            style={[styles.fullMapCloseWrap, { top: insets.top + 10 }]}
+            style={[
+              styles.fullMapCloseWrap,
+              {
+                top: insets.top + 10,
+                left: Layout.screenPaddingHorizontal,
+                right: Layout.screenPaddingHorizontal,
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+              },
+            ]}
             pointerEvents="box-none"
           >
             <TouchableOpacity
@@ -6320,6 +6615,23 @@ export default function DriverRadarScreen() {
             >
               <FontAwesome name="times" size={16} color={colors.text} />
             </TouchableOpacity>
+            <View
+              style={[
+                styles.fullMapTitleChip,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                },
+              ]}
+            >
+              <FontAwesome name="map" size={11} color={colors.emerald} />
+              <Text style={[styles.fullMapTitleText, { color: colors.text }]}>
+                {activeMission || effectiveFirstIncoming
+                  ? "Trip map"
+                  : "Live map"}
+              </Text>
+            </View>
+            <View style={{ width: MAP_CONTROLS_BAR_HEIGHT }} />
           </View>
         </View>
       </Modal>
@@ -6335,7 +6647,7 @@ export default function DriverRadarScreen() {
                 isOnline={isOnline}
                 onPressOtpClaim={handleOpenOtpClaimFromHeader}
               />
-              {driver?.organization_id ? (
+              {driver?.organization_id && !fullPageJobOnHome ? (
                 <TouchableOpacity
                   style={[
                     styles.dashboardLocationBadge,
@@ -6433,14 +6745,22 @@ export default function DriverRadarScreen() {
           <View
             style={[
               styles.content,
+              fullPageJobOnHome ? styles.contentJobPage : null,
               {
-                paddingHorizontal: 20,
+                paddingHorizontal: fullPageJobOnHome ? 0 : 20,
                 // Header is absolutely positioned; reserve vertical space so
-                // dashboard cards start below the location badge.
-                paddingTop: driver?.organization_id ? 108 : 84,
+                // dashboard cards start below the location badge. Full-page
+                // jobs sit flush under the floating header like DCO commerce.
+                paddingTop: fullPageJobOnHome
+                  ? insets.top + Layout.driverHeaderAvatarSize + 28
+                  : driver?.organization_id
+                    ? 108
+                    : 84,
                 backgroundColor: shouldShowMap
                   ? "transparent"
-                  : colors.background,
+                  : fullPageJobOnHome
+                    ? colors.surface
+                    : colors.background,
               },
             ]}
           >
@@ -6450,6 +6770,15 @@ export default function DriverRadarScreen() {
                 accentColor={colors.primary}
                 style={{ flex: 1, minHeight: 280, width: "100%", alignSelf: "stretch" }}
               />
+            ) : fullPageJobOnHome ? (
+              <View
+                style={[
+                  styles.jobPageFill,
+                  { paddingBottom: driverTabBarClearance },
+                ]}
+              >
+                {renderDriverDashboardTripInner(false)}
+              </View>
             ) : (
               <ScrollView
                 style={styles.tripsScroll}
@@ -6747,6 +7076,24 @@ const styles = withWebSafeShadows(
   tripsScrollContent: {
     flexGrow: 1,
     paddingTop: 16,
+  },
+  tripsScrollContentPage: {
+    flexGrow: 1,
+    paddingTop: 0,
+    width: "100%",
+    alignItems: "stretch",
+  },
+  contentJobPage: {
+    flex: 1,
+    justifyContent: "flex-start",
+    alignItems: "stretch",
+    alignSelf: "stretch",
+    width: "100%",
+  },
+  jobPageFill: {
+    flex: 1,
+    alignSelf: "stretch",
+    width: "100%",
   },
   tripsScrollContentBottom: {
     justifyContent: "flex-end",
@@ -7846,11 +8193,14 @@ const styles = withWebSafeShadows(
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    borderRadius: 999,
+    justifyContent: "center",
+    gap: 5,
+    height: MAP_CONTROLS_BAR_HEIGHT,
+    paddingHorizontal: 10,
+    paddingVertical: 0,
+    borderRadius: 10,
     borderWidth: StyleSheet.hairlineWidth,
-    minHeight: MAP_CONTROLS_BAR_HEIGHT,
+    flexShrink: 0,
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.08,
     shadowRadius: 3,
@@ -7858,9 +8208,9 @@ const styles = withWebSafeShadows(
   },
   mapTopPillLabel: {
     fontSize: 10,
-    fontWeight: "700",
-    letterSpacing: 0.1,
-    maxWidth: 72,
+    fontWeight: "600",
+    fontStyle: "italic",
+    letterSpacing: 0.2,
   },
   trackingInfoCardWrap: {
     position: "absolute",
@@ -7879,9 +8229,22 @@ const styles = withWebSafeShadows(
   },
   fullMapCloseWrap: {
     position: "absolute",
-    left: Layout.screenPaddingHorizontal,
     zIndex: 80,
     elevation: 12,
+  },
+  fullMapTitleChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    minHeight: MAP_CONTROLS_BAR_HEIGHT,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  fullMapTitleText: {
+    fontSize: 12,
+    fontWeight: "800",
+    letterSpacing: 0.1,
   },
   fullMapContainer: {
     flex: 1,
@@ -8157,8 +8520,9 @@ const styles = withWebSafeShadows(
   mapTopRightGroup: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
+    gap: 6,
     flexShrink: 0,
+    height: MAP_CONTROLS_BAR_HEIGHT,
   },
   mapTopIconBtn: {
     width: MAP_CONTROLS_BAR_HEIGHT,

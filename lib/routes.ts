@@ -85,8 +85,13 @@ export const ROUTES = {
   driverAssignedVehicle: () => '/(driver)/assigned-vehicle' as const,
   /** Driver wallet, Self tab (DCO self ledger + linked fleets to disconnect). */
   driverWalletSelf: () => '/(driver)/wallet?tab=self' as const,
-  driverPartyReceivable: (partyId: string) =>
-    `/(driver)/receivable/${encodeURIComponent(partyId)}` as const,
+  driverPartyReceivable: (partyId: string, opts?: { name?: string }) => {
+    const params = new URLSearchParams();
+    if (opts?.name?.trim()) params.set("name", opts.name.trim());
+    const q = params.toString();
+    const path = `/(driver)/receivable/${encodeURIComponent(partyId)}`;
+    return (q ? `${path}?${q}` : path);
+  },
   driverAddClient: (opts?: { tripId?: string; partyName?: string }) => {
     const params = new URLSearchParams();
     if (opts?.tripId?.trim()) params.set("tripId", opts.tripId.trim());
@@ -110,6 +115,20 @@ export const ROUTES = {
     if (opts.mode) params.set("mode", opts.mode);
     if (opts.reference) params.set("reference", opts.reference);
     return `/(driver)/capture-payment?${params.toString()}` as const;
+  },
+  /** Driver expense form — stays in the driver tab tree (same pattern as capture-payment). */
+  driverTripExpense: (opts: {
+    tripId: string;
+    entryId?: string;
+    kind?: string;
+    category?: string;
+  }) => {
+    const params = new URLSearchParams();
+    params.set("tripId", opts.tripId);
+    if (opts.entryId?.trim()) params.set("entryId", opts.entryId.trim());
+    if (opts.kind?.trim()) params.set("kind", opts.kind.trim());
+    if (opts.category?.trim()) params.set("category", opts.category.trim());
+    return `/(driver)/trip-expense?${params.toString()}` as const;
   },
   /** My Fleet list (DCO personal owner vehicles). */
   driverMyFleet: () => '/(driver)/my-fleet' as const,
@@ -287,11 +306,17 @@ export const ROUTES = {
     if (!tab) return base;
     return `${base}?tab=${encodeURIComponent(tab)}` as const;
   },
-  /** Read-only party profile (client / supplier / driver) — connections hub avatar, chat, etc. */
+  /**
+   * Party profile. Customers always land on the management detail page
+   * (`/party/customers/:id`). Supplier / driver keep the public preview.
+   */
   publicProfile: (
     type: "client" | "supplier" | "driver",
     partyId: string,
-  ) => `/public-profile/${type}/${encodeURIComponent(partyId)}` as const,
+  ) =>
+    type === "client"
+      ? (`/party/customers/${encodeURIComponent(partyId)}` as const)
+      : (`/public-profile/${type}/${encodeURIComponent(partyId)}` as const),
   /** Finance entity detail (trips, cash flow). */
   clientDetail: (clientId: string, tab?: 'trips' | 'cash') => {
     const base = `/client/${encodeURIComponent(clientId)}` as const;

@@ -188,7 +188,7 @@ function SupplierPartyDetailSidebar({ bundle, kycScore, perfScore, onTabChange, 
           <Text style={supplierStyles.sidebarActionBtnText}>Contracts ({bundle.contracts.length})</Text>
         </Pressable>
         <Pressable style={supplierStyles.sidebarActionBtn} onPress={() => onTabChange("finance")} accessibilityRole="button">
-          <Text style={[supplierStyles.sidebarActionBtnText, { fontSize: 13 }]}>₹</Text>
+          <Text style={supplierStyles.sidebarActionBtnText}>₹</Text>
           <Text style={supplierStyles.sidebarActionBtnText}>Ledger</Text>
         </Pressable>
         {onEdit ? (
@@ -386,79 +386,129 @@ export function SupplierProfileHub({
     [supplier],
   );
 
-  const hubScroll = (
+  const compactScroll = (
     <ScrollView
       style={styles.root}
       contentContainerStyle={[
         styles.scrollContent,
-        compact && mobile.scrollContentCompact,
-        { paddingBottom: layoutInsets.scrollBottomPadding(compact ? 16 : 24) },
+        mobile.scrollContentCompact,
+        { paddingBottom: layoutInsets.scrollBottomPadding(16) },
       ]}
       showsVerticalScrollIndicator={false}
     >
-      {compact ? (
-        <PartyProfileCompactChrome
-          model={chromeModel}
-          onBack={onBack}
-        />
-      ) : (
-        <SupplierProfileHubHero
-          supplier={supplier}
-          totalTrips={totalTripCount}
-          totalPayable={0}
-          kycScore={kycScore}
-          performanceScore={perfScore}
-          onBack={onBack}
-        />
-      )}
+      <PartyProfileCompactChrome model={chromeModel} onBack={onBack} />
 
-      <View style={[styles.tabBar, compact && mobile.tabBarCompact]}>
+      <View style={[styles.tabBar, mobile.tabBarCompact]}>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          style={compact ? mobile.tabScrollCompact : styles.tabScroll}
-          contentContainerStyle={compact ? mobile.tabScrollContentCompact : styles.tabScrollContent}
+          style={mobile.tabScrollCompact}
+          contentContainerStyle={mobile.tabScrollContentCompact}
         >
           {TABS.map((t) => {
             const active = tab === t.id;
             return (
               <Pressable
                 key={t.id}
-                style={[styles.tabBtn, compact && mobile.tabBtnCompact, active && styles.tabBtnActive]}
+                style={[styles.tabBtn, mobile.tabBtnCompact, active && styles.tabBtnActive]}
                 onPress={() => setTab(t.id)}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: active }}
               >
-                <Text style={[styles.tabText, compact && mobile.tabTextCompact, active && styles.tabTextActive]}>{t.label}</Text>
+                <Text
+                  style={[
+                    styles.tabText,
+                    mobile.tabTextCompact,
+                    active && styles.tabTextActive,
+                  ]}
+                >
+                  {t.label}
+                </Text>
               </Pressable>
             );
           })}
         </ScrollView>
-
       </View>
 
-      {compact ? panel : (
-        <View style={supplierStyles.hubBodyRow}>
-          <View style={supplierStyles.hubSidebarCol}>
-            <SupplierPartyDetailSidebar
-              bundle={bundle}
-              kycScore={kycScore}
-              perfScore={perfScore}
-              onTabChange={setTab}
-              onEdit={canEditSupplier ? () => setEditOpen(true) : undefined}
-            />
-          </View>
-          <View style={supplierStyles.hubMainCol}>
-            {panel}
-          </View>
-        </View>
-      )}
+      {panel}
     </ScrollView>
+  );
+
+  const desktopLayout = (
+    <View style={supplierStyles.hubRoot}>
+      <SupplierProfileHubHero
+        supplier={supplier}
+        totalTrips={totalTripCount}
+        totalPayable={0}
+        kycScore={kycScore}
+        performanceScore={perfScore}
+        onBack={onBack}
+      />
+      <View style={supplierStyles.hubBodyRow}>
+        <ScrollView
+          style={supplierStyles.hubSidebarCol}
+          contentContainerStyle={supplierStyles.hubSidebarScroll}
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={supplierStyles.sideTabNav}>
+            <Text style={supplierStyles.sideTabEyebrow}>Explore</Text>
+            {TABS.map((t) => {
+              const active = tab === t.id;
+              return (
+                <Pressable
+                  key={t.id}
+                  style={[
+                    supplierStyles.sideTabItem,
+                    active && supplierStyles.sideTabItemActive,
+                  ]}
+                  onPress={() => setTab(t.id)}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: active }}
+                >
+                  <View
+                    style={[
+                      supplierStyles.sideTabAccent,
+                      active && supplierStyles.sideTabAccentActive,
+                    ]}
+                  />
+                  <Text
+                    style={[
+                      supplierStyles.sideTabText,
+                      active && supplierStyles.sideTabTextActive,
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {t.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          <SupplierPartyDetailSidebar
+            bundle={bundle}
+            kycScore={kycScore}
+            perfScore={perfScore}
+            onTabChange={setTab}
+            onEdit={canEditSupplier ? () => setEditOpen(true) : undefined}
+          />
+        </ScrollView>
+        <ScrollView
+          style={supplierStyles.hubMainCol}
+          contentContainerStyle={[
+            supplierStyles.hubMainScroll,
+            { paddingBottom: layoutInsets.scrollBottomPadding(24) },
+          ]}
+          showsVerticalScrollIndicator={false}
+        >
+          {panel}
+        </ScrollView>
+      </View>
+    </View>
   );
 
   return (
     <>
-      {hubScroll}
+      {compact ? compactScroll : desktopLayout}
       <EditSupplierModal
         visible={editOpen && canEditSupplier}
         supplier={supplier}

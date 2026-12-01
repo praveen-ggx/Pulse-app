@@ -125,7 +125,7 @@ export const publicProfileInviteCompact = StyleSheet.create({
     width: '100%',
   },
   inviteCover: {
-    height: 58,
+    height: 84,
   },
   inviteBody: {
     minHeight: 96,

@@ -7,7 +7,12 @@ import {
   driverHistoryLane,
   type DriverHistoryLane,
 } from "@/features/drivers/domain/driverOperatingMode";
-import { parseDcoPartyTagFromNotes } from "@/features/drivers/utils/dcoTripPartyTag.util";
+import {
+  isSelfAccountingTrip,
+  offlineEnteredBilled,
+  offlineTripAmount,
+  parseDcoPartyTagFromNotes,
+} from "@/features/drivers/utils/dcoTripPartyTag.util";
 import { tripEarningsDetailForDriver } from "@/features/drivers/utils/driverUtils.util";
 import type { TripRow } from "@/features/trips/services/trips.service";
 
@@ -18,11 +23,16 @@ export type DriverPartyReceivable = {
   kind: DriverReceivableKind;
   name: string;
   subtitle: string;
+  /** Operational / tracking trips — Self accounting tips are excluded. */
   trips: number;
+  /** Payment-only offline tips from Wallet Add trip (shown as +N self). */
+  selfTrips: number;
   billed: number;
   received: number;
   due: number;
 };
+
+export { isSelfAccountingTrip } from "@/features/drivers/utils/dcoTripPartyTag.util";
 
 export const MARKETPLACE_PARTY_ID = "marketplace";
 /** Offline trip not yet tagged to a Self shipper / middleman. */
@@ -187,12 +197,58 @@ export function partyAvatarLookup(
   return { clientId: tripClientId, orgId: shipperOrgFallback };
 }
 
-export function tripReceivableBilled(trip: TripRow): number {
+/**
+ * Offline amount the driver typed for this trip (entered tag, or a pre-release
+ * tag that is not the app's old guess). Never a calculated figure.
+ */
+export function offlineTripEnteredBilled(trip: TripRow): number {
+  return offlineEnteredBilled(trip.notes, offlineLegacyGuesses(trip));
+}
+
+/** What the app used to pre-fill on an offline tag (10% guess / trip price). */
+export function offlineLegacyGuesses(trip: TripRow): number[] {
+  return [tripEarningsDetailForDriver(trip).amount, Number(trip.client_price ?? 0)];
+}
+
+/**
+ * Offline flow: every amount is typed by the driver — never a 10% guess, the
+ * trip price, or an old app-filled tag amount. Billed = the amount the driver
+ * typed when tagging, or what they captured if that is more (captured money is
+ * the ledger truth). Nothing typed and nothing captured → 0.
+ * Without `opts.lane` the legacy rule applies (marketplace callers).
+ */
+export function tripReceivableBilled(
+  trip: TripRow,
+  opts?: { lane?: DriverHistoryLane; received?: number },
+): number {
+  if (opts?.lane === "offline") {
+    return offlineTripAmount(trip.notes, opts.received, offlineLegacyGuesses(trip));
+  }
   const noted = parseDcoPartyTagFromNotes(trip.notes)?.billed;
   if (noted && noted > 0) return noted;
   const agreed = tripEarningsDetailForDriver(trip);
   if (agreed.amount > 0) return agreed.amount;
   return Math.max(0, Math.round(Number(trip.client_price ?? 0) || 0));
+}
+
+/** Collapse "NVIDIA" / "nvidia " for Self tip vs book-party id mismatches. */
+export function normalizePartyNameKey(name: string | null | undefined): string {
+  return String(name ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ");
+}
+
+function preferShipperPartyId(a: string, b: string): string {
+  const score = (id: string): number => {
+    if (!id || id === UNTAGGED_PARTY_ID) return 0;
+    const rest = id.startsWith("shipper:") ? id.slice("shipper:".length) : id;
+    if (isUuid(rest)) return 4;
+    if (rest.startsWith("name:")) return 3;
+    if (rest.startsWith("offline:")) return 2;
+    return 1;
+  };
+  return score(b) > score(a) ? b : a;
 }
 
 function shipperPartyKey(trip: TripRow): { id: string; name: string } {
@@ -206,21 +262,109 @@ function shipperPartyKey(trip: TripRow): { id: string; name: string } {
     (!isWeakPartyLabel(clientName) ? clientName : "") ||
     clientName ||
     "";
-  // Assigned-by / fleet org is not the DCO commercial party. AR only
-  // after the driver tags a Self shipper or middleman (client_id / notes).
+  // Prefer a stable UUID (book client / notes tag) so ops + Self tips share a row.
+  const uuidId =
+    (isUuid(clientId) ? clientId : "") ||
+    (noted?.id && isUuid(noted.id) ? noted.id.trim() : "");
+  if (uuidId) {
+    return {
+      id: `shipper:${uuidId}`,
+      name: taggedName || "Party",
+    };
+  }
+  // Assigned-by / trip org is not the commercial party — Untagged until tagged.
+  // When a notes tag exists with a non-UUID id (offline:nvidia), group by the
+  // commercial name so pending/offline ids do not split the same party.
+  if (noted) {
+    // Brand names like "Ajio" / "NVIDIA" are short enough to look like CRM
+    // codes — still group by the tagged label so Self tips do not split.
+    if (taggedName) {
+      const slug = taggedName
+        .trim()
+        .toLowerCase()
+        .replace(/\s+/g, "-")
+        .replace(/[^a-z0-9-]/g, "");
+      return {
+        id: `shipper:name:${slug || "party"}`,
+        name: taggedName,
+      };
+    }
+    return {
+      id: `shipper:${noted.id}`,
+      name: "Party",
+    };
+  }
   if (clientId) {
     return {
       id: `shipper:${clientId}`,
       name: taggedName || "Party",
     };
   }
-  if (noted) {
-    return {
-      id: `shipper:${noted.id}`,
-      name: taggedName || "Party",
-    };
-  }
   return { id: UNTAGGED_PARTY_ID, name: "Untagged" };
+}
+
+/**
+ * Self tips often land with offline:/pending ids while the book party has a
+ * UUID — coalesce those into one receivable row by commercial name.
+ */
+function coalesceShippersByDisplayName(
+  shippers: Map<
+    string,
+    { name: string; trips: number; selfTrips: number; billed: number; received: number }
+  >,
+): Map<
+  string,
+  { name: string; trips: number; selfTrips: number; billed: number; received: number }
+> {
+  type Acc = {
+    id: string;
+    name: string;
+    trips: number;
+    selfTrips: number;
+    billed: number;
+    received: number;
+  };
+  const byName = new Map<string, Acc>();
+  for (const [id, row] of shippers) {
+    if (id === UNTAGGED_PARTY_ID) {
+      byName.set(id, { id, ...row });
+      continue;
+    }
+    const nameKey = normalizePartyNameKey(row.name);
+    // Short brand names (Ajio, NVIDIA) must still coalesce — do not treat
+    // isWeakPartyLabel as a reason to keep separate receivable rows.
+    if (!nameKey || nameKey === "party") {
+      byName.set(`id:${id}`, { id, ...row });
+      continue;
+    }
+    const prev = byName.get(nameKey);
+    if (!prev) {
+      byName.set(nameKey, { id, ...row });
+      continue;
+    }
+    byName.set(nameKey, {
+      id: preferShipperPartyId(prev.id, id),
+      name: preferPartyDisplayName(prev.name, row.name),
+      trips: prev.trips + row.trips,
+      selfTrips: prev.selfTrips + row.selfTrips,
+      billed: prev.billed + row.billed,
+      received: prev.received + row.received,
+    });
+  }
+  const out = new Map<
+    string,
+    { name: string; trips: number; selfTrips: number; billed: number; received: number }
+  >();
+  for (const acc of byName.values()) {
+    out.set(acc.id, {
+      name: acc.name,
+      trips: acc.trips,
+      selfTrips: acc.selfTrips,
+      billed: acc.billed,
+      received: acc.received,
+    });
+  }
+  return out;
 }
 
 export function receivableLaneForTrip(
@@ -242,15 +386,17 @@ export function buildDriverPartyReceivables(
   let marketTrips = 0;
   const shippers = new Map<
     string,
-    { name: string; trips: number; billed: number; received: number }
+    { name: string; trips: number; selfTrips: number; billed: number; received: number }
   >();
 
   for (const trip of trips) {
     const lane = receivableLaneForTrip(trip, isFleetDispatched(trip));
     if (lane === "fleet") continue;
-    const billed = tripReceivableBilled(trip);
     const received = Math.max(0, Math.round(Number(receivedByTripId[trip.id] ?? 0) || 0));
+    const billed = tripReceivableBilled(trip, { lane, received });
+    const selfTip = isSelfAccountingTrip(trip);
     if (lane === "marketplace") {
+      // Marketplace awards stay on the main trip count (never Self tips).
       marketTrips += 1;
       marketBilled += billed;
       marketReceived += received;
@@ -266,19 +412,23 @@ export function buildDriverPartyReceivables(
     const displayName = resolveTripPartyDisplayName(trip, bookName);
     const prev = shippers.get(party.id);
     if (prev) {
-      prev.trips += 1;
+      if (selfTip) prev.selfTrips += 1;
+      else prev.trips += 1;
       prev.billed += billed;
       prev.received += received;
       prev.name = preferPartyDisplayName(prev.name, displayName);
     } else {
       shippers.set(party.id, {
         name: displayName,
-        trips: 1,
+        trips: selfTip ? 0 : 1,
+        selfTrips: selfTip ? 1 : 0,
         billed,
         received,
       });
     }
   }
+
+  const coalescedShippers = coalesceShippersByDisplayName(shippers);
 
   const rows: DriverPartyReceivable[] = [];
   if (marketTrips > 0) {
@@ -288,13 +438,14 @@ export function buildDriverPartyReceivables(
       name: "Marketplace",
       subtitle: "Pulse Exchange receivable",
       trips: marketTrips,
+      selfTrips: 0,
       billed: marketBilled,
       received: marketReceived,
       due: Math.max(0, marketBilled - marketReceived),
     });
   }
 
-  const shipperRows = [...shippers.entries()]
+  const shipperRows = [...coalescedShippers.entries()]
     .map(([id, row]) => ({
       id,
       kind: "shipper" as const,
@@ -304,6 +455,7 @@ export function buildDriverPartyReceivables(
           ? "Tag a shipper or middleman"
           : "Shipper · client receivable",
       trips: row.trips,
+      selfTrips: row.selfTrips,
       billed: row.billed,
       received: row.received,
       due: Math.max(0, row.billed - row.received),
@@ -322,18 +474,27 @@ export function tripsForDriverParty(
   receivedByTripId: Record<string, number>,
   isFleetDispatched: (trip: TripRow) => boolean,
   partyId: string,
+  /** When set, also include tips whose commercial name matches (UUID vs offline id). */
+  partyName?: string | null,
 ): DriverPartyTripLine[] {
+  const nameKey = normalizePartyNameKey(partyName);
   const lines: DriverPartyTripLine[] = [];
   for (const trip of trips) {
     const lane = receivableLaneForTrip(trip, isFleetDispatched(trip));
     if (lane === "fleet") continue;
+    const party = shipperPartyKey(trip);
     const match =
       partyId === MARKETPLACE_PARTY_ID
         ? lane === "marketplace"
-        : lane !== "marketplace" && shipperPartyKey(trip).id === partyId;
+        : lane !== "marketplace" &&
+          (party.id === partyId ||
+            (partyId !== UNTAGGED_PARTY_ID &&
+              nameKey.length > 0 &&
+              nameKey !== "party" &&
+              normalizePartyNameKey(party.name) === nameKey));
     if (!match) continue;
-    const billed = tripReceivableBilled(trip);
     const received = Math.max(0, Math.round(Number(receivedByTripId[trip.id] ?? 0) || 0));
+    const billed = tripReceivableBilled(trip, { lane, received });
     lines.push({
       trip,
       billed,

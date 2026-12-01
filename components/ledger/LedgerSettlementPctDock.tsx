@@ -4,6 +4,7 @@
 import { memo, useCallback, useMemo } from "react";
 import { Keyboard, Pressable, StyleSheet, Text, View } from "react-native";
 
+import { FinanceTxnTypography } from "@/constants/FinanceTxnTypography";
 import Theme from "@/constants/Theme";
 import { LedgerSyncPalette } from "@/constants/LedgerSyncPalette";
 import { formatINR, formatLedgerAmountInput } from "@/lib/format";
@@ -112,54 +113,62 @@ export const LedgerSettlementPctDock = memo(function LedgerSettlementPctDock({
       <Text style={[styles.subsectionLabel, compact && styles.subsectionLabelCompact, dark && styles.subsectionLabelDark]}>
         Or choose % of due
       </Text>
-      <View style={[styles.pctGrid, compact && styles.pctGridCompact]}>
-        {SETTLEMENT_PCTS.map((pct) => {
-          const preview = Math.round((dueTotalInr * pct) / 100);
-          const active = activePct === pct;
-          return (
-            <Pressable
-              key={pct}
-              style={({ pressed }) => [
-                styles.pctTile,
-                compact && styles.pctTileCompact,
-                dark && styles.pctTileDark,
-                active && styles.pctTileActive,
-                active && { borderColor: accentColor },
-                active && dark && { backgroundColor: "rgba(255,255,255,0.1)" },
-                pressed && styles.tilePressed,
-              ]}
-              onPress={() => applySettlementPct(pct)}
-              accessibilityRole="button"
-              accessibilityLabel={`${pct} percent, ${formatINR(preview)}`}
-            >
-              <Text
-                style={[
-                  styles.pctTilePct,
-                  compact && styles.pctTilePctCompact,
-                  dark && styles.pctTilePctDark,
-                  active && styles.pctTilePctActive,
-                  active && { color: accentColor },
+      {(compact
+        ? [SETTLEMENT_PCTS.slice(0, 3), SETTLEMENT_PCTS.slice(3)]
+        : [SETTLEMENT_PCTS]
+      ).map((row, rowIndex) => (
+        <View
+          key={`pct-row-${rowIndex}`}
+          style={[styles.pctGrid, compact && styles.pctGridCompact]}
+        >
+          {row.map((pct) => {
+            const preview = Math.round((dueTotalInr * pct) / 100);
+            const active = activePct === pct;
+            return (
+              <Pressable
+                key={pct}
+                style={({ pressed }) => [
+                  styles.pctTile,
+                  compact && styles.pctTileCompact,
+                  dark && styles.pctTileDark,
+                  active && styles.pctTileActive,
+                  active && { borderColor: accentColor },
+                  active && dark && { backgroundColor: "rgba(255,255,255,0.1)" },
+                  pressed && styles.tilePressed,
                 ]}
+                onPress={() => applySettlementPct(pct)}
+                accessibilityRole="button"
+                accessibilityLabel={`${pct} percent, ${formatINR(preview)}`}
               >
-                {pct}%
-              </Text>
-              <Text
-                style={[
-                  styles.pctTileAmt,
-                  compact && styles.pctTileAmtCompact,
-                  dark && styles.pctTileAmtDark,
-                  active && styles.pctTileAmtActive,
-                  active && !dark && { color: LedgerSyncPalette.ink },
-                  active && dark && { color: Theme.textOnDark },
-                ]}
-                numberOfLines={1}
-              >
-                {formatINR(preview)}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
+                <Text
+                  style={[
+                    styles.pctTilePct,
+                    compact && styles.pctTilePctCompact,
+                    dark && styles.pctTilePctDark,
+                    active && styles.pctTilePctActive,
+                    active && { color: accentColor },
+                  ]}
+                >
+                  {pct}%
+                </Text>
+                <Text
+                  style={[
+                    styles.pctTileAmt,
+                    compact && styles.pctTileAmtCompact,
+                    dark && styles.pctTileAmtDark,
+                    active && styles.pctTileAmtActive,
+                    active && !dark && { color: LedgerSyncPalette.ink },
+                    active && dark && { color: Theme.textOnDark },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {formatINR(preview)}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      ))}
     </View>
   );
 });
@@ -177,9 +186,9 @@ const styles = StyleSheet.create({
     zIndex: 2,
   },
   dockCompact: {
-    paddingTop: 8,
-    marginTop: 6,
-    paddingBottom: 2,
+    paddingTop: 6,
+    marginTop: 4,
+    paddingBottom: 0,
   },
   dockDark: {
     borderTopColor: "rgba(255,255,255,0.12)",
@@ -189,18 +198,14 @@ const styles = StyleSheet.create({
   },
   sectionLabel: {
     marginBottom: 8,
-    fontSize: 11,
-    fontWeight: "800",
-    letterSpacing: 0.2,
+    ...FinanceTxnTypography.fieldLabel,
     color: Theme.textPrimaryDark,
-    lineHeight: 14,
+    lineHeight: 12,
     textAlign: "left",
     width: "100%",
   },
   sectionLabelCompact: {
-    marginBottom: 8,
-    fontSize: 11,
-    letterSpacing: 0.2,
+    marginBottom: 6,
   },
   sectionLabelDark: {
     color: Theme.textOnDark,
@@ -219,9 +224,9 @@ const styles = StyleSheet.create({
     width: "100%",
   },
   subsectionLabelCompact: {
-    marginTop: 10,
-    marginBottom: 8,
-    fontSize: 10,
+    marginTop: 8,
+    marginBottom: 6,
+    fontSize: 9,
   },
   subsectionLabelDark: {
     color: "rgba(255,255,255,0.55)",
@@ -240,10 +245,11 @@ const styles = StyleSheet.create({
     cursor: "pointer",
   },
   fullPayTileCompact: {
-    paddingVertical: 10,
-    paddingHorizontal: 10,
-    minHeight: 52,
-    borderRadius: 12,
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+    minHeight: 44,
+    borderRadius: 10,
+    gap: 0,
   },
   fullPayTileDark: {
     borderColor: "rgba(255,255,255,0.18)",
@@ -254,11 +260,8 @@ const styles = StyleSheet.create({
     borderWidth: 2,
   },
   fullPayLabel: {
-    fontSize: 11,
-    fontWeight: "800",
+    ...FinanceTxnTypography.fieldLabel,
     color: Theme.textPrimaryDark,
-    letterSpacing: 0.25,
-    textTransform: "uppercase",
   },
   fullPayLabelCompact: {
     fontSize: 11,
@@ -274,8 +277,8 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   fullPayAmountCompact: {
-    fontSize: 16,
-    lineHeight: 19,
+    fontSize: 15,
+    lineHeight: 18,
   },
   pctGrid: {
     flexDirection: "row",
@@ -284,7 +287,9 @@ const styles = StyleSheet.create({
     width: "100%",
   },
   pctGridCompact: {
-    gap: 8,
+    flexWrap: "nowrap",
+    gap: 6,
+    marginBottom: 6,
   },
   pctTile: {
     width: "31.2%",
@@ -303,10 +308,16 @@ const styles = StyleSheet.create({
     cursor: "pointer",
   },
   pctTileCompact: {
-    paddingVertical: 9,
-    paddingHorizontal: 3,
-    minHeight: 56,
-    borderRadius: 12,
+    width: 0,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 0,
+    minWidth: 0,
+    paddingVertical: 6,
+    paddingHorizontal: 2,
+    minHeight: 44,
+    borderRadius: 10,
+    gap: 1,
   },
   pctTileDark: {
     borderColor: "rgba(255,255,255,0.14)",
@@ -317,16 +328,15 @@ const styles = StyleSheet.create({
     borderWidth: 2,
   },
   pctTilePct: {
-    fontSize: 15,
-    fontWeight: "900",
+    fontSize: 13,
+    fontWeight: "800",
     color: Theme.textPrimaryDark,
-    fontVariant: ["tabular-nums"],
-    lineHeight: 18,
+    lineHeight: 16,
     letterSpacing: -0.2,
   },
   pctTilePctCompact: {
-    fontSize: 15,
-    lineHeight: 18,
+    fontSize: 13,
+    lineHeight: 16,
   },
   pctTilePctDark: {
     color: "rgba(255,255,255,0.92)",
@@ -335,16 +345,18 @@ const styles = StyleSheet.create({
     color: Theme.primary,
   },
   pctTileAmt: {
-    fontSize: 11,
-    fontWeight: "700",
+    fontSize: 10,
+    fontWeight: "600",
     color: Theme.textSecondary,
     fontVariant: ["tabular-nums"],
-    lineHeight: 14,
+    lineHeight: 12,
+    letterSpacing: 0.1,
     textAlign: "center",
+    minWidth: 0,
   },
   pctTileAmtCompact: {
-    fontSize: 11,
-    lineHeight: 14,
+    fontSize: 10,
+    lineHeight: 12,
   },
   pctTileAmtDark: {
     color: "rgba(255,255,255,0.55)",

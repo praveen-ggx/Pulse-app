@@ -223,6 +223,10 @@ export const Theme = {
   /** Compact ghost/primary action buttons (notifications + compliance). */
   actionBtnInk: "#181C32",
   actionBtnGhostBorder: "#DBDFE9",
+  actionBtnHeight: 26,
+  actionBtnHeightRow: 30,
+  actionBtnRadius: 6,
+  actionBtnFontSize: 10,
   /** Text/icons on dark/black filled CTAs (hub grid, registry, matte black). Not pastel-blue pills. */
   buttonDarkText: "#ffffff",
   fabBackground: "#151515",
@@ -241,8 +245,8 @@ export const Theme = {
   tabUnderline: "#FFCE44",
   /** Trips hub: unassigned pill — soft slate wash, black border (Tesla-like, not amber) */
   tripHubUnassignedPillBg: "rgba(15, 23, 42, 0.06)",
-  /** Treasury/Fiscal bottom nav active pill background (light blue) */
-  fiscalTabActiveBg: "#E5F4FB",
+  /** Active tab / fiscal pill wash — app gold (not legacy blue) */
+  fiscalTabActiveBg: "rgba(255, 206, 68, 0.22)",
 
   /** Pulse loader + mobile tab bar accent (brand ink on light / blue fills) */
   pulseIndigo: "#4D3636",
@@ -358,8 +362,19 @@ export const Theme = {
   driverLimePressed: "#B4DE28",
   driverLimeInk: "#14301A",
   driverDock: "#171717",
+  /** Floating tab dock — Apple-style liquid glass layers on charcoal. */
+  driverDockGlassTop: "rgba(48, 48, 52, 0.88)",
+  driverDockGlassMid: "rgba(22, 22, 24, 0.92)",
+  driverDockGlassBottom: "rgba(8, 8, 10, 0.96)",
+  driverDockGlassBorder: "rgba(255, 255, 255, 0.14)",
+  driverDockGlassRim: "rgba(255, 255, 255, 0.38)",
+  driverDockGlassSpecular: "rgba(255, 255, 255, 0.22)",
   driverDockIcon: "#C8C8CC",
   driverDockIconMuted: "#8E8E93",
+  /** Active gold chip specular on the floating dock. */
+  driverDockChipSpecular: "rgba(255, 255, 255, 0.55)",
+  driverDockChipRim: "rgba(255, 255, 255, 0.28)",
+  driverDockChipGlow: "rgba(255, 206, 68, 0.35)",
   driverJobCardBorder: "rgba(22, 28, 36, 0.08)",
   driverJobTagMuted: "#F1F3F5",
   driverJobTagMutedText: "#4B5563",
@@ -389,6 +404,12 @@ export const Theme = {
   driverEmeraldMutedText: "rgba(4,120,87,0.52)",
   driverEmeraldMutedText2: "rgba(4,120,87,0.62)",
   driverEmeraldBorderSoft: "rgba(4,120,87,0.28)",
+  /** POD completion hero (dark emerald): place chip fill + mint rim / subtitle. */
+  driverHeroChipBg: "rgba(255,255,255,0.12)",
+  driverHeroMintBorder: "rgba(167,243,208,0.35)",
+  driverHeroMintText: "rgba(167,243,208,0.88)",
+  /** Milestone how-to modal: "next" card when the milestone is ready. */
+  milestoneNextReadyBg: "rgba(16,185,129,0.12)",
   /** Deep forest green (TRIPS. wordmark) — trip card footer strip */
   driverForest: "#336F5A",
   driverOnForest: "#FFFFFF",

@@ -1120,9 +1120,16 @@ function LogFilters({
         />
       ) : null}
       {suppliers.length > 0 ? (
-        <View style={styles.chipWrap}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.chipScroll}
+          contentContainerStyle={styles.chipRow}
+          keyboardShouldPersistTaps="handled"
+        >
           {["", ...suppliers].map((name) => {
             const selected = (filters.supplier || "") === name;
+            const label = name || "All";
             return (
               <Pressable
                 key={name || "all"}
@@ -1132,11 +1139,16 @@ function LogFilters({
                 accessibilityState={{ selected }}
                 accessibilityLabel={name ? `Supplier ${name}` : "All suppliers"}
               >
-                <Text style={[styles.chipText, selected && styles.chipTextOn]} numberOfLines={1}>{name || "All"}</Text>
+                <Text
+                  style={[styles.chipText, selected && styles.chipTextOn]}
+                  numberOfLines={1}
+                >
+                  {label}
+                </Text>
               </Pressable>
             );
           })}
-        </View>
+        </ScrollView>
       ) : null}
       {active ? (
         <Pressable onPress={() => onChange({ from: "", to: "", supplier: "" })} accessibilityRole="button" accessibilityLabel="Clear filters">
@@ -1353,8 +1365,9 @@ export function BulkPaymentAuditLog({
                 accessibilityRole="button"
                 accessibilityLabel={`Preview ${batch.file_name}`}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                testID="payment-log-preview-btn"
               >
-                <Eye size={15} color={Theme.complianceStageBalanceFg} strokeWidth={2.2} />
+                <Eye size={16} color={Theme.complianceStageBalanceFg} strokeWidth={2.2} />
               </Pressable>
             </View>
             {bulkFile ? (
@@ -1375,8 +1388,8 @@ export function BulkPaymentAuditLog({
           <Text style={styles.link}>{loadingMore ? "Loading…" : "Show older payments"}</Text>
         </Pressable>
       ) : null}
-      <Modal visible={previewBatch != null} transparent animationType="none" onRequestClose={() => { setPreviewBatch(null); setPreviewReturn(null); }}>
-        <View style={styles.backdrop}>
+      <Modal visible={previewBatch != null} transparent animationType="fade" onRequestClose={() => { setPreviewBatch(null); setPreviewReturn(null); }}>
+        <View style={[styles.backdrop, styles.previewBackdrop]}>
           <View style={[styles.sheet, { width: Math.min(singlePayment ? 460 : 760, Math.max(320, width - 48)), maxHeight: Math.min(720, Math.max(420, height - 80)) }]}>
             {previewBatch == null ? null : singlePayment ? (
               <ScrollView style={styles.sheetScroll} contentContainerStyle={styles.payBody}>
@@ -1625,12 +1638,16 @@ const styles = StyleSheet.create({
   logFile: { fontSize: 11, color: Theme.textMuted },
   logTime: { fontSize: 10, color: Theme.textMuted, marginTop: 2 },
   eyeButton: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: Theme.complianceIconWash,
+    flexShrink: 0,
+  },
+  previewBackdrop: {
+    zIndex: 1000,
   },
   stack: { gap: 12 },
   filterBlock: { gap: 10 },
@@ -1656,18 +1673,36 @@ const styles = StyleSheet.create({
   datePlaceholder: { color: Theme.textMuted, fontWeight: "500" },
   dateSheet: { backgroundColor: Theme.cardWhite, borderTopLeftRadius: 16, borderTopRightRadius: 16, padding: 16 },
   dateSheetHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 44 },
-  chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  chipScroll: { marginHorizontal: -2, flexGrow: 0 },
+  chipRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingVertical: 2,
+    paddingRight: 8,
+  },
   chip: {
-    minHeight: 36,
-    maxWidth: "100%",
-    paddingHorizontal: 12,
-    borderRadius: 18,
+    height: 26,
+    maxWidth: 148,
+    paddingHorizontal: 10,
+    borderRadius: 999,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: Theme.complianceIconWash,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.complianceCardBorder,
   },
-  chipOn: { backgroundColor: Theme.buttonDark },
-  chipText: { fontSize: 12, fontWeight: "700", color: Theme.textPrimary },
+  chipOn: {
+    backgroundColor: Theme.buttonDark,
+    borderColor: Theme.buttonDark,
+  },
+  chipText: {
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 0.2,
+    color: Theme.textSecondary,
+    textTransform: "uppercase",
+  },
   chipTextOn: { color: Theme.buttonDarkText },
   filterInput: {
     minHeight: 40,

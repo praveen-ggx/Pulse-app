@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode
 import {
   FlatList,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -27,12 +28,10 @@ import {
   Truck,
 } from "lucide-react-native";
 
+import DateTimePicker from "@react-native-community/datetimepicker";
 import { EntityAvatar } from "@/components/EntityAvatar";
 import { SmartInput } from "@/components/mobile-input";
-import {
-  OperationalBottomActionBar,
-  OperationalButton,
-} from "@/components/operational";
+import { OperationalButton } from "@/components/operational";
 import Layout from "@/constants/Layout";
 import Theme from "@/constants/Theme";
 import { LedgerSyncPalette } from "@/constants/LedgerSyncPalette";
@@ -41,6 +40,7 @@ import type { LedgerTripSettlementPreview } from "@/lib/ledgerTripSettlementPrev
 import type { PartyEntityType } from "@/lib/partyAvatarDisplay";
 import { partyMobileWizardStyles as shell } from "@/components/party/partyMobileWizardStyles";
 import { LedgerReconSummaryCard } from "@/components/ledger/LedgerReconSummaryCard";
+import { LedgerWebDateField } from "@/components/ledger/LedgerWebDateField";
 import { LedgerHeaderTripDetail } from "@/components/ledger/LedgerHeaderTripDetail";
 import { LedgerTripSettlementNote } from "@/components/ledger/LedgerTripSettlementNote";
 import { LedgerSettlementPctDock } from "@/components/ledger/LedgerSettlementPctDock";
@@ -54,7 +54,10 @@ import {
   type PaymentModeVisual,
 } from "@/components/ledger/ledgerPaymentVisuals";
 import { PaymentModeLogo } from "@/components/ledger/paymentModeLogos";
-import { ledgerPaymentTypeVisual } from "@/components/ledger/paymentTypeVisuals.util";
+import {
+  ledgerPaymentTypeStripLabel,
+  ledgerPaymentTypeVisual,
+} from "@/components/ledger/paymentTypeVisuals.util";
 
 export type LedgerWizardStep =
   | "direction"
@@ -424,6 +427,28 @@ const PAYMENT_PAIR_PROGRESS = [0, 1] as const;
 /** Footer FAB + hint — keep list scroll end above this on mobile web. */
 const WIZARD_FOOTER_CLEARANCE = 88;
 
+function formatPaidOnLabel(iso: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return "Pick a date";
+  return new Intl.DateTimeFormat("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "Asia/Kolkata",
+  }).format(new Date(`${iso}T12:00:00+05:30`));
+}
+
+function paidOnDateFromIso(iso: string): Date {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return new Date();
+  return new Date(`${iso}T12:00:00`);
+}
+
+function paidOnIsoFromDate(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
 export const LedgerMobileWizard = memo(function LedgerMobileWizard(props: LedgerMobileWizardProps) {
   const insets = useSafeAreaInsets();
   const bottomInset = useEffectiveBottomInset();
@@ -438,6 +463,7 @@ export const LedgerMobileWizard = memo(function LedgerMobileWizard(props: Ledger
   const [tripDueFilter, setTripDueFilter] = useState<"all" | "has_due">(
     props.defaultTripDueFilter ?? "all",
   );
+  const [paidOnPickerOpen, setPaidOnPickerOpen] = useState(false);
 
   const dueTotalInr = useMemo(() => resolveDueTotalInr(props), [props]);
 
@@ -593,6 +619,59 @@ export const LedgerMobileWizard = memo(function LedgerMobileWizard(props: Ledger
     d.setDate(d.getDate() - 1);
     return d.toISOString().slice(0, 10);
   })();
+  const paidOnCustom =
+    props.entryDate !== todayIso && props.entryDate !== yesterdayIso;
+
+  const renderPaidOnControls = () => (
+    <View style={styles.paidOnRow}>
+      {[
+        { label: "Today", iso: todayIso },
+        { label: "Yesterday", iso: yesterdayIso },
+      ].map((opt) => {
+        const selected = props.entryDate === opt.iso;
+        return (
+          <Pressable
+            key={opt.iso}
+            style={[styles.dateChip, selected && styles.dateChipActive]}
+            onPress={() => props.onEntryDateChange(opt.iso)}
+            accessibilityRole="button"
+            accessibilityState={{ selected }}
+          >
+            <Text style={[styles.dateChipText, selected && styles.dateChipTextActive]}>
+              {opt.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+      <Pressable
+        style={[styles.paidOnPick, paidOnCustom && styles.dateChipActive]}
+        onPress={Platform.OS === "web" ? undefined : () => setPaidOnPickerOpen(true)}
+        accessibilityRole="button"
+        accessibilityLabel="Pick paid on date"
+      >
+        {Platform.OS === "web" ? (
+          <LedgerWebDateField
+            overlay
+            value={props.entryDate}
+            minimumDate="2000-01-01"
+            maximumDate="2037-12-31"
+            onChange={props.onEntryDateChange}
+          />
+        ) : null}
+        <Calendar
+          size={14}
+          color={paidOnCustom ? Theme.primary : Theme.textPrimaryDark}
+          strokeWidth={2.2}
+        />
+        <Text
+          style={[styles.paidOnPickText, paidOnCustom && styles.dateChipTextActive]}
+          numberOfLines={1}
+        >
+          {formatPaidOnLabel(props.entryDate)}
+        </Text>
+      </Pressable>
+    </View>
+  );
 
   const entityTitle = props.isEditMode ? "Update ledger" : "Record payment";
   const mobileTripNumber =
@@ -703,7 +782,7 @@ export const LedgerMobileWizard = memo(function LedgerMobileWizard(props: Ledger
       : null;
   const advanceLabel =
     inAmountPaymentPair && currentStep === "amount"
-      ? "Continue to payment"
+      ? "Continue to capture"
       : props.twoStepTripLockedFlow && currentStep === "paymentType"
       ? "Continue to amount"
       : currentStep === "review"
@@ -904,8 +983,6 @@ export const LedgerMobileWizard = memo(function LedgerMobileWizard(props: Ledger
               compact
             />
           </View>
-        </ScrollView>
-        <OperationalBottomActionBar>
           <OperationalButton
             intent="bottomSticky"
             label={advanceLabel}
@@ -913,8 +990,9 @@ export const LedgerMobileWizard = memo(function LedgerMobileWizard(props: Ledger
             disabled={!canAdvance}
             density="high"
             fullWidth
+            accessibilityLabel={advanceLabel}
           />
-        </OperationalBottomActionBar>
+        </ScrollView>
       </View>
     );
   };
@@ -1121,16 +1199,20 @@ export const LedgerMobileWizard = memo(function LedgerMobileWizard(props: Ledger
               onPress={item.onPress}
             >
               <View style={styles.typeIconWrap}>
-                <LedgerPaymentTypeIcon kind={item.kind} size={36} />
+                <LedgerPaymentTypeIcon
+                  kind={item.kind}
+                  size={28}
+                  color={selected ? visual.color : Theme.textPrimaryDark}
+                />
               </View>
               <Text
                 style={[
                   styles.typeTileLabel,
                   selected && { color: visual.color },
                 ]}
-                numberOfLines={2}
+                numberOfLines={1}
               >
-                {item.label}
+                {ledgerPaymentTypeStripLabel(item.kind)}
               </Text>
             </Pressable>
           );
@@ -1206,30 +1288,7 @@ export const LedgerMobileWizard = memo(function LedgerMobileWizard(props: Ledger
     const dateField = (
       <View style={[shell.fieldBlock, sideBySideRefDate && styles.refDateHalf]}>
         <Text style={shell.fieldLabel}>PAID ON</Text>
-        <View style={styles.dateRow}>
-          {[
-            { label: "Today", iso: todayIso },
-            { label: "Yesterday", iso: yesterdayIso },
-          ].map((opt) => {
-            const selected = props.entryDate === opt.iso;
-            return (
-              <Pressable
-                key={opt.iso}
-                style={[styles.dateChip, selected && styles.dateChipActive]}
-                onPress={() => props.onEntryDateChange(opt.iso)}
-              >
-                <Calendar
-                  size={12}
-                  color={selected ? Theme.primary : Theme.textMuted}
-                  strokeWidth={2.2}
-                />
-                <Text style={[styles.dateChipText, selected && styles.dateChipTextActive]}>
-                  {opt.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
+        {renderPaidOnControls()}
       </View>
     );
     return sideBySideRefDate ? (
@@ -1339,13 +1398,17 @@ export const LedgerMobileWizard = memo(function LedgerMobileWizard(props: Ledger
                     onPress={item.onPress}
                   >
                     <View style={styles.typeIconWrap}>
-                      <LedgerPaymentTypeIcon kind={item.kind} size={36} />
+                      <LedgerPaymentTypeIcon
+                        kind={item.kind}
+                        size={28}
+                        color={selected ? visual.color : Theme.textPrimaryDark}
+                      />
                     </View>
                     <Text
                       style={[styles.typeTileLabel, selected && { color: visual.color }]}
-                      numberOfLines={2}
+                      numberOfLines={1}
                     >
-                      {item.label}
+                      {ledgerPaymentTypeStripLabel(item.kind)}
                     </Text>
                   </Pressable>
                 );
@@ -1395,66 +1458,44 @@ export const LedgerMobileWizard = memo(function LedgerMobileWizard(props: Ledger
         )}
       </View>
 
-      <View
-        style={[
-          styles.captureSectionCard,
-          sideBySideRefDate && styles.captureRefDateCard,
-        ]}
-      >
-        <View style={sideBySideRefDate ? styles.captureRefDateCol : undefined}>
+      <View style={styles.captureSectionCard}>
+        <View style={styles.captureSectionHead}>
+          <View style={[styles.captureSectionIcon, styles.captureSectionIconRef]}>
+            <Hash size={15} color={Theme.primary} strokeWidth={2.2} />
+          </View>
+          <View style={styles.captureSectionHeadText}>
+            <Text style={styles.captureSectionEyebrow}>Reference / UTR</Text>
+            <Text style={styles.captureSectionHint}>
+              {isLedgerCashPaymentMode(props.paymentModeId)
+                ? "Optional for cash payments"
+                : "NEFT / UPI / bank transaction reference"}
+            </Text>
+          </View>
+        </View>
+        <TextInput
+          style={styles.captureReferenceInput}
+          value={props.paymentReference}
+          onChangeText={props.onPaymentReferenceChange}
+          placeholder={
+            isLedgerCashPaymentMode(props.paymentModeId)
+              ? "UTR or reference (optional)"
+              : "Enter UTR or bank reference"
+          }
+          placeholderTextColor={Theme.textMuted}
+          autoCapitalize="characters"
+          autoCorrect={false}
+        />
+        <View style={styles.paidOnBand}>
           <View style={styles.captureSectionHead}>
-            <View style={[styles.captureSectionIcon, styles.captureSectionIconRef]}>
-              <Hash size={15} color={Theme.primary} strokeWidth={2.2} />
+            <View style={[styles.captureSectionIcon, styles.captureSectionIconDate]}>
+              <Calendar size={15} color={Theme.primary} strokeWidth={2.2} />
             </View>
             <View style={styles.captureSectionHeadText}>
-              <Text style={styles.captureSectionEyebrow}>Reference / UTR</Text>
-              <Text style={styles.captureSectionHint}>
-                {isLedgerCashPaymentMode(props.paymentModeId)
-                  ? "Optional for cash payments"
-                  : "NEFT / UPI / bank transaction reference"}
-              </Text>
+              <Text style={styles.captureSectionEyebrow}>Paid on</Text>
+              <Text style={styles.captureSectionHint}>When this payment landed</Text>
             </View>
           </View>
-          <TextInput
-            style={styles.captureReferenceInput}
-            value={props.paymentReference}
-            onChangeText={props.onPaymentReferenceChange}
-            placeholder={
-              isLedgerCashPaymentMode(props.paymentModeId)
-                ? "UTR or reference (optional)"
-                : "Enter UTR or bank reference"
-            }
-            placeholderTextColor={Theme.textMuted}
-            autoCapitalize="characters"
-            autoCorrect={false}
-          />
-        </View>
-        <View style={sideBySideRefDate ? styles.captureRefDateCol : styles.capturePaidOnBlock}>
-          <Text style={styles.captureSectionEyebrow}>Paid on</Text>
-          <View style={styles.dateRow}>
-            {[
-              { label: "Today", iso: todayIso },
-              { label: "Yesterday", iso: yesterdayIso },
-            ].map((opt) => {
-              const selected = props.entryDate === opt.iso;
-              return (
-                <Pressable
-                  key={opt.iso}
-                  style={[styles.dateChip, selected && styles.dateChipActive]}
-                  onPress={() => props.onEntryDateChange(opt.iso)}
-                >
-                  <Calendar
-                    size={12}
-                    color={selected ? Theme.primary : Theme.textMuted}
-                    strokeWidth={2.2}
-                  />
-                  <Text style={[styles.dateChipText, selected && styles.dateChipTextActive]}>
-                    {opt.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          {renderPaidOnControls()}
         </View>
       </View>
     </ScrollView>
@@ -1801,6 +1842,56 @@ export const LedgerMobileWizard = memo(function LedgerMobileWizard(props: Ledger
           )}
         </View>
       </View>
+      {paidOnPickerOpen && Platform.OS === "android" ? (
+        <DateTimePicker
+          value={paidOnDateFromIso(props.entryDate)}
+          mode="date"
+          display="default"
+          minimumDate={new Date(2000, 0, 1)}
+          maximumDate={new Date(2037, 11, 31)}
+          onChange={(event, date) => {
+            setPaidOnPickerOpen(false);
+            if (event.type === "set" && date) {
+              props.onEntryDateChange(paidOnIsoFromDate(date));
+            }
+          }}
+        />
+      ) : null}
+      {paidOnPickerOpen && Platform.OS === "ios" ? (
+        <Modal
+          transparent
+          visible
+          animationType="slide"
+          onRequestClose={() => setPaidOnPickerOpen(false)}
+        >
+          <View style={styles.paidOnSheetBackdrop}>
+            <Pressable
+              style={StyleSheet.absoluteFill}
+              onPress={() => setPaidOnPickerOpen(false)}
+              accessibilityRole="button"
+              accessibilityLabel="Close date picker"
+            />
+            <View style={[styles.paidOnSheet, { paddingBottom: insets.bottom + 12 }]}>
+              <View style={styles.paidOnSheetHead}>
+                <Text style={styles.paidOnSheetTitle}>Paid on</Text>
+                <Pressable onPress={() => setPaidOnPickerOpen(false)} hitSlop={12}>
+                  <Text style={styles.paidOnSheetDone}>Done</Text>
+                </Pressable>
+              </View>
+              <DateTimePicker
+                value={paidOnDateFromIso(props.entryDate)}
+                mode="date"
+                display="spinner"
+                minimumDate={new Date(2000, 0, 1)}
+                maximumDate={new Date(2037, 11, 31)}
+                onChange={(_, date) => {
+                  if (date) props.onEntryDateChange(paidOnIsoFromDate(date));
+                }}
+              />
+            </View>
+          </View>
+        </Modal>
+      ) : null}
     </KeyboardAvoidingView>
   );
 });
@@ -1829,6 +1920,7 @@ const styles = StyleSheet.create({
     width: "100%",
     alignSelf: "stretch",
     minWidth: 0,
+    minHeight: 0,
   },
   stepHeader: {
     marginBottom: 10,
@@ -2015,12 +2107,19 @@ const styles = StyleSheet.create({
     width: "100%",
     alignSelf: "stretch",
     minWidth: 0,
+    minHeight: 0,
     backgroundColor: Theme.screenBackground,
+    ...Platform.select({
+      web: { height: "100%", maxHeight: "100%" } as object,
+      default: {},
+    }),
   },
   amountFullPage: {
     flex: 1,
     width: "100%",
     minWidth: 0,
+    minHeight: 0,
+    overflow: "hidden",
     backgroundColor: Theme.screenBackground,
   },
   amountFullPageBody: {
@@ -2036,10 +2135,10 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   amountFullPageScrollContent: {
-    flexGrow: 1,
+    flexGrow: 0,
     paddingHorizontal: PAGE_PAD,
     paddingTop: 6,
-    paddingBottom: 8,
+    paddingBottom: 16,
     width: "100%",
     alignSelf: "stretch",
     minWidth: 0,
@@ -2463,15 +2562,20 @@ const styles = StyleSheet.create({
     alignSelf: "stretch",
   },
   typeTile: {
-    width: "47%",
-    borderWidth: 1,
+    width: "23%",
+    flexGrow: 1,
+    minWidth: 76,
+    maxWidth: "32%",
+    borderWidth: 1.5,
     borderColor: "#e2e8f0",
     borderRadius: 12,
-    padding: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 4,
     backgroundColor: "#fff",
     alignItems: "center",
+    justifyContent: "center",
     gap: 4,
-    minHeight: 68,
+    minHeight: 72,
   },
   typeTileActive: {
     borderColor: Theme.primary,
@@ -2484,8 +2588,10 @@ const styles = StyleSheet.create({
   },
   typeTileLabel: {
     fontSize: 10,
-    fontWeight: "700",
-    color: Theme.textMuted,
+    fontWeight: "800",
+    letterSpacing: 0.3,
+    textTransform: "uppercase",
+    color: Theme.textPrimaryDark,
     textAlign: "center",
   },
   typeTileLabelActive: {
@@ -2568,15 +2674,16 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   dateChip: {
+    minHeight: 40,
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "center",
     gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderRadius: 10,
+    paddingHorizontal: 14,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: "#e2e8f0",
-    backgroundColor: "#f8fafc",
+    backgroundColor: "#fff",
   },
   dateChipActive: {
     borderColor: Theme.primary,
@@ -2826,6 +2933,71 @@ const styles = StyleSheet.create({
   },
   captureSectionIconRef: {
     backgroundColor: "#eff6ff",
+  },
+  captureSectionIconDate: {
+    backgroundColor: "#eef2ff",
+  },
+  paidOnBand: {
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: "#e2e8f0",
+    gap: 10,
+  },
+  paidOnRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  paidOnPick: {
+    flexGrow: 1,
+    flexBasis: 140,
+    minHeight: 40,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+    backgroundColor: "#fff",
+    position: "relative",
+    overflow: "hidden",
+  },
+  paidOnPickText: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: Theme.textPrimaryDark,
+  },
+  paidOnSheetBackdrop: {
+    flex: 1,
+    justifyContent: "flex-end",
+    backgroundColor: "rgba(15, 23, 42, 0.35)",
+  },
+  paidOnSheet: {
+    backgroundColor: Theme.screenBackground,
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+    paddingTop: 8,
+  },
+  paidOnSheetHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+  },
+  paidOnSheetTitle: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: Theme.textPrimaryDark,
+  },
+  paidOnSheetDone: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: Theme.primary,
   },
   captureSectionHeadText: {
     flex: 1,

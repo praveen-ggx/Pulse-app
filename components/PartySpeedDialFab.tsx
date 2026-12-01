@@ -42,7 +42,8 @@ export type PartySpeedDialActionId =
   | "customers"
   | "suppliers"
   | "garage"
-  | "drivers";
+  | "drivers"
+  | "trips";
 
 export type PartySpeedDialAction = {
   id: PartySpeedDialActionId;

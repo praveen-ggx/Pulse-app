@@ -73,6 +73,11 @@ import { useTripFinanceAdjustmentsMap } from "@/lib/queries/useTripFinanceAdjust
 import { useDriverProfileImagesQuery } from "@/lib/queries/useDriverProfileImagesQuery";
 import { useRealtimeTransactionsInvalidation } from "@/lib/queries/useRealtimeInvalidation";
 import { useInvalidateTransactions } from "@/lib/queries/useTransactionsQuery";
+import {
+  prefetchCompleteTripsList,
+  prefetchTransactionsList,
+  prefetchTripsList,
+} from "@/lib/queries";
 import { queryKeys } from "@/lib/queryKeys";
 import { invalidateGarageFinanceTripCaches } from "@/lib/queries/tripCatalogFreshness";
 import { ROUTES } from "@/lib/routes";
@@ -1664,12 +1669,26 @@ export function FinanceScreen() {
           financeSubTab === "suppliers" ||
           financeSubTab === "drivers" ||
           financeSubTab === "garage"
-            ? () =>
-                router.push(
-                  ROUTES.partyAnalytics(
-                    financeSubTab === "garage" ? "vehicles" : financeSubTab,
-                  ),
-                )
+            ? () => {
+                const analyticsOrgId = currentOrganization?.id ?? null;
+                const analyticsKind =
+                  financeSubTab === "garage"
+                    ? "vehicles"
+                    : financeSubTab === "customers"
+                      ? "customers"
+                      : financeSubTab === "suppliers"
+                        ? "suppliers"
+                        : "drivers";
+                if (analyticsOrgId) {
+                  // Warm trips + history + ledger before mount. (The analytics code
+                  // chunk is warmed by the screen itself — importing it here would
+                  // create a finance ⇄ party-analytics import cycle.)
+                  void prefetchTripsList(queryClient, analyticsOrgId);
+                  void prefetchCompleteTripsList(queryClient, analyticsOrgId);
+                  void prefetchTransactionsList(queryClient, analyticsOrgId);
+                }
+                router.push(ROUTES.partyAnalytics(analyticsKind));
+              }
             : undefined
         }
         showPeriodFilter={false}

@@ -250,6 +250,153 @@ export async function toggleChatReaction(
   return (data ?? {}) as ChatReactionMap;
 }
 
+/**
+ * Aggregated reactions for a set of messages → { messageId: { emoji: userIds[] } }.
+ * Reads `chat_reactions` (RLS: thread members only), chunked to keep URLs short.
+ */
+export async function listChatReactions(
+  messageIds: string[],
+): Promise<Record<string, ChatReactionMap>> {
+  const ids = [...new Set(messageIds.filter((id) => id && !id.startsWith("optimistic-")))];
+  const out: Record<string, ChatReactionMap> = {};
+  for (let i = 0; i < ids.length; i += 100) {
+    const chunk = ids.slice(i, i + 100);
+    const { data, error } = await supabase()
+      .from("chat_reactions")
+      .select("message_id, user_id, emoji")
+      .in("message_id", chunk);
+    if (error) throw new Error(`Failed to load reactions: ${error.message}`);
+    for (const row of (data ?? []) as { message_id: string; user_id: string; emoji: string }[]) {
+      const map = (out[row.message_id] ??= {});
+      (map[row.emoji] ??= []).push(row.user_id);
+    }
+  }
+  return out;
+}
+
+export type ChatParticipantCursor = {
+  userId: string;
+  lastReadAt: string | null;
+  name?: string;
+  avatarUrl?: string | null;
+  avatarSeed?: string | null;
+};
+
+export async function listChatParticipantCursors(
+  conversationId: string,
+): Promise<ChatParticipantCursor[]> {
+  const { data, error } = await supabase()
+    .from("chat_participants")
+    .select("user_id, last_read_at")
+    .eq("conversation_id", conversationId);
+  if (error) throw new Error(`Failed to load read state: ${error.message}`);
+  const rows = (data ?? []) as { user_id: string; last_read_at: string | null }[];
+  const ids = rows.map((r) => r.user_id).filter(Boolean);
+  const names = new Map<
+    string,
+    { name: string; avatarUrl: string | null; avatarSeed: string | null }
+  >();
+  if (ids.length > 0) {
+    const { data: profiles } = await supabase()
+      .from("profiles")
+      .select("id, full_name, email, phone, company_name, avatar_url, avatar_seed")
+      .in("id", ids);
+    for (const p of (profiles ?? []) as {
+      id: string;
+      full_name: string | null;
+      email: string | null;
+      phone: string | null;
+      company_name: string | null;
+      avatar_url: string | null;
+      avatar_seed: string | null;
+    }[]) {
+      names.set(p.id, {
+        name: personLabelFromProfile(p),
+        avatarUrl: (p.avatar_url ?? "").trim() || null,
+        avatarSeed: (p.avatar_seed ?? "").trim() || null,
+      });
+    }
+  }
+
+  const { data: channelMembers, error: channelMembersError } =
+    await supabase().rpc("list_team_chat_channel_members", {
+      p_conversation_id: conversationId,
+    });
+  for (const row of ((!channelMembersError ? channelMembers : null) ??
+    []) as {
+    user_id?: string;
+    full_name?: string | null;
+    avatar_url?: string | null;
+    avatar_seed?: string | null;
+  }[]) {
+    const id = String(row.user_id ?? "").trim();
+    if (!id) continue;
+    const rpcName = String(row.full_name ?? "").trim();
+    const prev = names.get(id);
+    const prevName = String(prev?.name ?? "").trim();
+    const placeholder =
+      !prevName ||
+      prevName.toLowerCase() === "member" ||
+      prevName.toLowerCase() === "teammate";
+    names.set(id, {
+      name:
+        placeholder && rpcName && rpcName.toLowerCase() !== "member"
+          ? rpcName
+          : prevName || rpcName || "Member",
+      avatarUrl:
+        (prev?.avatarUrl ?? "").trim() ||
+        String(row.avatar_url ?? "").trim() ||
+        null,
+      avatarSeed:
+        (prev?.avatarSeed ?? "").trim() ||
+        String(row.avatar_seed ?? "").trim() ||
+        null,
+    });
+  }
+
+  return rows.map((row) => {
+    const profile = names.get(row.user_id);
+    return {
+      userId: row.user_id,
+      lastReadAt: row.last_read_at,
+      name: profile?.name ?? "Member",
+      avatarUrl: profile?.avatarUrl ?? null,
+      avatarSeed: profile?.avatarSeed ?? null,
+    };
+  });
+}
+
+function personLabelFromProfile(p: {
+  full_name: string | null;
+  email: string | null;
+  phone: string | null;
+  company_name: string | null;
+}): string {
+  const full = String(p.full_name ?? "").trim();
+  if (full) return full;
+  const company = String(p.company_name ?? "").trim();
+  if (company) return company;
+  const email = String(p.email ?? "").trim();
+  if (email) {
+    const local = email.split("@")[0]?.replace(/[._]+/g, " ").trim();
+    if (local) return local;
+  }
+  const phone = String(p.phone ?? "").trim();
+  if (phone) return phone;
+  return "Member";
+}
+
+export async function deletePlatformChatMessage(
+  messageId: string,
+): Promise<void> {
+  const { error } = await supabase()
+    .from("chat_messages")
+    .update({ deleted_at: new Date().toISOString() })
+    .eq("id", messageId)
+    .is("deleted_at", null);
+  if (error) throw new Error(`Could not delete message: ${error.message}`);
+}
+
 export async function markChatConversationRead(
   conversationId: string,
   upTo?: string,

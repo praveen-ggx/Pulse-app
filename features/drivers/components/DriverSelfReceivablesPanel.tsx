@@ -8,6 +8,7 @@ import {
   driverUIBold,
   driverUISemiBold,
 } from "@/constants/DriverTypography";
+import { FinanceTxnTypography } from "@/constants/FinanceTxnTypography";
 import Theme from "@/constants/Theme";
 import {
   EMPTY_DRIVER_PARTY_AVATAR,
@@ -21,7 +22,7 @@ import {
 import type { TripRow } from "@/features/trips/services/trips.service";
 import { ROUTES } from "@/lib/routes";
 import FontAwesome from "@expo/vector-icons/FontAwesome";
-import { useRouter } from "expo-router";
+import { usePathname, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
@@ -63,6 +64,7 @@ export function DriverSelfReceivablesPanel({
 }: Props) {
   void _audience;
   const router = useRouter();
+  const pathname = usePathname();
   const summary = useMemo(() => summarizeDriverPartyReceivables(rows), [rows]);
   const hairline = isDark ? colors.borderSubtle ?? colors.border : Theme.borderLight;
   const [avatarByPartyId, setAvatarByPartyId] = useState<
@@ -185,10 +187,21 @@ export function DriverSelfReceivablesPanel({
                     borderBottomWidth: StyleSheet.hairlineWidth,
                   },
                 ]}
-                onPress={() => router.push(ROUTES.driverPartyReceivable(row.id))}
+                onPress={() => {
+                  // Replace if already inside a receivable so back never lands
+                  // on a stale/empty party screen under the new one.
+                  const href = ROUTES.driverPartyReceivable(row.id, {
+                    name: row.name,
+                  });
+                  if (String(pathname ?? "").includes("/receivable/")) {
+                    router.replace(href as never);
+                  } else {
+                    router.push(href as never);
+                  }
+                }}
                 activeOpacity={0.82}
                 accessibilityRole="button"
-                accessibilityLabel={`${row.name}, ${row.trips} trips, ${inr(row.due)} outstanding`}
+                accessibilityLabel={`${row.name}, ${row.trips} trips${row.selfTrips > 0 ? `, +${row.selfTrips} self` : ""}, ${inr(row.due)} outstanding`}
               >
                 <View style={styles.partyCol}>
                   <EntityAvatar
@@ -228,6 +241,11 @@ export function DriverSelfReceivablesPanel({
                       {row.trips}
                     </Text>
                   </View>
+                  {row.selfTrips > 0 ? (
+                    <Text style={styles.selfTripsHint} numberOfLines={1}>
+                      +{row.selfTrips} self
+                    </Text>
+                  ) : null}
                 </View>
                 <View style={styles.amtCol}>
                   <Text
@@ -340,8 +358,8 @@ const styles = StyleSheet.create({
   headerRight: { textAlign: "right", width: "100%" },
   row: {
     flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
+    paddingVertical: 8,
+    minHeight: 48,
     paddingHorizontal: 12,
     paddingVertical: 12,
     minHeight: 64,
@@ -352,21 +370,21 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-  },
-  partyMid: { flex: 1, minWidth: 0, gap: 2 },
-  partyName: {
-    ...driverUIBold,
-    fontSize: 13,
+    ...FinanceTxnTypography.partyTitle,
   },
   partySub: {
+    ...FinanceTxnTypography.dateLine,
+    marginTop: 2,
     ...driverBodySecondary,
     fontSize: 10,
     lineHeight: 13,
   },
   tripsCol: {
-    width: 48,
+    width: 56,
     alignItems: "center",
     justifyContent: "center",
+    gap: 2,
+    height: 22,
   },
   tripsPill: {
     minWidth: 32,
@@ -383,16 +401,25 @@ const styles = StyleSheet.create({
     ...driverUIBold,
     fontSize: 11,
   },
+  selfTripsHint: {
+    ...driverUISemiBold,
+    fontSize: 9,
+    lineHeight: 11,
+    letterSpacing: 0.15,
+    color: Theme.driverEmerald,
+  },
   amtCol: {
     width: 96,
     alignItems: "flex-end",
     justifyContent: "center",
-    gap: 2,
-  },
-  dueValue: {
-    ...driverUIBold,
     fontSize: 13,
+    fontWeight: "600",
+    fontStyle: "italic",
     letterSpacing: -0.2,
+  },
+  receivedLine: {
+    ...FinanceTxnTypography.dateLine,
+    marginTop: 2,
   },
   receivedLine: {
     ...driverBodySecondary,

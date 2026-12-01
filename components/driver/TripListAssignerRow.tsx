@@ -18,7 +18,7 @@ type Props = {
   needsTag?: boolean;
   /** Opens the same tag sheet used everywhere else. */
   onTagPress?: () => void;
-  /** Third footer cell (e.g. Yield) — same pill, aligned columns. */
+  /** Third footer cell (Sales / Yield) — same column as Assigned by / Bill to. */
   endSlot?: ReactNode;
   style?: StyleProp<ViewStyle>;
 };
@@ -125,7 +125,7 @@ export function TripListAssignerRow({
         </>
       ) : showUntagged ? (
         <>
-          <View style={[styles.rule, { backgroundColor: "rgba(245,158,11,0.35)" }]} />
+          <View style={[styles.rule, { backgroundColor: Theme.accentBrownBorder }]} />
           <Pressable
             onPress={onTagPress}
             disabled={!onTagPress}
@@ -134,14 +134,14 @@ export function TripListAssignerRow({
             style={[styles.cellEnd, endSlot ? styles.cellMid : null]}
           >
             <View style={[styles.tagGlyph, styles.tagGlyphWarn]}>
-              <Tag size={11} color={Theme.warning} strokeWidth={2.4} />
+              <Tag size={11} color={Theme.buttonDarkText} strokeWidth={2.4} />
             </View>
             <View style={[styles.copyEnd, endSlot ? styles.copyMid : null]}>
               <Text
                 style={[
                   styles.kicker,
                   endSlot ? styles.kickerMid : styles.kickerEnd,
-                  { color: Theme.warning },
+                  { color: Theme.accentBrown },
                 ]}
                 numberOfLines={1}
               >
@@ -214,9 +214,9 @@ const styles = StyleSheet.create({
     justifyContent: "flex-start",
   },
   cellYield: {
+    flex: 0.85,
     flexShrink: 0,
-    minWidth: 68,
-    maxWidth: "26%",
+    minWidth: 76,
     paddingLeft: 10,
     alignItems: "flex-end",
     justifyContent: "center",
@@ -263,8 +263,8 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   tagGlyphWarn: {
-    borderColor: "rgba(245,158,11,0.45)",
-    backgroundColor: "rgba(255,247,237,0.65)",
+    borderColor: Theme.accentBrown,
+    backgroundColor: Theme.accentBrown,
   },
   note: {
     fontSize: 10,

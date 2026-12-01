@@ -4,11 +4,14 @@
  */
 import { CenteredLoadingView } from "@/components/CenteredLoadingView";
 import { DetailPageLayout } from "@/components/DetailPageLayout";
-import { EntityAvatar } from "@/components/EntityAvatar";
+import { PartyAvatar } from "@/components/PartyAvatar";
 import { DriverCapturePaymentButton } from "@/features/drivers/components/DriverCapturePaymentButton";
+import { DriverTripTypeChip } from "@/features/drivers/components/DriverTripTypeChip";
 import { DriverCollectFromSheet } from "@/features/drivers/components/DriverCollectFromSheet";
+import { FinanceTxnTypography } from "@/constants/FinanceTxnTypography";
 import Theme from "@/constants/Theme";
 import { useAuth } from "@/contexts/AuthContext";
+import { useDriverOperatingModeQuery } from "@/lib/queries/useDriverOperatingModeQuery";
 import {
   buildDriverTripNumberMap,
   getDriverTripDisplayNumber,
@@ -17,6 +20,10 @@ import {
   listDriverBookCollections,
   receivedByTripFromDriverBooks,
 } from "@/features/drivers/services/driverCapturePayment.service";
+import {
+  listSelfAccountingTripsForUser,
+  mergeTripsWithSelfAccountingTips,
+} from "@/features/drivers/services/driverOfflinePaymentTrip.service";
 import * as driversService from "@/features/drivers/services/drivers.service";
 import {
   EMPTY_DRIVER_PARTY_AVATAR,
@@ -26,7 +33,9 @@ import {
 } from "@/features/drivers/utils/driverPartyAvatar.util";
 import {
   buildDriverPartyReceivables,
+  isSelfAccountingTrip,
   isTripTaggedToParty,
+  normalizePartyNameKey,
   preferPartyDisplayName,
   tripNeedsPartyTag,
   tripReceivablePartyName,
@@ -35,10 +44,9 @@ import {
 import * as tripsService from "@/features/trips/services/trips.service";
 import { showAppAlert } from "@/lib/appAlert";
 import { ROUTES } from "@/lib/routes";
-import { useSafeBack } from "@/lib/useSafeBack";
 import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
-import { ArrowDownLeft, ArrowUpRight, Tag, type LucideIcon } from "lucide-react-native";
+import { ArrowDownLeft, ArrowUpRight, IndianRupee, Tag, type LucideIcon } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
@@ -163,12 +171,33 @@ function ScoreMoneyCell({
   );
 }
 
+function partyIdNameSlug(partyId: string): string | null {
+  const rest = partyId.startsWith("shipper:")
+    ? partyId.slice("shipper:".length)
+    : partyId;
+  if (rest.startsWith("name:")) return rest.slice("name:".length) || null;
+  if (rest.startsWith("offline:")) return rest.slice("offline:".length) || null;
+  return null;
+}
+
 export default function DriverPartyReceivableScreen() {
   const router = useRouter();
-  const onBack = useSafeBack(ROUTES.driverWalletSelf());
-  const { partyId: partyIdParam } = useLocalSearchParams<{ partyId?: string }>();
+  /** Always return to Self earnings — never pop onto a stacked empty receivable. */
+  const onBack = useCallback(() => {
+    router.replace(ROUTES.driverWalletSelf() as never);
+  }, [router]);
+  const { partyId: partyIdParam, name: partyNameParam } = useLocalSearchParams<{
+    partyId?: string;
+    name?: string;
+  }>();
   const partyId = decodePartyId(partyIdParam);
+  const partyNameHint = decodePartyId(partyNameParam);
   const { profile } = useAuth();
+  const { canManageIndieBook, canManageDcoSelfBook } = useDriverOperatingModeQuery(
+    profile?.uid ?? null,
+  );
+  const selfBookLabel =
+    canManageIndieBook && !canManageDcoSelfBook ? "Self-Managed" : "Self";
 
   const [loading, setLoading] = useState(true);
   const [trips, setTrips] = useState<tripsService.TripRow[]>([]);
@@ -176,6 +205,8 @@ export default function DriverPartyReceivableScreen() {
   const [partyNameByTripId, setPartyNameByTripId] = useState<Record<string, string>>({});
   const [linkedDrivers, setLinkedDrivers] = useState<driversService.DriverRow[]>([]);
   const [tagTrip, setTagTrip] = useState<tripsService.TripRow | null>(null);
+  /** All trips for this party; Trips / Self-Managed narrow the list. */
+  const [listFilter, setListFilter] = useState<"all" | "trips" | "self">("all");
   const hasLoadedRef = useRef(false);
 
   const load = useCallback(async () => {
@@ -188,16 +219,15 @@ export default function DriverPartyReceivableScreen() {
       const driversRes = await driversService.getLinkedDriversForCurrentUser(profile.uid);
       const drivers = driversRes.drivers ?? [];
       setLinkedDrivers(drivers);
-      if (drivers.length === 0) {
-        setTrips([]);
-        setReceivedByTripId({});
-        setPartyNameByTripId({});
-        return;
-      }
       const driverIds = drivers.map((d) => d.id);
-      const [tRes, ledgerRes, collections] = await Promise.all([
-        tripsService.getDriverUiTripsByDriverIds(driverIds),
-        driversService.getDriverLedgerByDriverIds(driverIds),
+      const [tRes, selfTipsRes, ledgerRes, collections] = await Promise.all([
+        driverIds.length > 0
+          ? tripsService.getDriverUiTripsByDriverIds(driverIds)
+          : Promise.resolve({ error: null as Error | null, trips: [] as tripsService.TripRow[] }),
+        listSelfAccountingTripsForUser(profile.uid),
+        driverIds.length > 0
+          ? driversService.getDriverLedgerByDriverIds(driverIds)
+          : Promise.resolve({ error: null as Error | null, entries: [] }),
         listDriverBookCollections().catch(() => []),
       ]);
       // A failed load used to show every trip as fully unpaid (no ledger →
@@ -210,9 +240,11 @@ export default function DriverPartyReceivableScreen() {
             ? "Showing the last loaded amounts. Pull back in when you have signal."
             : "Could not load payments for this party. Check your connection and try again.",
         );
-        return;
+        if ((selfTipsRes.trips ?? []).length === 0) return;
       }
-      setTrips(tRes.trips ?? []);
+      setTrips(
+        mergeTripsWithSelfAccountingTips(tRes.trips ?? [], selfTipsRes.trips ?? []),
+      );
       const byTrip: Record<string, number> = {};
       for (const entry of ledgerRes.entries ?? []) {
         const tid = entry.trip_id?.trim() || null;
@@ -258,24 +290,79 @@ export default function DriverPartyReceivableScreen() {
     [linkedDrivers],
   );
 
-  const party = useMemo(
+  const partyRows = useMemo(
     () =>
       buildDriverPartyReceivables(
         trips,
         receivedByTripId,
         isFleetDispatched,
         partyNameByTripId,
-      ).find((row) => row.id === partyId) ?? null,
-    [trips, receivedByTripId, isFleetDispatched, partyNameByTripId, partyId],
+      ),
+    [trips, receivedByTripId, isFleetDispatched, partyNameByTripId],
   );
+
+  const party = useMemo(() => {
+    const exact = partyRows.find((row) => row.id === partyId) ?? null;
+    if (exact) return exact;
+    const nameKey = normalizePartyNameKey(partyNameHint);
+    if (nameKey && nameKey !== "party") {
+      const byName =
+        partyRows.find((row) => normalizePartyNameKey(row.name) === nameKey) ?? null;
+      if (byName) return byName;
+    }
+    // Stale offline:/name: ids after coalesce — recover by commercial name slug.
+    const slug = partyIdNameSlug(partyId);
+    if (!slug) return null;
+    return (
+      partyRows.find((row) => {
+        const key = normalizePartyNameKey(row.name).replace(/\s+/g, "-");
+        return key === slug || key.startsWith(`${slug}-`) || slug.startsWith(`${key}-`);
+      }) ?? null
+    );
+  }, [partyId, partyNameHint, partyRows]);
+
+  // Empty orphan receivable (no matching party) — leave the stack; go to Self.
+  useEffect(() => {
+    if (loading) return;
+    if (!partyId) {
+      router.replace(ROUTES.driverWalletSelf() as never);
+      return;
+    }
+    if (!party) {
+      router.replace(ROUTES.driverWalletSelf() as never);
+    }
+  }, [loading, party, partyId, router]);
+
+  const resolvedPartyId = party?.id ?? partyId;
 
   const partyTrips = useMemo(
     () =>
-      partyId
-        ? tripsForDriverParty(trips, receivedByTripId, isFleetDispatched, partyId)
+      resolvedPartyId
+        ? tripsForDriverParty(
+            trips,
+            receivedByTripId,
+            isFleetDispatched,
+            resolvedPartyId,
+            party?.name,
+          )
         : [],
-    [trips, receivedByTripId, isFleetDispatched, partyId],
+    [trips, receivedByTripId, isFleetDispatched, resolvedPartyId, party?.name],
   );
+
+  const operationalPartyTrips = useMemo(
+    () => partyTrips.filter((line) => !isSelfAccountingTrip(line.trip)),
+    [partyTrips],
+  );
+  const selfPartyTrips = useMemo(
+    () => partyTrips.filter((line) => isSelfAccountingTrip(line.trip)),
+    [partyTrips],
+  );
+  const visiblePartyTrips =
+    listFilter === "self"
+      ? selfPartyTrips
+      : listFilter === "trips"
+        ? operationalPartyTrips
+        : partyTrips;
 
   const tripNumbers = useMemo(() => buildDriverTripNumberMap(trips), [trips]);
   const [avatar, setAvatar] = useState<DriverPartyAvatarFields>(EMPTY_DRIVER_PARTY_AVATAR);
@@ -329,15 +416,10 @@ export default function DriverPartyReceivableScreen() {
     <DetailPageLayout
       title={party?.name ?? "Receivable"}
       titleAlign="left"
-      titleSubline={
-        <Text style={styles.kicker}>{kicker}</Text>
-      }
-      onBack={onBack}
-      onRefresh={load}
-      refreshing={loading}
-      rightAction={
+      compact
+      titleLeading={
         <View style={styles.headerAvatar} accessibilityLabel={`${party?.name ?? "Party"} avatar`}>
-          <EntityAvatar
+          <PartyAvatar
             name={party?.name ?? "Party"}
             initialsColorSeed={party?.id ?? partyId}
             avatarUrl={avatar.avatarUrl}
@@ -346,11 +428,20 @@ export default function DriverPartyReceivableScreen() {
             organizationAvatarSeed={avatar.organizationAvatarSeed}
             entityType={entityType}
             isIntegrated={avatar.isIntegrated}
-            showIntegrationBadge={false}
-            size={40}
+            size={32}
+            shape="rounded"
           />
         </View>
       }
+      titleSubline={
+        <View style={styles.kickerRow}>
+          <View style={styles.kickerDot} />
+          <Text style={styles.kicker}>{kicker}</Text>
+        </View>
+      }
+      onBack={onBack}
+      onRefresh={load}
+      refreshing={loading}
     >
       <View style={styles.scorecard}>
         <LinearGradient
@@ -371,6 +462,12 @@ export default function DriverPartyReceivableScreen() {
         </LinearGradient>
         <View style={styles.scoreGrid}>
           <ScoreMoneyCell
+            label="Sales"
+            amount={inr(billed)}
+            tone={billed > 0 ? "received" : "clear"}
+            Icon={IndianRupee}
+          />
+          <ScoreMoneyCell
             label="Received"
             amount={inr(received)}
             tone={received > 0 ? "received" : "clear"}
@@ -385,22 +482,85 @@ export default function DriverPartyReceivableScreen() {
         </View>
       </View>
 
-      <Text style={styles.sectionTitle}>Receivables</Text>
+      <View style={styles.sectionHeader}>
+        <Text style={styles.sectionTitle}>Receivables</Text>
+        {partyTrips.length > 1 ||
+        (operationalPartyTrips.length > 0 && selfPartyTrips.length > 0) ? (
+          <View
+            style={styles.filterRow}
+            accessibilityRole="tablist"
+            accessibilityLabel="Receivable trip filter"
+          >
+            {(
+              [
+                {
+                  id: "all" as const,
+                  label: "All",
+                  count: partyTrips.length,
+                },
+                {
+                  id: "trips" as const,
+                  label: "Trips",
+                  count: operationalPartyTrips.length,
+                },
+                {
+                  id: "self" as const,
+                  label: selfBookLabel,
+                  count: selfPartyTrips.length,
+                },
+              ] as const
+            ).map((tab) => {
+              const active = listFilter === tab.id;
+              return (
+                <Pressable
+                  key={tab.id}
+                  onPress={() => setListFilter(tab.id)}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: active }}
+                  accessibilityLabel={`${tab.label}, ${tab.count}`}
+                  style={({ pressed }) => [
+                    styles.filterChip,
+                    active && styles.filterChipActive,
+                    pressed && { opacity: 0.88 },
+                  ]}
+                  hitSlop={4}
+                >
+                  <Text
+                    style={[styles.filterChipLabel, active && styles.filterChipLabelActive]}
+                    numberOfLines={1}
+                  >
+                    {tab.label}
+                  </Text>
+                  <View
+                    style={[styles.filterCount, active && styles.filterCountActive]}
+                  >
+                    <Text
+                      style={[
+                        styles.filterCountText,
+                        active && styles.filterCountTextActive,
+                      ]}
+                    >
+                      {tab.count}
+                    </Text>
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : null}
+      </View>
       <View style={styles.table}>
-        <View style={styles.head}>
-          <View style={styles.missionHead}>
-            <Text style={styles.headCell}>Mission</Text>
-          </View>
-          <View style={styles.moneyHead}>
-            <Text style={[styles.headCell, styles.moneyHeadCell]}>Received</Text>
-            <Text style={[styles.headCell, styles.moneyHeadCell]}>Due</Text>
-          </View>
-        </View>
-        {partyTrips.length === 0 ? (
-          <Text style={styles.empty}>No trips for this party.</Text>
+        {visiblePartyTrips.length === 0 ? (
+          <Text style={styles.empty}>
+            {listFilter === "self"
+              ? `No ${selfBookLabel} trips for this party.`
+              : listFilter === "trips"
+                ? "No assigned trips for this party."
+                : "No trips for this party."}
+          </Text>
         ) : (
-          partyTrips.map((line, idx) => {
-            const last = idx === partyTrips.length - 1;
+          visiblePartyTrips.map((line, idx) => {
+            const last = idx === visiblePartyTrips.length - 1;
             const tripNo = getDriverTripDisplayNumber(line.trip, tripNumbers);
             const partyName = tripReceivablePartyName(line.trip);
             const showParty =
@@ -409,6 +569,7 @@ export default function DriverPartyReceivableScreen() {
               partyName !== "Shipper" &&
               partyName !== "Untagged";
             const needsTag = tripNeedsPartyTag(line.trip, false);
+            const isSelfTip = isSelfAccountingTrip(line.trip);
             const canCapture =
               !needsTag &&
               line.due > 0 &&
@@ -417,62 +578,102 @@ export default function DriverPartyReceivableScreen() {
               tripAvatarById[line.trip.id] ?? (isMarketplace ? EMPTY_DRIVER_PARTY_AVATAR : avatar);
             const fromPlace = cleanPlace(line.trip.pickup_area) || "—";
             const toPlace = cleanPlace(line.trip.drop_location) || "—";
+            const settled = line.due <= 0;
+            const partial = line.received > 0 && line.due > 0;
+            const statusLabel = settled ? "Settled" : partial ? "Partial" : "Due";
+            const statusColor = settled
+              ? Theme.driverEmerald
+              : partial
+                ? Theme.warning
+                : Theme.negative;
+            const heroAmt = settled
+              ? line.received > 0
+                ? line.received
+                : line.billed
+              : line.due;
             return (
               <View
                 key={line.trip.id}
                 style={[styles.row, !last && styles.rowBorder]}
               >
                 <Pressable
-                  style={styles.missionCell}
+                  style={styles.txnTouch}
                   onPress={() => router.push(`/driver-trip/${line.trip.id}`)}
                   accessibilityRole="button"
-                  accessibilityLabel={`Open trip ${tripNo}${showParty ? `, ${partyName}` : ""}`}
+                  accessibilityLabel={`Open trip ${tripNo}${isSelfTip ? `, ${selfBookLabel}` : ""}${showParty ? `, ${partyName}` : ""}`}
                 >
-                  <View style={styles.rowAvatar}>
-                    <EntityAvatar
-                      name={showParty ? partyName : party?.name ?? "Party"}
-                      initialsColorSeed={line.trip.client_id ?? line.trip.organization_id ?? line.trip.id}
-                      avatarUrl={rowAvatar.avatarUrl}
-                      avatarSeed={rowAvatar.avatarSeed}
-                      organizationImageUrl={rowAvatar.organizationImageUrl}
-                      organizationAvatarSeed={rowAvatar.organizationAvatarSeed}
-                      entityType="client"
-                      isIntegrated={rowAvatar.isIntegrated}
-                      showIntegrationBadge={false}
-                      size={34}
-                    />
-                  </View>
-                  <View style={styles.missionCopy}>
-                    {showParty ? (
-                      <Text style={styles.partyName} numberOfLines={1}>
-                        {partyName}
+                  <View style={styles.txnLeft}>
+                    <View style={styles.rowAvatar}>
+                      <PartyAvatar
+                        name={showParty ? partyName : party?.name ?? "Party"}
+                        initialsColorSeed={line.trip.client_id ?? line.trip.organization_id ?? line.trip.id}
+                        avatarUrl={rowAvatar.avatarUrl}
+                        avatarSeed={rowAvatar.avatarSeed}
+                        organizationImageUrl={rowAvatar.organizationImageUrl}
+                        organizationAvatarSeed={rowAvatar.organizationAvatarSeed}
+                        entityType="client"
+                        isIntegrated={rowAvatar.isIntegrated}
+                        size={32}
+                        shape="rounded"
+                      />
+                    </View>
+                    <View style={styles.missionCopy}>
+                      {showParty ? (
+                        <Text style={styles.partyName} numberOfLines={1}>
+                          {partyName}
+                        </Text>
+                      ) : null}
+                      <View style={styles.missionIdRow}>
+                        <Text style={styles.missionId} numberOfLines={1}>
+                          {tripNo}
+                        </Text>
+                        <DriverTripTypeChip
+                          trip={line.trip}
+                          isFleetDispatched={isFleetDispatched(line.trip)}
+                        />
+                      </View>
+                      <Text style={styles.routeLine} numberOfLines={1}>
+                        {fromPlace} → {toPlace}
                       </Text>
-                    ) : null}
-                    <Text style={styles.missionId} numberOfLines={1}>
-                      {tripNo}
+                    </View>
+                  </View>
+                  <View style={styles.txnRight}>
+                    <Text
+                      style={[styles.heroAmt, { color: statusColor }]}
+                      numberOfLines={1}
+                    >
+                      {inr(heroAmt)}
                     </Text>
-                    <Text style={styles.missionRouteFrom} numberOfLines={1}>
-                      {fromPlace}
-                    </Text>
-                    <Text style={styles.missionRouteTo} numberOfLines={1}>
-                      → {toPlace}
+                    <Text style={[styles.statusLine, { color: statusColor }]}>
+                      {statusLabel}
                     </Text>
                   </View>
                 </Pressable>
-                <View style={styles.moneyBlock}>
-                  <View style={styles.moneyRow}>
-                    <Text style={[styles.amt, { color: Theme.positive }]} numberOfLines={1}>
-                      {inr(line.received)}
-                    </Text>
-                    <Text
-                      style={[
-                        styles.dueAmt,
-                        { color: line.due > 0 ? Theme.negative : Theme.positive },
-                      ]}
-                      numberOfLines={1}
-                    >
-                      {inr(line.due)}
-                    </Text>
+                <View style={styles.statRow}>
+                  <View style={styles.statStrip}>
+                    <View style={styles.statCell}>
+                      <Text style={styles.statLabel}>Sales</Text>
+                      <Text style={styles.statValue}>{inr(line.billed)}</Text>
+                    </View>
+                    <View style={styles.statRule} />
+                    <View style={styles.statCell}>
+                      <Text style={styles.statLabel}>Received</Text>
+                      <Text style={[styles.statValue, { color: Theme.driverEmerald }]}>
+                        {inr(line.received)}
+                      </Text>
+                    </View>
+                    <View style={styles.statRule} />
+                    <View style={styles.statCell}>
+                      <Text style={styles.statLabel}>Due</Text>
+                      <Text
+                        style={[
+                          styles.statValue,
+                          { color: line.due > 0 ? Theme.negative : Theme.driverEmerald },
+                        ]}
+                      >
+                        {inr(line.due)}
+                      </Text>
+                    </View>
                   </View>
                   {needsTag ? (
                     <Pressable
@@ -485,7 +686,7 @@ export default function DriverPartyReceivableScreen() {
                         { opacity: pressed ? 0.82 : 1 },
                       ]}
                     >
-                      <Tag size={12} color={Theme.driverEmerald} strokeWidth={2.4} />
+                      <Tag size={11} color={Theme.driverEmerald} strokeWidth={2.4} />
                       <Text style={styles.tagBtnText}>Tag</Text>
                     </Pressable>
                   ) : canCapture ? (
@@ -495,10 +696,9 @@ export default function DriverPartyReceivableScreen() {
                       lane={captureLane}
                       partyName={showParty ? partyName : party?.name}
                       compact
+                      label="Capture"
                     />
-                  ) : (
-                    <Text style={styles.actionIdle}>—</Text>
-                  )}
+                  ) : null}
                 </View>
               </View>
             );
@@ -523,69 +723,87 @@ export default function DriverPartyReceivableScreen() {
 }
 
 const styles = StyleSheet.create({
+  kickerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    minWidth: 0,
+  },
+  kickerDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: Theme.driverEmerald,
+    flexShrink: 0,
+  },
   kicker: {
-    fontSize: 10,
-    fontWeight: "700",
-    letterSpacing: 0.6,
-    textTransform: "uppercase",
-    color: Theme.textMuted,
+    ...FinanceTxnTypography.fieldLabel,
+    flexShrink: 1,
   },
   headerAvatar: {
-    width: 44,
-    height: 44,
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    overflow: "hidden",
+    backgroundColor: Theme.surfaceLight,
     alignItems: "center",
     justifyContent: "center",
   },
   scorecard: {
-    borderRadius: 18,
+    borderRadius: 16,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: Theme.borderLight,
     overflow: "hidden",
-    marginBottom: 16,
-    backgroundColor: Theme.driverSurface,
+    marginBottom: 12,
+    backgroundColor: Theme.cardWhite,
   },
   scoreHero: {
-    paddingHorizontal: 16,
-    paddingTop: 14,
-    paddingBottom: 16,
+    width: "100%",
+    paddingHorizontal: 12,
+    paddingTop: 12,
+    paddingBottom: 12,
+    alignItems: "stretch",
   },
   scoreHeroTop: {
+    width: "100%",
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: 10,
+    gap: 8,
+    marginBottom: 8,
   },
   scoreLabel: {
     fontSize: 9,
     fontWeight: "800",
     letterSpacing: 0.8,
-    textTransform: "uppercase",
-    color: Theme.textOnDarkMuted,
+    ...FinanceTxnTypography.fieldLabel,
+    color: "rgba(167,243,208,0.85)",
   },
   scorePct: {
-    fontSize: 10,
-    fontWeight: "700",
-    color: Theme.textOnDark,
+    ...FinanceTxnTypography.dateLine,
+    color: "rgba(236,253,245,0.95)",
   },
   scoreBilledLabel: {
-    fontSize: 10,
-    fontWeight: "600",
-    color: Theme.textOnDarkMuted,
+    ...FinanceTxnTypography.fieldLabel,
+    color: "rgba(167,243,208,0.8)",
     marginBottom: 2,
   },
   scoreBilled: {
-    fontSize: 28,
-    fontWeight: "800",
+    fontSize: 26,
+    fontWeight: "600",
+    fontStyle: "italic",
     letterSpacing: -0.6,
     color: Theme.textOnDark,
+    lineHeight: 30,
     fontVariant: ["tabular-nums"],
   },
   scoreTrack: {
-    marginTop: 14,
-    height: 5,
+    marginTop: 10,
+    width: "100%",
+    height: 4,
     borderRadius: 999,
-    backgroundColor: Theme.tripSelectionInsetBorder,
     overflow: "hidden",
+    backgroundColor: "rgba(255,255,255,0.12)",
   },
   scoreFill: {
     height: "100%",
@@ -594,177 +812,254 @@ const styles = StyleSheet.create({
   },
   scoreGrid: {
     flexDirection: "row",
-    gap: 8,
-    padding: 10,
-    paddingTop: 0,
+    gap: 6,
+    padding: 8,
+    paddingTop: 8,
     alignItems: "stretch",
-    backgroundColor: Theme.driverSurface,
+    backgroundColor: Theme.cardWhite,
   },
   scoreCell: {
     flex: 1,
     minWidth: 0,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingVertical: 13,
-    paddingHorizontal: 12,
-    borderRadius: 14,
-    minHeight: 68,
-    backgroundColor: "transparent",
-    borderWidth: 0,
+    flexDirection: "column",
+    alignItems: "flex-start",
+    justifyContent: "center",
+    gap: 4,
+    paddingVertical: 8,
+    paddingHorizontal: 8,
+    borderRadius: 12,
+    minHeight: 54,
+    backgroundColor: Theme.surfaceLight,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
   },
   scoreCellIconWrap: {
-    width: 32,
-    height: 32,
+    position: "relative",
+    width: 22,
+    height: 22,
     alignItems: "center",
     justifyContent: "center",
   },
   scoreCellPulse: {
     ...StyleSheet.absoluteFillObject,
-    borderRadius: 16,
+    borderRadius: 11,
     borderWidth: 1.5,
   },
   scoreCellIcon: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: "transparent",
     borderWidth: 0,
   },
   scoreCellCopy: {
-    flex: 1,
+    width: "100%",
     minWidth: 0,
   },
   scoreGridLabel: {
     fontSize: 9,
     fontWeight: "800",
     letterSpacing: 0.6,
-    textTransform: "uppercase",
-    color: "rgba(255,255,255,0.48)",
-    marginBottom: 3,
+    ...FinanceTxnTypography.fieldLabel,
+    marginBottom: 2,
   },
   scoreAmt: {
-    fontSize: 17,
-    fontWeight: "800",
-    letterSpacing: -0.35,
+    fontSize: 12,
+    fontWeight: "600",
+    fontStyle: "italic",
+    letterSpacing: -0.2,
     fontVariant: ["tabular-nums"],
   },
+  filterChipLabelActive: {
+    color: Theme.driverEmeraldDark,
+  },
+  sectionHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    flexWrap: "wrap",
+    gap: 8,
+    marginBottom: 8,
+    minHeight: 28,
+  },
   sectionTitle: {
+    ...FinanceTxnTypography.fieldLabel,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    flexShrink: 1,
+  },
+  filterRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    flexShrink: 1,
+  },
+  filterChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    minHeight: 28,
+    paddingLeft: 10,
+    paddingRight: 6,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: Theme.surfaceGray,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+  },
+  filterChipActive: {
+    backgroundColor: Theme.driverEmeraldMuted,
+    borderColor: Theme.driverEmerald,
+  },
+  filterChipLabel: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: Theme.textMuted,
+    ...FinanceTxnTypography.chatFilterPill,
+  },
+  filterCount: {
+    minWidth: 18,
+    height: 18,
+    paddingHorizontal: 5,
+    borderRadius: 9,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: Theme.cardWhite,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+  },
+  filterCountActive: {
+    backgroundColor: Theme.driverEmerald,
+    borderColor: Theme.driverEmerald,
+  },
+  filterCountText: {
     fontSize: 10,
     fontWeight: "800",
-    letterSpacing: 0.6,
-    textTransform: "uppercase",
     color: Theme.textMuted,
-    marginBottom: 8,
+    fontVariant: ["tabular-nums"],
+  },
+  filterCountTextActive: {
+    color: Theme.textOnPrimary,
   },
   table: {
     backgroundColor: Theme.screenBackground,
     borderRadius: 14,
     borderWidth: 0,
+    backgroundColor: Theme.cardWhite,
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
     overflow: "hidden",
   },
-  head: {
+  statRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
-    paddingHorizontal: 12,
-    paddingVertical: 10,
     gap: 8,
-    backgroundColor: Theme.surfaceLight,
-  },
-  headCell: {
-    fontSize: 9,
-    fontWeight: "800",
-    letterSpacing: 0.55,
-    textTransform: "uppercase",
-    color: Theme.textMuted,
-  },
-  missionHead: {
-    flex: 1,
     minWidth: 0,
-    paddingLeft: 44,
-  },
-  headRight: {
-    textAlign: "right",
-    width: "100%",
-  },
-  moneyHead: {
-    width: 132,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "flex-end",
-    gap: 8,
-    flexShrink: 0,
-  },
-  moneyHeadCell: {
-    minWidth: 58,
-    textAlign: "right",
-  },
-  moneyBlock: {
-    width: 132,
-    alignItems: "flex-end",
-    justifyContent: "flex-start",
-    gap: 6,
-    flexShrink: 0,
-  },
-  moneyRow: {
-    width: "100%",
-    flexDirection: "row",
-    alignItems: "baseline",
-    justifyContent: "flex-end",
-    gap: 8,
   },
   tagBtn: {
-    height: 28,
-    minWidth: 64,
-    paddingHorizontal: 12,
-    borderRadius: 8,
+    height: 22,
+    minWidth: 0,
+    paddingHorizontal: 8,
+    borderRadius: 4,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 4,
     backgroundColor: Theme.driverEmeraldMuted,
-    alignSelf: "flex-end",
+    flexShrink: 0,
   },
   tagBtnText: {
-    fontSize: 11,
-    fontWeight: "700",
+    fontSize: 9,
+    fontWeight: "500",
     color: Theme.driverEmeraldDark,
   },
-  actionIdle: {
-    fontSize: 11,
-    fontWeight: "600",
-    color: Theme.textMuted,
-    lineHeight: 28,
-    paddingRight: 2,
-  },
   row: {
-    flexDirection: "row",
-    alignItems: "flex-start",
     paddingHorizontal: 12,
-    paddingVertical: 12,
-    gap: 10,
-    backgroundColor: Theme.screenBackground,
+    paddingVertical: 10,
+    gap: 8,
+    backgroundColor: Theme.cardWhite,
   },
-  missionCell: {
-    flex: 1,
-    minWidth: 0,
+  txnTouch: {
     flexDirection: "row",
-    alignItems: "flex-start",
+    alignItems: "center",
+    justifyContent: "space-between",
     gap: 10,
     minHeight: 44,
   },
+  txnLeft: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  txnRight: {
+    alignItems: "flex-end",
+    justifyContent: "center",
+    gap: 2,
+    flexShrink: 0,
+  },
+  heroAmt: {
+    fontSize: 13,
+    fontWeight: "600",
+    fontStyle: "italic",
+    letterSpacing: -0.2,
+    fontVariant: ["tabular-nums"],
+  },
+  statusLine: {
+    ...FinanceTxnTypography.chatFilterPill,
+  },
+  routeLine: {
+    ...FinanceTxnTypography.dateLine,
+    marginTop: 2,
+  },
+  statStrip: {
+    flexGrow: 1,
+    flexBasis: 200,
+    minWidth: 0,
+    flexDirection: "row",
+    alignItems: "stretch",
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+    backgroundColor: Theme.surfaceLight,
+    overflow: "hidden",
+  },
+  statCell: {
+    flex: 1,
+    minWidth: 0,
+    alignItems: "center",
+    gap: 2,
+    paddingVertical: 7,
+    paddingHorizontal: 6,
+  },
+  statRule: {
+    width: StyleSheet.hairlineWidth,
+    backgroundColor: Theme.borderLight,
+    marginVertical: 6,
+  },
+  statLabel: {
+    ...FinanceTxnTypography.fieldLabel,
+  },
+  statValue: {
+    fontSize: 11,
+    fontWeight: "600",
+    fontStyle: "italic",
+    letterSpacing: -0.15,
+    fontVariant: ["tabular-nums"],
+    color: Theme.textPrimaryDark,
+  },
   rowAvatar: {
-    width: 34,
-    height: 34,
+    width: 32,
+    height: 32,
     alignItems: "center",
     justifyContent: "center",
     flexShrink: 0,
-    marginTop: 1,
-  },
-  missionCopy: {
-    flex: 1,
     minWidth: 0,
     gap: 2,
   },
@@ -776,45 +1071,32 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: "700",
     color: Theme.textPrimaryDark,
+    ...FinanceTxnTypography.partyTitle,
+    alignItems: "center",
+    gap: 6,
+    minWidth: 0,
   },
   missionId: {
     fontSize: 13,
     fontWeight: "800",
     letterSpacing: -0.2,
-    color: Theme.textPrimaryDark,
+    ...FinanceTxnTypography.partyTitle,
+    flexShrink: 1,
   },
-  missionRouteFrom: {
-    fontSize: 11,
-    fontWeight: "600",
-    color: Theme.textPrimaryDark,
-    lineHeight: 15,
-    marginTop: 2,
+  missionCopy: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
   },
-  missionRouteTo: {
-    fontSize: 11,
-    fontWeight: "500",
-    color: Theme.textRouteCard,
-    lineHeight: 15,
-  },
-  amt: {
-    textAlign: "right",
-    minWidth: 58,
-    fontSize: 12,
-    fontWeight: "800",
-    fontVariant: ["tabular-nums"],
-    letterSpacing: -0.15,
-  },
-  dueAmt: {
-    textAlign: "right",
-    minWidth: 58,
-    fontSize: 12,
-    fontWeight: "800",
-    fontVariant: ["tabular-nums"],
-    letterSpacing: -0.15,
+  missionIdRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    minWidth: 0,
   },
   empty: {
     padding: 16,
-    fontSize: 12,
-    color: Theme.textMuted,
+    ...FinanceTxnTypography.dateLine,
+    textTransform: "none",
   },
 });

@@ -7,15 +7,9 @@ import { WebNavMirrorToggle } from "@/components/demo/WebNavMirrorToggle";
 import { WEB_TOP_NAV_ICON } from "@/components/demo/webTopNavIcon.tokens";
 import { RegistryWebDrawer } from "@/components/RegistryWebDrawer";
 import Theme from "@/constants/Theme";
-import {
-  DEFAULT_USER_2D_AVATAR_SEED,
-  getUser2DAvatarUriForSeed,
-} from "@/constants/UserAvatars";
-import { useAuth } from "@/contexts/AuthContext";
 import { FinanceProAlertsPanel } from "@/features/finance-pro/components/FinanceProAlertsPanel";
 import { useFinanceProChromeAlerts } from "@/features/finance-pro/hooks/useFinanceProChromeAlerts";
 import { PulseProductAccountMenu } from "@/features/product-shell/PulseProductAccountMenu";
-import { getSignedAvatarUrl } from "@/lib/avatarUpload";
 import {
   getTotalChatUnreadCount as readTotalChatUnread,
   subscribeChatUnreadSignal,
@@ -26,7 +20,7 @@ import type { ExpoProductShellId } from "@/lib/suite/suiteProducts";
 import { useMemberAccess } from "@/lib/useMemberAccess";
 import { useRouter } from "expo-router";
 import { FileText, LineChart, MessageSquare, ScanLine } from "lucide-react-native";
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useState, useSyncExternalStore } from "react";
 import {
   Modal,
   Platform,
@@ -69,11 +63,14 @@ export function PulseProductChromeHeader({
 }) {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { profile } = useAuth();
   const { can: canSurface, isLoading: accessLoading } = useMemberAccess();
   const hideChat = productId === "finance-pro";
   const canOpenChat =
-    !hideChat && (accessLoading || canSurface("sales.chat"));
+    !hideChat &&
+    (accessLoading ||
+      canSurface("team.chat") ||
+      canSurface("tripops.chat") ||
+      canSurface("sales.chat"));
   const canSeeNotifications =
     accessLoading ||
     canSurface("tripops.trips.view") ||
@@ -91,49 +88,6 @@ export function PulseProductChromeHeader({
     readTotalChatUnread,
     readTotalChatUnread,
   );
-  const [profileAvatarUri, setProfileAvatarUri] = useState<string | null>(null);
-
-  useEffect(() => {
-    let mounted = true;
-    const resolveAvatar = async () => {
-      if (!profile) {
-        if (mounted) setProfileAvatarUri(null);
-        return;
-      }
-      if (profile.avatar_url?.startsWith("http")) {
-        if (mounted) setProfileAvatarUri(profile.avatar_url);
-        return;
-      }
-      if (profile.avatar_url?.trim()) {
-        const signed = await getSignedAvatarUrl(profile.avatar_url.trim());
-        if (mounted) setProfileAvatarUri(signed);
-        return;
-      }
-      if (profile.avatar_seed?.trim()) {
-        if (mounted)
-          setProfileAvatarUri(getUser2DAvatarUriForSeed(profile.avatar_seed.trim()));
-        return;
-      }
-      if (mounted)
-        setProfileAvatarUri(getUser2DAvatarUriForSeed(DEFAULT_USER_2D_AVATAR_SEED));
-    };
-    void resolveAvatar();
-    return () => {
-      mounted = false;
-    };
-  }, [profile]);
-
-  const initials = useMemo(() => {
-    const displayName = (profile?.full_name ?? profile?.displayName ?? "User").trim();
-    return (
-      displayName
-        .split(/\s+/)
-        .filter(Boolean)
-        .slice(0, 2)
-        .map((part) => part[0]?.toUpperCase())
-        .join("") || "P"
-    );
-  }, [profile?.full_name, profile?.displayName]);
 
   const activeIndex = Math.max(
     0,
@@ -224,11 +178,7 @@ export function PulseProductChromeHeader({
               />
             </Pressable>
           ) : null}
-          <PulseProductAccountMenu
-            productId={productId}
-            avatarUri={profileAvatarUri}
-            initials={initials}
-          />
+          <PulseProductAccountMenu productId={productId} />
         </View>
       </View>
     </View>

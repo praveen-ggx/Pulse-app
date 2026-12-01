@@ -60,4 +60,34 @@ describe("useDocumentPreview — text/plain and .txt attachments", () => {
 
     expect(WebBrowser.openBrowserAsync).not.toHaveBeenCalled();
   });
+
+  it("opens a PDF in the in-app viewer — no browser session, no new tab", async () => {
+    Platform.OS = "ios";
+    const { result } = renderHook(() => useDocumentPreview());
+
+    await act(async () => {
+      await result.current.open(
+        "https://example.com/storage/v1/object/sign/eway.pdf?token=t",
+        "application/pdf",
+        "eway.pdf",
+      );
+    });
+
+    expect(WebBrowser.openBrowserAsync).not.toHaveBeenCalled();
+    expect(result.current.node).not.toBeNull();
+  });
+
+  it("detects PDFs by extension when the mime type is missing", async () => {
+    Platform.OS = "web";
+    const openSpy = jest.fn();
+    (globalThis as { window?: { open?: unknown } }).window = { open: openSpy };
+    const { result } = renderHook(() => useDocumentPreview());
+
+    await act(async () => {
+      await result.current.open("https://example.com/files/invoice.pdf?x=1", null, "invoice.pdf");
+    });
+
+    expect(openSpy).not.toHaveBeenCalled();
+    expect(result.current.node).not.toBeNull();
+  });
 });

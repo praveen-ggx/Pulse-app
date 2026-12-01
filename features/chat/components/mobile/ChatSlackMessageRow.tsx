@@ -8,6 +8,7 @@
  *   • Desktop hover action toolbar (ChatMessageHoverActions)
  *   • Animated entry for new (Realtime) messages
  */
+import Theme from "@/constants/Theme";
 import { ChatPartyAvatar } from "@/features/chat/components/ChatPartyAvatar";
 import { ChatMessageContextMenu, ChatMessageHoverActions } from "@/features/chat/components/shared/ChatMessageContextMenu";
 import { ChatReactionsRow, type ChatReactions } from "@/features/chat/components/shared/ChatReactionsRow";
@@ -16,9 +17,14 @@ import {
   isJumboEmojiMessage,
 } from "@/features/chat/components/shared/ChatJumboEmojiMessage";
 import { ChatReplyThreadStrip, type ReplyPreviewData } from "@/features/chat/components/shared/ChatReplyPreview";
+import { MessageTick } from "@/features/chat/components/MessageTick";
+import { ChatSeenByPopover, type SeenByAnchor } from "@/features/chat/components/shared/ChatSeenByPopover";
+import type { ChatParticipantCursor } from "@/features/chat/services/chatPlatform.service";
+import { viewersForOutgoingMessage } from "@/features/chat/utils/platformDeliveryStatus.util";
+import type { MessageDeliveryStatus } from "@/features/chat/types/chat.types";
 import type { SlackMessageGroupMeta } from "@/features/chat/utils/slackMessageGroup.util";
 import type { ResolvedPartyAvatarIdentity } from "@/lib/entityIdentity";
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Alert,
   Animated,
@@ -38,6 +44,8 @@ import {
   SLACK_DESKTOP_AVATAR,
 } from "../desktop/chatSlackDesktop.styles";
 import { renderChatInlineMarkdown } from "@/features/chat/utils/chatInlineMarkdown.util";
+import { ChatTripTagCard } from "@/features/chat/components/shared/ChatTripTagCard";
+import { parseChatTripTagLine } from "@/features/chat/utils/chatTripTag.util";
 import {
   SLACK_AVATAR,
   slackMobileStyles as st,
@@ -73,6 +81,20 @@ export type ChatSlackMessageRowProps = {
   onEdit?: (newContent: string) => void;
   /** Called when user confirms delete. */
   onDelete?: () => void;
+  /** Tap on the quoted reply strip — jump to the original message. */
+  onPressReplyPreview?: () => void;
+  /** Brief flash after jumping to this message from a reply quote. */
+  highlighted?: boolean;
+  /** The viewer is @mentioned in this message — Slack-style gold tint. */
+  mentionsMe?: boolean;
+  /** Attachment rendered under the text (document / PDF / photo card). */
+  attachment?: ReactNode;
+  /** Stable identity for `attachment` (memo comparator). */
+  attachmentKey?: string | null;
+  /** WhatsApp-style ✓ / ✓✓ for your own messages. */
+  deliveryStatus?: MessageDeliveryStatus;
+  /** Peer last-read cursors — tap the tick to see who has seen this. */
+  readCursors?: ChatParticipantCursor[];
 };
 
 function ChatSlackMessageRowInner({
@@ -97,7 +119,15 @@ function ChatSlackMessageRowInner({
   isEdited,
   onEdit,
   onDelete,
+  onPressReplyPreview,
+  highlighted,
+  mentionsMe,
+  attachment,
+  deliveryStatus,
+  readCursors,
 }: ChatSlackMessageRowProps) {
+  const hasText = content.trim().length > 0;
+  const tripTag = parseChatTripTagLine(content);
   const styles = variant === "desktop" ? deskSt : st;
   const avatarSize = variant === "desktop" ? SLACK_DESKTOP_AVATAR.message : SLACK_AVATAR.thread;
   const showHeader = group?.showHeader ?? true;
@@ -158,6 +188,8 @@ function ChatSlackMessageRowInner({
 
   // ── Mobile: long-press context menu ───────────────────────────────────
   const [menuVisible, setMenuVisible] = useState(false);
+  const [seenOpen, setSeenOpen] = useState(false);
+  const [seenAnchor, setSeenAnchor] = useState<SeenByAnchor | null>(null);
 
   // ── Inline edit mode ──────────────────────────────────────────────────
   const [editing, setEditing] = useState(false);
@@ -184,7 +216,7 @@ function ChatSlackMessageRowInner({
   const handleDeleteConfirm = () => {
     Alert.alert(
       "Delete message",
-      "This message will be removed for everyone. Continue?",
+      "Removes it for everyone — only while it is still unseen.",
       [
         { text: "Cancel", style: "cancel" },
         { text: "Delete", style: "destructive", onPress: () => onDelete?.() },
@@ -195,6 +227,21 @@ function ChatSlackMessageRowInner({
   const handleLongPress = () => {
     if (!isDesktop) setMenuVisible(true);
   };
+
+  const openSeenBy =
+    isOwn && deliveryStatus && deliveryStatus !== "sending" && deliveryStatus !== "failed"
+      ? (anchor?: SeenByAnchor) => {
+          setSeenAnchor(anchor ?? null);
+          setSeenOpen(true);
+        }
+      : undefined;
+  const seenViewers = seenOpen
+    ? viewersForOutgoingMessage({
+        createdAt: timestamp,
+        selfUserId: selfUserId ?? null,
+        cursors: readCursors ?? [],
+      })
+    : { seen: [], waiting: [] };
 
   const handleCopy = () => {
     if (Platform.OS === "web" && typeof navigator !== "undefined") {
@@ -255,33 +302,27 @@ function ChatSlackMessageRowInner({
           },
         ]}
       >
-        {/* Reply preview strip above the message */}
-        {replyPreview ? (
-          <View style={{ paddingLeft: avatarSize + 6 }}>
-            <ChatReplyThreadStrip reply={replyPreview} />
-          </View>
-        ) : null}
-
         {/* Main message row */}
-        <Pressable
-          onLongPress={handleLongPress}
-          delayLongPress={380}
-          {...(isDesktop
-            ? {
-                onHoverIn: showHoverActions,
-                onHoverOut: hideHoverActions,
-              }
-            : {})}
+        <View
           style={[
             styles.threadMsgRow,
             isContinuation ? styles.threadMsgRowContinuation : styles.threadMsgRowLead,
             group?.partyBreak && styles.threadMsgRowPartyBreak,
             hovered && (isDesktop ? rowHoverStyle : undefined),
+            mentionsMe && rowMentionStyle,
+            highlighted && rowJumpStyle,
             { position: "relative" as const },
           ]}
+          {...(isDesktop
+            ? ({
+                onHoverIn: showHoverActions,
+                onHoverOut: hideHoverActions,
+              } as object)
+            : {})}
         >
           {avatarColumn}
           <View style={styles.threadMsgBody}>
+          <Pressable onLongPress={handleLongPress} delayLongPress={380}>
             {showHeader ? (
               <View style={styles.threadMsgHeader}>
                 <Text style={styles.threadMsgName} numberOfLines={1}>
@@ -290,7 +331,20 @@ function ChatSlackMessageRowInner({
                 <Text style={styles.threadMsgTime} numberOfLines={1}>
                   {displayTime}
                 </Text>
+                {isOwn && deliveryStatus ? (
+                  <MessageTick
+                    status={deliveryStatus}
+                    compact
+                    onPress={openSeenBy}
+                  />
+                ) : null}
               </View>
+            ) : null}
+            {replyPreview ? (
+              <ChatReplyThreadStrip
+                reply={replyPreview}
+                onPress={onPressReplyPreview}
+              />
             ) : null}
             {editing ? (
               <View style={inlineEditWrap}>
@@ -310,8 +364,26 @@ function ChatSlackMessageRowInner({
                   </TouchableOpacity>
                 </View>
               </View>
-            ) : isJumboEmojiMessage(content) ? (
+            ) : !hasText ? null : isJumboEmojiMessage(content) ? (
               <ChatJumboEmojiMessage content={content} compact={showHeader} />
+            ) : tripTag ? (
+              <View>
+                <ChatTripTagCard tag={tripTag} />
+                {tripTag.rest ? (
+                  <Text
+                    style={[
+                      styles.threadMsgText,
+                      isContinuation && styles.threadMsgTextContinuation,
+                      { marginTop: 6 },
+                    ]}
+                  >
+                    {renderChatInlineMarkdown(tripTag.rest)}
+                  </Text>
+                ) : null}
+                {isEdited ? (
+                  <Text style={editedLabel}>(edited)</Text>
+                ) : null}
+              </View>
             ) : (
               <View>
                 <Text
@@ -328,6 +400,40 @@ function ChatSlackMessageRowInner({
                 ) : null}
               </View>
             )}
+            {attachment ?? null}
+            {!showHeader && isOwn && deliveryStatus ? (
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "flex-end",
+                  gap: 4,
+                  marginTop: 2,
+                }}
+              >
+                <Text style={styles.threadMsgTime} numberOfLines={1}>
+                  {displayTime}
+                </Text>
+                <MessageTick
+                  status={deliveryStatus}
+                  compact
+                  onPress={openSeenBy}
+                />
+              </View>
+            ) : null}
+          </Pressable>
+            {onReact || onReply ? (
+              <ChatReactionsRow
+                reactions={reactions}
+                selfUserId={selfUserId}
+                onToggle={onReact ?? (() => undefined)}
+                variant={variant}
+                inline
+                showAdd={Boolean(onReact)}
+                labeled={showHeader}
+                onReply={onReply}
+              />
+            ) : null}
           </View>
 
           {/* Desktop hover toolbar — floats top-right of the row, above the row */}
@@ -342,20 +448,8 @@ function ChatSlackMessageRowInner({
               onHoverOut={hideHoverActions}
             />
           ) : null}
-        </Pressable>
+        </View>
 
-        {/* Reactions row */}
-        {onReact &&
-        reactions &&
-        Object.keys(reactions).length > 0 ? (
-          <ChatReactionsRow
-            reactions={reactions}
-            selfUserId={selfUserId}
-            onToggle={onReact}
-            avatarOffset={avatarSize + 6}
-            variant={variant}
-          />
-        ) : null}
       </Animated.View>
 
       {/* Mobile long-press context menu */}
@@ -371,6 +465,13 @@ function ChatSlackMessageRowInner({
           onDelete={onDelete ? handleDeleteConfirm : undefined}
         />
       ) : null}
+      <ChatSeenByPopover
+        visible={seenOpen}
+        onClose={() => setSeenOpen(false)}
+        seen={seenViewers.seen}
+        waiting={seenViewers.waiting}
+        anchor={seenAnchor}
+      />
     </>
   );
 }
@@ -399,6 +500,15 @@ export const ChatSlackMessageRow = memo(
     if (prev.userOrgLogoUrl !== next.userOrgLogoUrl) return false;
     if (prev.userName !== next.userName) return false;
     if (prev.replyPreview !== next.replyPreview) return false;
+    if (prev.highlighted !== next.highlighted) return false;
+    if (prev.mentionsMe !== next.mentionsMe) return false;
+    if (prev.deliveryStatus !== next.deliveryStatus) return false;
+    if (prev.readCursors !== next.readCursors) return false;
+    if ((prev.attachmentKey ?? null) !== (next.attachmentKey ?? null)) return false;
+    if (Boolean(prev.attachment) !== Boolean(next.attachment)) return false;
+    if (Boolean(prev.onReact) !== Boolean(next.onReact)) return false;
+    if (Boolean(prev.onReply) !== Boolean(next.onReply)) return false;
+    if (Boolean(prev.onPressReplyPreview) !== Boolean(next.onPressReplyPreview)) return false;
     // group: structural comparison of layout-affecting fields only.
     const pg = prev.group, ng = next.group;
     if ((pg == null) !== (ng == null)) return false;
@@ -411,6 +521,18 @@ export const ChatSlackMessageRow = memo(
     return true;
   },
 );
+
+const rowMentionStyle = {
+  backgroundColor: Theme.accentGoldMuted,
+  borderLeftWidth: 3,
+  borderLeftColor: Theme.accentGold,
+  borderRadius: 6,
+} as const;
+
+const rowJumpStyle = {
+  backgroundColor: Theme.brandBlueWashSubtle,
+  borderRadius: 6,
+} as const;
 
 const rowHoverStyle = {
   backgroundColor: "rgba(0,0,0,0.025)",

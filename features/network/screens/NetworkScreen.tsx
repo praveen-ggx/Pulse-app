@@ -1161,6 +1161,7 @@ function NetworkScreenInner() {
             <View
               style={[
                 styles.connectionsHubCardWrap,
+                isMobileLayout && styles.connectionsHubCardWrapMobile,
                 isWideNetwork && styles.connectionsHubCardWrapWide,
               ]}
             >
@@ -1965,6 +1966,9 @@ const styles = StyleSheet.create({
     minWidth: 0,
     marginHorizontal: NETWORK_HUB_GRID_ROW_PADDING_H,
   },
+  connectionsHubCardWrapMobile: {
+    marginHorizontal: 10,
+  },
   connectionsHubCardWrapWide: {
     marginHorizontal: 0,
   },
@@ -1996,8 +2000,8 @@ const styles = StyleSheet.create({
     zIndex: 2,
   },
   connectionsHubCardContentCompact: {
-    paddingTop: 12,
-    paddingBottom: 8,
+    paddingTop: 8,
+    paddingBottom: 4,
   },
   connectionsHubHeadingRow: {
     paddingTop: 0,
@@ -2970,8 +2974,8 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   networkSuggestionsStacked: {
-    marginTop: 8,
-    paddingHorizontal: NETWORK_HUB_GRID_ROW_PADDING_H,
+    marginTop: 6,
+    paddingHorizontal: 10,
   },
   networkMergedPaneSecondary: {
     marginTop: 0,
@@ -3171,7 +3175,10 @@ const styles = StyleSheet.create({
   sectionHeadingRowSpreadMobile: {
     alignItems: "flex-start",
     flexDirection: "column",
-    gap: 6,
+    gap: 4,
+    paddingHorizontal: 12,
+    paddingTop: 4,
+    paddingBottom: 2,
   },
   /** Discover: keep title + search on one row (default SpreadMobile stacks them). */
   sectionHeadingRowSpreadDiscoverMobile: {

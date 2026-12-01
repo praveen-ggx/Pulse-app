@@ -3,7 +3,7 @@ import { ROUTES } from "@/lib/routes";
 import type { DriverCaptureLane } from "@/features/drivers/utils/driverCapturePayment.util";
 import { type Href, useRouter } from "expo-router";
 import { Banknote } from "lucide-react-native";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text } from "react-native";
 
 type Props = {
   tripId: string;
@@ -41,8 +41,6 @@ export function DriverCapturePaymentButton({
   if (!tripId) return null;
   if (due <= 0 && !allowZeroDue) return null;
 
-  const iconSize = compact ? 14 : 15;
-
   return (
     <Pressable
       style={({ pressed }) => [
@@ -71,93 +69,62 @@ export function DriverCapturePaymentButton({
       accessibilityRole="button"
       accessibilityLabel={label}
     >
-      <View style={styles.inner}>
-        <View style={styles.iconWell}>
-          <Banknote
-            size={iconSize}
-            color={Theme.textOnPrimary}
-            strokeWidth={2.5}
-          />
-        </View>
-        <Text
-          style={[
-            styles.text,
-            compact && styles.textCompact,
-            block && styles.textBlock,
-          ]}
-          numberOfLines={1}
-        >
-          {label}
-        </Text>
-      </View>
+      <Banknote
+        size={compact ? 10 : 11}
+        color={Theme.buttonDarkText}
+        strokeWidth={2.4}
+      />
+      <Text
+        style={[styles.text, compact && styles.textCompact]}
+        numberOfLines={1}
+      >
+        {label}
+      </Text>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   btn: {
-    minHeight: 36,
-    minWidth: 44,
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderRadius: 10,
-    backgroundColor: Theme.driverPrimary,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: Theme.driverEmerald,
+    height: 24,
+    minHeight: 24,
+    minWidth: 0,
+    paddingHorizontal: 8,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: Theme.actionBtnInk,
+    backgroundColor: Theme.actionBtnInk,
+    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    alignSelf: "flex-end",
+    alignSelf: "center",
+    flexShrink: 0,
+    gap: 4,
   },
   btnCompact: {
-    minHeight: 34,
-    paddingVertical: 5,
-    paddingHorizontal: 9,
-    borderRadius: 9,
+    height: 22,
+    minHeight: 22,
+    paddingHorizontal: 8,
+    borderRadius: 4,
   },
   btnBlock: {
     flex: 1,
     alignSelf: "stretch",
-    minHeight: 36,
     minWidth: 0,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-  },
-  inner: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 7,
-    minWidth: 0,
-  },
-  iconWell: {
-    width: 22,
-    height: 22,
-    borderRadius: 7,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "rgba(255,255,255,0.18)",
-    flexShrink: 0,
-  },
-  textBlock: {
-    fontSize: 12,
-    fontWeight: "700",
   },
   btnPressed: {
     opacity: 0.88,
-    backgroundColor: Theme.driverEmerald,
   },
   btnDisabled: {
     opacity: 0.5,
   },
   text: {
-    flexShrink: 1,
-    fontSize: 12,
-    fontWeight: "700",
-    color: Theme.textOnPrimary,
-    letterSpacing: -0.15,
+    fontSize: 9,
+    fontWeight: "500",
+    color: Theme.buttonDarkText,
   },
   textCompact: {
-    fontSize: 11,
-    fontWeight: "700",
+    fontSize: 9,
+    fontWeight: "500",
   },
 });

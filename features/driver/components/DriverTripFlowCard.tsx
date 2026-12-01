@@ -59,6 +59,7 @@ import {
   TRIP_COMPLETED_MODAL_HANDOFF_MS,
 } from '@/features/driver/components/DriverTripCompletedModal';
 import { getTripDisplayLabel } from '@/lib/globalId';
+import { supabase } from '@/lib/supabase';
 import { findLatestMissionDebriefMessage } from '@/features/chat/utils/missionDebrief.util';
 import { DriverDocumentGalleryPreview } from '@/features/driver/components/DriverDocumentGalleryPreview';
 import { DriverPodCompletionPage } from '@/features/driver/components/DriverPodCompletionPage';
@@ -114,16 +115,20 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
     ActivityIndicator,
     Alert,
+    Image,
     Linking,
     Modal,
     Platform,
     Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
+
+const PULSE_MASCOT_WATERMARK = require('@/assets/illustrations/pulse_mascot_cutout.png');
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   compressLocalImageForUpload,
@@ -473,6 +478,7 @@ export function DriverTripFlowCard({
   isFleetLinked = false,
   variant = 'card',
   skipStopExecution = false,
+  onShowRouteOnMap,
 }: DriverTripFlowCardProps) {
   const colors = useDriverThemeColors();
   const { profile } = useAuth();
@@ -916,7 +922,8 @@ export function DriverTripFlowCard({
   const { earnings, earningsLabel } = useMemo(() => {
     // Offline DCO: show Yield (bill-to receivable), not PAY N/A.
     if (canYieldOnTrip) {
-      const billed = tripReceivableBilled(localTrip);
+      // Offline: only the driver-typed amount — never the 10% guess / trip price.
+      const billed = tripReceivableBilled(localTrip, { lane: 'offline' });
       if (billed > 0) {
         return { earnings: formatINR(billed), earningsLabel: 'Yield' };
       }
@@ -995,10 +1002,30 @@ export function DriverTripFlowCard({
     return tripDistanceLabel;
   }, [step, distanceToTargetKm, tripDistanceLabel]);
 
-  const pickupLabel = localTrip.pickup_area?.trim() || '—';
+  const pickupExtra = localTrip as {
+    pickup_address?: string | null;
+    pickup_location?: string | null;
+  };
+  const dropExtra = localTrip as {
+    drop_area?: string | null;
+    dropoff_address?: string | null;
+  };
+  const pickupLabel =
+    [
+      localTrip.pickup_area,
+      pickupExtra.pickup_address,
+      pickupExtra.pickup_location,
+    ]
+      .map((part) => String(part ?? "").trim())
+      .find((part) => part.length > 0 && part !== "—") || "—";
   const dropLabel =
-    (localTrip.drop_location || (localTrip as { drop_area?: string }).drop_area)?.trim() ||
-    '—';
+    [
+      localTrip.drop_location,
+      dropExtra.drop_area,
+      dropExtra.dropoff_address,
+    ]
+      .map((part) => String(part ?? "").trim())
+      .find((part) => part.length > 0 && part !== "—") || "—";
   const missionPlan = useMemo(() => {
     if (executionStops.length < 2) {
       if (ftlExtraStops.length === 0) return null;
@@ -1346,36 +1373,43 @@ export function DriverTripFlowCard({
     setRevokeOpen(false);
     setRevokeReason('');
     setStepLoading(false);
-    const noted = await appendDriverStatusNote(id, target.step, `Stage revoked — ${reason}`);
+    const driverName =
+      (profile as { full_name?: string; displayName?: string })?.full_name ||
+      (profile as { displayName?: string })?.displayName ||
+      'Driver';
+    const payload = {
+      reason,
+      toStep: target.step,
+      toLabel: target.label,
+      fromStep,
+      newStatus: nextStatus,
+      driverName,
+    };
+    const content = buildStageRevokeChatContent(payload);
+    const noted = await appendDriverStatusNote(id, target.step, content);
     if (noted.error) setStepError(noted.error);
 
-    // Mirror into trip chat so the client sees a smart system activity card.
+    // Pulse Core: system update on every trip chat lane (mirrors into the trip room).
     try {
-      const conversation = await ensureDriverTripConversation(id);
-      const uid = profile?.uid;
-      if (conversation && uid) {
-        const driverName =
-          (profile as { full_name?: string; displayName?: string })?.full_name ||
-          (profile as { displayName?: string })?.displayName ||
-          'Driver';
-        const payload = {
-          reason,
-          toStep: target.step,
-          toLabel: target.label,
-          fromStep,
-          newStatus: nextStatus,
-          driverName,
-        };
-        await sendChatMessage({
-          conversationId: conversation.convId,
-          organizationId: conversation.orgId || localTrip.organization_id,
-          content: buildStageRevokeChatContent(payload),
-          senderRole: 'driver',
-          senderName: driverName,
-          senderUserId: uid,
-          messageType: 'system',
-          metadata: buildStageRevokeChatMetadata(payload),
-        });
+      const { error: broadcastError } = await supabase().rpc(
+        'fn_post_system_message_to_trip_chats',
+        { p_trip_id: id, p_content: content },
+      );
+      if (broadcastError) {
+        const conversation = await ensureDriverTripConversation(id);
+        const uid = profile?.uid;
+        if (conversation && uid) {
+          await sendChatMessage({
+            conversationId: conversation.convId,
+            organizationId: conversation.orgId || localTrip.organization_id,
+            content,
+            senderRole: 'system',
+            senderName: 'Trip System',
+            senderUserId: uid,
+            messageType: 'system',
+            metadata: buildStageRevokeChatMetadata(payload),
+          });
+        }
       }
     } catch {
       // Undo already succeeded; chat trail is best-effort.
@@ -1865,12 +1899,206 @@ export function DriverTripFlowCard({
     </TouchableOpacity>
   ) : null;
 
+  const pageMode = variant === 'page';
+  const missionHero =
+    step !== 'completed' ? (
+      <MissionCardLayout
+        title={title}
+        earnings={earnings}
+        earningsLabel={earningsLabel}
+        onEarningsPress={canYieldOnTrip ? openYieldSheet : null}
+        billToParty={
+          canYieldOnTrip && isTripTaggedToParty(localTrip)
+            ? tripReceivablePartyName(localTrip)
+            : null
+        }
+        billToNeedsTag={
+          canYieldOnTrip && tripNeedsPartyTag(localTrip, isFleetLinked)
+        }
+        onBillToPress={
+          canYieldOnTrip
+            ? onAssignerPress ??
+              (() => {
+                setPartyTagStartAt('pick');
+                setPartyTagOpen(true);
+              })
+            : null
+        }
+        assignedBy={assignedBy}
+        onAssignerPress={
+          canYieldOnTrip
+            ? onAssignerPress ??
+              (() => {
+                setPartyTagStartAt('pick');
+                setPartyTagOpen(true);
+              })
+            : undefined
+        }
+        showHeroAssigner={showHeroAssigner && !canYieldOnTrip}
+        target={stageTarget}
+        pickupLabel={pickupLabel}
+        dropLabel={dropLabel}
+        planStops={missionPlan && missionPlan.length > 1 ? missionPlan : null}
+        tripIdLabel={tripsService.resolveDriverFacingTripLabel(localTrip)}
+        tripDateLabel={tripDateLabel}
+        remainingKm={step === 'accepted' || step === 'pickup' || step === 'transit' ? distanceToTargetKm ?? null : null}
+        routeTotalKm={routeTotalKm}
+        distanceLabel={detailsStatLeft}
+        etaLabel={tripEtaLabel}
+        vehicleNumber={localTrip.vehicle_display_number}
+        dwellLabel={dwellLabel}
+        guidanceMessage={guidanceMessage}
+        onNavigate={onNavigate}
+        onViewMap={
+          onShowRouteOnMap
+            ? () => {
+                onShowRouteOnMap();
+              }
+            : null
+        }
+      />
+    ) : null;
+
+  const stageActions =
+    step !== 'completed' ? (
+      <View
+        style={[
+          pageMode ? styles.pageActionDock : styles.flowBody,
+          // Prod parity: page mode also clears the floating tab dock (was `edgeToEdge || variant === 'page'`).
+          edgeToEdge || pageMode ? styles.flowBodyFlushBottom : null,
+          pageMode ? { borderTopColor: colors.border } : null,
+        ]}
+      >
+        {stepError ? (
+          <View style={[styles.errorWrap, { backgroundColor: Theme.negativeMuted, borderColor: Theme.negative }]}>
+            <FontAwesome name="exclamation-circle" size={12} color={Theme.negative} />
+            <Text style={[styles.errorText, { color: Theme.negative }]} numberOfLines={3}>
+              {stepError}
+            </Text>
+          </View>
+        ) : null}
+
+        <View style={styles.actionIconsRow}>
+          <TouchableOpacity
+            style={[styles.actionBtn, styles.actionBtnDisabled, { backgroundColor: Theme.surface, borderColor: Theme.border }]}
+            activeOpacity={0.8}
+            disabled
+            accessibilityLabel="Call (not available)"
+          >
+            <FontAwesome name="phone" size={15} color={Theme.textPrimaryDark} />
+            <Text style={[styles.actionBtnText, { color: Theme.textPrimaryDark }]}>Call</Text>
+          </TouchableOpacity>
+
+          <View style={styles.actionBtnWrap}>
+            <TouchableOpacity
+              style={[styles.actionBtn, { backgroundColor: Theme.surface, borderColor: Theme.border }]}
+              activeOpacity={0.8}
+              onPress={() => router.push(`/(driver)/chat?tripId=${encodeURIComponent(localTrip.id)}`)}
+              accessibilityLabel="Open trip messages"
+            >
+              <FontAwesome name="comment-o" size={15} color={Theme.textPrimaryDark} />
+              <Text style={[styles.actionBtnText, { color: Theme.textPrimaryDark }]}>Chat</Text>
+            </TouchableOpacity>
+            {tripChatUnread > 0 ? (
+              <View style={[styles.messageBadge, { backgroundColor: colors.emerald }]}>
+                <Text style={styles.messageBadgeText}>{tripChatUnread > 99 ? '99+' : String(tripChatUnread)}</Text>
+              </View>
+            ) : null}
+          </View>
+
+          <TouchableOpacity
+            style={[styles.actionBtn, { backgroundColor: Theme.surface, borderColor: Theme.border }]}
+            activeOpacity={0.8}
+            onPress={step === 'reached' ? () => { void uploadPod(); } : () => { void uploadStagePhoto(); }}
+            disabled={stagePhotoUploading || podUploading}
+            accessibilityLabel={step === 'reached' ? 'Upload proof of delivery' : 'Send photo to trip chat'}
+          >
+            {stagePhotoUploading || podUploading ? (
+              <LoadingIndicator size="small" color={Theme.textPrimaryDark} />
+            ) : (
+              <FontAwesome name="camera" size={15} color={Theme.textPrimaryDark} />
+            )}
+            <Text style={[styles.actionBtnText, { color: Theme.textPrimaryDark }]}>Camera</Text>
+          </TouchableOpacity>
+        </View>
+
+        {step === 'accepted' ? (
+          <TouchableOpacity
+            style={[styles.primaryBtnWrap, stepLoading && styles.btnDisabled]}
+            onPress={confirmArrival}
+            disabled={stepLoading}
+            activeOpacity={0.88}
+          >
+            <LinearGradient
+              colors={[Theme.driverPrimary, Theme.driverEmerald]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={styles.primaryGradient}
+            >
+              <View style={styles.primaryIconWell}>
+                <FontAwesome name="check-circle" size={16} color={Theme.textOnPrimary} />
+              </View>
+              <Text style={styles.primaryBtnText}>{stepLoading ? 'Updating…' : 'Arrived at pickup'}</Text>
+            </LinearGradient>
+          </TouchableOpacity>
+        ) : null}
+
+        {step === 'pickup' || step === 'transit' ? (
+          <View style={styles.stageActionRow}>
+            <View style={styles.stageActionMain}>
+              {step === 'pickup' ? (
+                <TouchableOpacity
+                  style={[styles.primaryBtnWrap, stepLoading && styles.btnDisabled]}
+                  onPress={handlePackageCollected}
+                  disabled={stepLoading}
+                  activeOpacity={0.88}
+                >
+                  <LinearGradient
+                    colors={[Theme.driverPrimary, Theme.driverEmerald]}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 0 }}
+                    style={styles.primaryGradient}
+                  >
+                    <View style={styles.primaryIconWell}>
+                      <FontAwesome name="archive" size={16} color={Theme.textOnPrimary} />
+                    </View>
+                    <Text style={styles.primaryBtnText}>{stepLoading ? 'Updating…' : 'Package collected'}</Text>
+                  </LinearGradient>
+                </TouchableOpacity>
+              ) : (
+                <TouchableOpacity
+                  style={[styles.primaryBtnWrap, stepLoading && styles.btnDisabled]}
+                  onPress={confirmReached}
+                  disabled={stepLoading}
+                  activeOpacity={0.88}
+                >
+                  <LinearGradient
+                    colors={[Theme.driverPrimary, Theme.driverEmerald]}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 0 }}
+                    style={styles.primaryGradient}
+                  >
+                    <View style={styles.primaryIconWell}>
+                      <FontAwesome name="map-marker" size={16} color={Theme.textOnPrimary} />
+                    </View>
+                    <Text style={styles.primaryBtnText}>{stepLoading ? 'Updating…' : 'Arrived at drop-off'}</Text>
+                  </LinearGradient>
+                </TouchableOpacity>
+              )}
+            </View>
+            {revokeButton}
+          </View>
+        ) : null}
+      </View>
+    ) : null;
+
   return (
     <View
       style={[
         styles.sheet,
-        variant === 'page' || edgeToEdge ? styles.sheetEdgeToEdge : styles.sheetInset,
-        variant !== 'page' ? styles.shadow : null,
+        pageMode || edgeToEdge ? styles.sheetEdgeToEdge : styles.sheetInset,
+        pageMode ? styles.sheetPage : null,
+        !pageMode ? styles.shadow : null,
       ]}
     >
       {variant === 'card' && !edgeToEdge ? (
@@ -1905,102 +2133,128 @@ export function DriverTripFlowCard({
         </View>
       ) : null}
 
-      {step !== 'completed' ? (
-        <MissionCardLayout
-          title={title}
-          earnings={earnings}
-          earningsLabel={earningsLabel}
-          onEarningsPress={canYieldOnTrip ? openYieldSheet : null}
-          billToParty={
-            canYieldOnTrip && isTripTaggedToParty(localTrip)
-              ? tripReceivablePartyName(localTrip)
-              : null
-          }
-          billToNeedsTag={
-            canYieldOnTrip && tripNeedsPartyTag(localTrip, isFleetLinked)
-          }
-          onBillToPress={
-            canYieldOnTrip
-              ? onAssignerPress ??
-                (() => {
-                  setPartyTagStartAt('pick');
-                  setPartyTagOpen(true);
-                })
-              : null
-          }
-          assignedBy={assignedBy}
-          onAssignerPress={
-            canYieldOnTrip
-              ? onAssignerPress ??
-                (() => {
-                  setPartyTagStartAt('pick');
-                  setPartyTagOpen(true);
-                })
-              : undefined
-          }
-          showHeroAssigner={showHeroAssigner && !canYieldOnTrip}
-          target={stageTarget}
-          pickupLabel={pickupLabel}
-          dropLabel={dropLabel}
-          planStops={missionPlan && missionPlan.length > 1 ? missionPlan : null}
-          tripIdLabel={tripsService.resolveDriverFacingTripLabel(localTrip)}
-          tripDateLabel={tripDateLabel}
-          remainingKm={step === 'accepted' || step === 'pickup' || step === 'transit' ? distanceToTargetKm ?? null : null}
-          routeTotalKm={routeTotalKm}
-          distanceLabel={detailsStatLeft}
-          etaLabel={tripEtaLabel}
-          vehicleNumber={localTrip.vehicle_display_number}
-          dwellLabel={dwellLabel}
-          guidanceMessage={guidanceMessage}
-          onNavigate={onNavigate}
-        />
-      ) : null}
-
-      {showMultiStop && step !== 'completed' ? (
-        <DriverMissionStopsList
-          stops={executionStops}
-          currentStopId={currentStop?.stopId ?? null}
-          actionBusy={stopMutating != null}
-          onArrive={() => {
-            void arriveCurrentStop().then((result) => {
-              if (result.ignored) return;
-              if (!result.ok && result.error) setStepError(result.error.message);
-              else setStepError(null);
-            });
-          }}
-          onComplete={() => {
-            void completeCurrentStop().then((result) => {
-              if (result.ignored) return;
-              if (!result.ok && result.error) setStepError(result.error.message);
-              else setStepError(null);
-            });
-          }}
-        />
-      ) : null}
-
-      {canManageOwnerVehicles && step !== 'completed' ? (
-        <Pressable
-          onPress={openVehiclePicker}
-          style={({ pressed }) => [
-            ownerVehicleRowStyles.row,
-            { borderColor: colors.borderSubtle, opacity: pressed ? 0.85 : 1 },
-          ]}
-          accessibilityRole="button"
-          accessibilityLabel={
-            selectedOwnerVehicle ? 'Change vehicle for this trip' : 'Select vehicle for this trip'
-          }
+      {pageMode ? (
+        // Completed: hero, stops and vehicle row are all null — an empty flex:1
+        // ScrollView would push "Delivery Complete!" to the bottom of the page.
+        step === 'completed' ? null : (
+        <ScrollView
+          style={styles.pageMain}
+          contentContainerStyle={styles.pageMainContent}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          bounces={false}
         >
-          <FontAwesome name="truck" size={14} color={colors.textMuted} />
-          <Text style={[ownerVehicleRowStyles.label, { color: colors.text }]} numberOfLines={1}>
-            {selectedOwnerVehicle
-              ? ownerVehicleTitle(selectedOwnerVehicle)
-              : 'Select vehicle for this trip'}
-          </Text>
-          <Text style={[ownerVehicleRowStyles.action, { color: FLOW_EMERALD }]}>
-            {selectedOwnerVehicle ? 'Change' : 'Select'}
-          </Text>
-        </Pressable>
-      ) : null}
+          {missionHero}
+          {showMultiStop ? (
+            <DriverMissionStopsList
+              stops={executionStops}
+              currentStopId={currentStop?.stopId ?? null}
+              actionBusy={stopMutating != null}
+              onArrive={() => {
+                void arriveCurrentStop().then((result) => {
+                  if (result.ignored) return;
+                  if (!result.ok && result.error) setStepError(result.error.message);
+                  else setStepError(null);
+                });
+              }}
+              onComplete={() => {
+                void completeCurrentStop().then((result) => {
+                  if (result.ignored) return;
+                  if (!result.ok && result.error) setStepError(result.error.message);
+                  else setStepError(null);
+                });
+              }}
+            />
+          ) : null}
+          {canManageOwnerVehicles ? (
+            <Pressable
+              onPress={openVehiclePicker}
+              style={({ pressed }) => [
+                ownerVehicleRowStyles.row,
+                { borderColor: colors.borderSubtle, opacity: pressed ? 0.85 : 1 },
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel={
+                selectedOwnerVehicle ? 'Change vehicle for this trip' : 'Select vehicle for this trip'
+              }
+            >
+              <FontAwesome name="truck" size={14} color={colors.textMuted} />
+              <Text style={[ownerVehicleRowStyles.label, { color: colors.text }]} numberOfLines={1}>
+                {selectedOwnerVehicle
+                  ? ownerVehicleTitle(selectedOwnerVehicle)
+                  : 'Select vehicle for this trip'}
+              </Text>
+              <Text style={[ownerVehicleRowStyles.action, { color: FLOW_EMERALD }]}>
+                {selectedOwnerVehicle ? 'Change' : 'Select'}
+              </Text>
+            </Pressable>
+          ) : null}
+          {step !== 'completed' ? (
+            <View
+              style={styles.mascotWatermarkSlot}
+              pointerEvents="none"
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+            >
+              <Image
+                source={PULSE_MASCOT_WATERMARK}
+                style={styles.mascotWatermark}
+                resizeMode="contain"
+                accessibilityIgnoresInvertColors
+              />
+            </View>
+          ) : null}
+        </ScrollView>
+        )
+      ) : (
+        <>
+          {missionHero}
+          {showMultiStop && step !== 'completed' ? (
+            <DriverMissionStopsList
+              stops={executionStops}
+              currentStopId={currentStop?.stopId ?? null}
+              actionBusy={stopMutating != null}
+              onArrive={() => {
+                void arriveCurrentStop().then((result) => {
+                  if (result.ignored) return;
+                  if (!result.ok && result.error) setStepError(result.error.message);
+                  else setStepError(null);
+                });
+              }}
+              onComplete={() => {
+                void completeCurrentStop().then((result) => {
+                  if (result.ignored) return;
+                  if (!result.ok && result.error) setStepError(result.error.message);
+                  else setStepError(null);
+                });
+              }}
+            />
+          ) : null}
+          {canManageOwnerVehicles && step !== 'completed' ? (
+            <Pressable
+              onPress={openVehiclePicker}
+              style={({ pressed }) => [
+                ownerVehicleRowStyles.row,
+                { borderColor: colors.borderSubtle, opacity: pressed ? 0.85 : 1 },
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel={
+                selectedOwnerVehicle ? 'Change vehicle for this trip' : 'Select vehicle for this trip'
+              }
+            >
+              <FontAwesome name="truck" size={14} color={colors.textMuted} />
+              <Text style={[ownerVehicleRowStyles.label, { color: colors.text }]} numberOfLines={1}>
+                {selectedOwnerVehicle
+                  ? ownerVehicleTitle(selectedOwnerVehicle)
+                  : 'Select vehicle for this trip'}
+              </Text>
+              <Text style={[ownerVehicleRowStyles.action, { color: FLOW_EMERALD }]}>
+                {selectedOwnerVehicle ? 'Change' : 'Select'}
+              </Text>
+            </Pressable>
+          ) : null}
+        </>
+      )}
 
       <Modal
         visible={vehiclePickerOpen}
@@ -2094,135 +2348,7 @@ export function DriverTripFlowCard({
         </View>
       </Modal>
 
-      {step !== 'completed' ? (
-        <View
-          style={[
-            styles.flowBody,
-            edgeToEdge || variant === 'page' ? styles.flowBodyFlushBottom : null,
-          ]}
-        >
-          {stepError ? (
-            <View style={[styles.errorWrap, { backgroundColor: Theme.negativeMuted, borderColor: Theme.negative }]}>
-              <FontAwesome name="exclamation-circle" size={12} color={Theme.negative} />
-              <Text style={[styles.errorText, { color: Theme.negative }]} numberOfLines={3}>
-                {stepError}
-              </Text>
-            </View>
-          ) : null}
-
-          <View style={styles.actionIconsRow}>
-            <TouchableOpacity
-              style={[styles.actionBtn, styles.actionBtnDisabled, { backgroundColor: Theme.surface, borderColor: Theme.border }]}
-              activeOpacity={0.8}
-              disabled
-              accessibilityLabel="Call (not available)"
-            >
-              <FontAwesome name="phone" size={15} color={Theme.textPrimaryDark} />
-              <Text style={[styles.actionBtnText, { color: Theme.textPrimaryDark }]}>Call</Text>
-            </TouchableOpacity>
-
-            <View style={styles.actionBtnWrap}>
-              <TouchableOpacity
-                style={[styles.actionBtn, { backgroundColor: Theme.surface, borderColor: Theme.border }]}
-                activeOpacity={0.8}
-                onPress={() => router.push(`/(driver)/chat?tripId=${encodeURIComponent(localTrip.id)}`)}
-                accessibilityLabel="Open trip messages"
-              >
-                <FontAwesome name="comment-o" size={15} color={Theme.textPrimaryDark} />
-                <Text style={[styles.actionBtnText, { color: Theme.textPrimaryDark }]}>Chat</Text>
-              </TouchableOpacity>
-              {tripChatUnread > 0 ? (
-                <View style={[styles.messageBadge, { backgroundColor: colors.emerald }]}>
-                  <Text style={styles.messageBadgeText}>{tripChatUnread > 99 ? '99+' : String(tripChatUnread)}</Text>
-                </View>
-              ) : null}
-            </View>
-
-            <TouchableOpacity
-              style={[styles.actionBtn, { backgroundColor: Theme.surface, borderColor: Theme.border }]}
-              activeOpacity={0.8}
-              onPress={step === 'reached' ? () => { void uploadPod(); } : () => { void uploadStagePhoto(); }}
-              disabled={stagePhotoUploading || podUploading}
-              accessibilityLabel={step === 'reached' ? 'Upload proof of delivery' : 'Send photo to trip chat'}
-            >
-              {stagePhotoUploading || podUploading ? (
-                <LoadingIndicator size="small" color={Theme.textPrimaryDark} />
-              ) : (
-                <FontAwesome name="camera" size={15} color={Theme.textPrimaryDark} />
-              )}
-              <Text style={[styles.actionBtnText, { color: Theme.textPrimaryDark }]}>Camera</Text>
-            </TouchableOpacity>
-          </View>
-
-          {step === 'accepted' ? (
-            <TouchableOpacity
-              style={[styles.primaryBtnWrap, stepLoading && styles.btnDisabled]}
-              onPress={confirmArrival}
-              disabled={stepLoading}
-              activeOpacity={0.88}
-            >
-              <LinearGradient
-                colors={[Theme.driverPrimary, Theme.driverEmerald]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 0 }}
-                style={styles.primaryGradient}
-              >
-                <View style={styles.primaryIconWell}>
-                  <FontAwesome name="check-circle" size={16} color={Theme.textOnPrimary} />
-                </View>
-                <Text style={styles.primaryBtnText}>{stepLoading ? 'Updating…' : 'Arrived at pickup'}</Text>
-              </LinearGradient>
-            </TouchableOpacity>
-          ) : null}
-
-          {step === 'pickup' || step === 'transit' ? (
-            <View style={styles.stageActionRow}>
-              <View style={styles.stageActionMain}>
-                {step === 'pickup' ? (
-                  <TouchableOpacity
-                    style={[styles.primaryBtnWrap, stepLoading && styles.btnDisabled]}
-                    onPress={handlePackageCollected}
-                    disabled={stepLoading}
-                    activeOpacity={0.88}
-                  >
-                    <LinearGradient
-                      colors={[Theme.driverPrimary, Theme.driverEmerald]}
-                      start={{ x: 0, y: 0 }}
-                      end={{ x: 1, y: 0 }}
-                      style={styles.primaryGradient}
-                    >
-                      <View style={styles.primaryIconWell}>
-                        <FontAwesome name="archive" size={16} color={Theme.textOnPrimary} />
-                      </View>
-                      <Text style={styles.primaryBtnText}>{stepLoading ? 'Updating…' : 'Package collected'}</Text>
-                    </LinearGradient>
-                  </TouchableOpacity>
-                ) : (
-                  <TouchableOpacity
-                    style={[styles.primaryBtnWrap, stepLoading && styles.btnDisabled]}
-                    onPress={confirmReached}
-                    disabled={stepLoading}
-                    activeOpacity={0.88}
-                  >
-                    <LinearGradient
-                      colors={[Theme.driverPrimary, Theme.driverEmerald]}
-                      start={{ x: 0, y: 0 }}
-                      end={{ x: 1, y: 0 }}
-                      style={styles.primaryGradient}
-                    >
-                      <View style={styles.primaryIconWell}>
-                        <FontAwesome name="map-marker" size={16} color={Theme.textOnPrimary} />
-                      </View>
-                      <Text style={styles.primaryBtnText}>{stepLoading ? 'Updating…' : 'Arrived at drop-off'}</Text>
-                    </LinearGradient>
-                  </TouchableOpacity>
-                )}
-              </View>
-              {revokeButton}
-            </View>
-          ) : null}
-        </View>
-      ) : null}
+      {stageActions}
 
       {step === 'lr' ? (
         <View style={styles.reachedBlock}>
@@ -2579,6 +2705,37 @@ const styles = StyleSheet.create({
     marginHorizontal: 0,
     marginBottom: 0,
   },
+  /** Full-page job surface — flush, fills home under the header. */
+  sheetPage: {
+    flex: 1,
+    alignSelf: 'stretch',
+    width: '100%',
+    borderTopLeftRadius: 0,
+    borderTopRightRadius: 0,
+    borderRadius: 0,
+    backgroundColor: Theme.surface,
+  },
+  pageMain: {
+    flex: 1,
+    minHeight: 0,
+  },
+  pageMainContent: {
+    flexGrow: 1,
+    paddingBottom: 4,
+  },
+  mascotWatermarkSlot: {
+    flexGrow: 1,
+    minHeight: 140,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 12,
+  },
+  mascotWatermark: {
+    width: 168,
+    height: 168,
+    opacity: 0.14,
+    backgroundColor: Theme.surface,
+  },
   /** Legacy — sheet chrome now lives on `sheet` for page/map mode too. */
   page: {
     marginHorizontal: 0,
@@ -2615,9 +2772,9 @@ const styles = StyleSheet.create({
     gap: 8,
     backgroundColor: Theme.surface,
   },
-  /** Keep CTA above the floating dock; 0 sat Arrived/Collect on the tab bar. */
+  /** Keep CTA above the floating dock on full-page / edge-to-edge jobs. */
   flowBodyFlushBottom: {
-    paddingBottom: 16,
+    paddingBottom: 28,
   },
   collapsedPeek: {
     overflow: 'hidden',

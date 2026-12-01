@@ -11,7 +11,7 @@ import {
   type ViewStyle,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ArrowLeft } from "lucide-react-native";
+import { ArrowLeft, X } from "lucide-react-native";
 
 import Theme from "@/constants/Theme";
 import Layout from "@/constants/Layout";
@@ -36,6 +36,9 @@ export interface FullPageWizardShellProps {
   stepTotal?: number;
   onBack: () => void;
   backLabel?: string;
+  /** When set, shows a Close (X) control in the header to dismiss the whole flow. */
+  onClose?: () => void;
+  closeLabel?: string;
   progress?: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
@@ -49,6 +52,12 @@ export interface FullPageWizardShellProps {
   contextPanel?: ReactNode;
   /** When true, use stepped wizard chrome on wide desktop (not enterprise multi-card grid). */
   steppedLayout?: boolean;
+  /**
+   * Lift content above the keyboard on Android too. The APK draws edge-to-edge,
+   * so Android no longer resizes the window for the keyboard. Opt-in so other
+   * flows using this shell are unchanged.
+   */
+  keyboardAvoidOnAndroid?: boolean;
 }
 
 type WizardBodyMode = "keypad" | "scrollFill" | "scroll" | "plain";
@@ -100,6 +109,8 @@ export function FullPageWizardShell({
   stepTotal,
   onBack,
   backLabel = "← Back",
+  onClose,
+  closeLabel = "Close",
   progress,
   children,
   footer,
@@ -108,6 +119,7 @@ export function FullPageWizardShell({
   insightPreset = "trip",
   contextPanel,
   steppedLayout = false,
+  keyboardAvoidOnAndroid = false,
 }: FullPageWizardShellProps) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -273,20 +285,40 @@ export function FullPageWizardShell({
             {title}
           </Text>
         </View>
-        {stepLabel ? (
-          <View style={styles.headerStepBadge}>
-            <Text
+        <View style={styles.headerRightCluster}>
+          {stepLabel ? (
+            <View style={styles.headerStepBadge}>
+              <Text
+                style={[
+                  styles.headerStepText,
+                  isMobileWizardLayout && styles.headerStepTextMobile,
+                ]}
+              >
+                {stepLabel}
+              </Text>
+            </View>
+          ) : onClose ? null : (
+            <View style={styles.headerStepBadgeSpacer} />
+          )}
+          {onClose ? (
+            <Pressable
               style={[
-                styles.headerStepText,
-                isMobileWizardLayout && styles.headerStepTextMobile,
+                styles.headerCloseBtn,
+                isMobileWizardLayout && styles.headerCloseBtnMobile,
               ]}
+              onPress={onClose}
+              accessibilityRole="button"
+              accessibilityLabel={closeLabel}
+              hitSlop={8}
             >
-              {stepLabel}
-            </Text>
-          </View>
-        ) : (
-          <View style={styles.headerStepBadgeSpacer} />
-        )}
+              <X
+                size={isMobileWizardLayout ? 16 : 18}
+                color={Theme.textPrimaryDark}
+                strokeWidth={2.5}
+              />
+            </Pressable>
+          ) : null}
+        </View>
       </View>
 
       {subtitle && !isKeypadStep ? (
@@ -324,7 +356,11 @@ export function FullPageWizardShell({
     <View style={styles.root}>
       <KeyboardAvoidingView
         style={styles.shellKeyboard}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        behavior={
+          Platform.OS === "ios" || (keyboardAvoidOnAndroid && Platform.OS === "android")
+            ? "padding"
+            : undefined
+        }
         enabled={Platform.OS !== "web"}
         keyboardVerticalOffset={Platform.OS === "ios" ? insets.top + 8 : 0}
       >

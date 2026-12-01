@@ -75,6 +75,26 @@ export function formatEtaFromRouteSeconds(seconds: number | null | undefined): s
   return m > 0 ? `${h} hr ${m} min` : `${h} hr`;
 }
 
+/**
+ * Rough ETA when the routing API has not returned yet.
+ * City approach ≈ 22 km/h; longer corridor legs ≈ 35 km/h.
+ */
+export function estimateEtaSecondsFromMeters(
+  meters: number | null | undefined,
+  opts?: { speedKmh?: number },
+): number | null {
+  if (meters == null || !Number.isFinite(meters) || meters < 0) return null;
+  const speedKmh =
+    opts?.speedKmh != null && Number.isFinite(opts.speedKmh) && opts.speedKmh > 0
+      ? opts.speedKmh
+      : meters < 25_000
+        ? 22
+        : 35;
+  const seconds = (meters / 1000 / speedKmh) * 3600;
+  if (!Number.isFinite(seconds) || seconds < 0) return null;
+  return Math.max(60, Math.round(seconds));
+}
+
 export function formatEtaArrivalClock(seconds: number | null | undefined): string | null {
   if (seconds == null || !Number.isFinite(seconds) || seconds < 0) return null;
   try {

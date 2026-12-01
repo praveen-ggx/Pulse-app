@@ -1,4 +1,7 @@
-import { applyDcoPartyTagToNotes } from "../dcoTripPartyTag.util";
+import {
+  applyDcoPartyTagToNotes,
+  applySelfAccountingMarkerToNotes,
+} from "../dcoTripPartyTag.util";
 import {
   MARKETPLACE_PARTY_ID,
   UNTAGGED_PARTY_ID,
@@ -136,13 +139,15 @@ describe("buildDriverPartyReceivables", () => {
       received: 2000,
       due: 6000,
     });
+    // Offline flow: no trip price is used. s1 counts only what was captured
+    // (4,000); s2 has nothing typed or captured, so it adds nothing.
     expect(rows[1]).toMatchObject({
       kind: "shipper",
       name: "Mohana Logistics",
       trips: 2,
-      billed: 12000,
+      billed: 4000,
       received: 4000,
-      due: 8000,
+      due: 0,
     });
   });
 
@@ -154,6 +159,7 @@ describe("buildDriverPartyReceivables", () => {
         name: "Marketplace",
         subtitle: "",
         trips: 1,
+        selfTrips: 0,
         billed: 100,
         received: 40,
         due: 60,
@@ -164,6 +170,7 @@ describe("buildDriverPartyReceivables", () => {
         name: "Shipper",
         subtitle: "",
         trips: 1,
+        selfTrips: 0,
         billed: 100,
         received: 60,
         due: 40,
@@ -210,7 +217,8 @@ describe("tripsForDriverParty", () => {
     const lines = tripsForDriverParty(trips, { s1: 2500 }, fleet, "shipper:c-1");
     expect(lines.map((l) => l.trip.id)).toEqual(["s1"]);
     expect(lines[0]?.received).toBe(2500);
-    expect(lines[0]?.due).toBe(7500);
+    // Offline flow: the trip price is never used — only typed/captured amounts.
+    expect(lines[0]?.due).toBe(0);
   });
 });
 
@@ -284,6 +292,178 @@ describe("tripReceivablePartyName", () => {
       { t1: "AMzg" },
     );
     expect(rows.map((r) => r.name)).toEqual(["ADANI GROUPS"]);
+  });
+
+  it("keeps Self accounting tips out of the main Trips count", () => {
+    // Existing operational offline tagged trip — must stay in Trips (no marker).
+    const op = trip({
+      id: "op-1",
+      source: "manual",
+      operating_mode: "DCO",
+      client_id: "c-ajio",
+      client_name: "Ajio",
+      client_price: 10000,
+      notes: applyDcoPartyTagToNotes(null, { id: "c-ajio", name: "Ajio", billed: 10000, entered: true }),
+    });
+    const self1 = trip({
+      id: "self-1",
+      source: "manual",
+      operating_mode: "DCO",
+      client_id: "c-ajio",
+      client_name: "Ajio",
+      client_price: 25000,
+      notes: applySelfAccountingMarkerToNotes(
+        applyDcoPartyTagToNotes(null, { id: "c-ajio", name: "Ajio", billed: 25000 }),
+      ),
+    });
+    const self2 = trip({
+      id: "self-2",
+      source: "manual",
+      operating_mode: "DCO",
+      client_id: "c-ajio",
+      client_name: "Ajio",
+      client_price: 5000,
+      notes: applySelfAccountingMarkerToNotes(
+        applyDcoPartyTagToNotes(null, { id: "c-ajio", name: "Ajio", billed: 5000 }),
+      ),
+    });
+    const rows = buildDriverPartyReceivables(
+      [op, self1, self2],
+      { "op-1": 0, "self-1": 0, "self-2": 0 },
+      () => false,
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      name: "Ajio",
+      trips: 1,
+      selfTrips: 2,
+      billed:
+        tripReceivableBilled(op) +
+        tripReceivableBilled(self1) +
+        tripReceivableBilled(self2),
+    });
+  });
+
+  it("coalesces NVIDIA / Ajio Self tips onto the same party row by name", () => {
+    const nvidiaOps = trip({
+      id: "nv-op",
+      source: "manual",
+      operating_mode: "DCO",
+      client_id: "11111111-1111-4111-8111-111111111111",
+      client_name: "NVIDIA",
+      client_price: 10000,
+      notes: applyDcoPartyTagToNotes(null, {
+        id: "11111111-1111-4111-8111-111111111111",
+        name: "NVIDIA",
+        billed: 10000,
+        entered: true,
+      }),
+    });
+    const nvidiaSelfA = trip({
+      id: "nv-self-a",
+      source: "manual",
+      operating_mode: "DCO",
+      client_name: "NVIDIA",
+      client_price: 25000,
+      notes: applySelfAccountingMarkerToNotes(
+        applyDcoPartyTagToNotes(null, {
+          id: "offline:nvidia",
+          name: "NVIDIA",
+          billed: 25000,
+        }),
+      ),
+    });
+    const nvidiaSelfB = trip({
+      id: "nv-self-b",
+      source: "manual",
+      operating_mode: "DCO",
+      client_name: "NVIDIA",
+      client_price: 2000,
+      notes: applySelfAccountingMarkerToNotes(
+        applyDcoPartyTagToNotes(null, {
+          id: "offline:nvidia-pending",
+          name: "NVIDIA",
+          billed: 2000,
+        }),
+      ),
+    });
+    const ajioOps = trip({
+      id: "aj-op",
+      source: "manual",
+      operating_mode: "DCO",
+      client_id: "22222222-2222-4222-8222-222222222222",
+      client_name: "Ajio",
+      client_price: 8000,
+      notes: applyDcoPartyTagToNotes(null, {
+        id: "22222222-2222-4222-8222-222222222222",
+        name: "Ajio",
+        billed: 8000,
+        entered: true,
+      }),
+    });
+    const ajioSelf = trip({
+      id: "aj-self",
+      source: "manual",
+      operating_mode: "DCO",
+      client_name: "Ajio",
+      client_price: 20000,
+      notes: applySelfAccountingMarkerToNotes(
+        applyDcoPartyTagToNotes(null, {
+          id: "offline:ajio",
+          name: "Ajio",
+          billed: 20000,
+        }),
+      ),
+    });
+
+    const rows = buildDriverPartyReceivables(
+      [nvidiaOps, nvidiaSelfA, nvidiaSelfB, ajioOps, ajioSelf],
+      {},
+      () => false,
+    );
+    expect(rows.map((r) => r.name).sort()).toEqual(["Ajio", "NVIDIA"]);
+    const nvidia = rows.find((r) => r.name === "NVIDIA");
+    const ajio = rows.find((r) => r.name === "Ajio");
+    expect(nvidia).toMatchObject({
+      trips: 1,
+      selfTrips: 2,
+      billed: 37000,
+    });
+    expect(ajio).toMatchObject({
+      trips: 1,
+      selfTrips: 1,
+      billed: 28000,
+    });
+    // Prefer UUID id so party detail deep-links stay stable.
+    expect(nvidia?.id).toBe("shipper:11111111-1111-4111-8111-111111111111");
+    expect(ajio?.id).toBe("shipper:22222222-2222-4222-8222-222222222222");
+
+    const nvidiaLines = tripsForDriverParty(
+      [nvidiaOps, nvidiaSelfA, nvidiaSelfB, ajioOps, ajioSelf],
+      {},
+      () => false,
+      nvidia!.id,
+      nvidia!.name,
+    );
+    expect(nvidiaLines.map((l) => l.trip.id).sort()).toEqual([
+      "nv-op",
+      "nv-self-a",
+      "nv-self-b",
+    ]);
+  });
+
+  it("does not treat tagged DCO offline trips as Self without the marker", () => {
+    const tagged = trip({
+      id: "op-dco",
+      source: "manual",
+      operating_mode: "DCO",
+      client_name: "Ajio",
+      client_price: 10000,
+      notes: applyDcoPartyTagToNotes(null, { id: "c-ajio", name: "Ajio", billed: 10000 }),
+    });
+    const rows = buildDriverPartyReceivables([tagged], { "op-dco": 0 }, () => false);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ trips: 1, selfTrips: 0 });
   });
 
   it("treats a notes party marker as tagged when client_id is blocked", () => {
@@ -403,14 +583,73 @@ describe("untagged offline AR", () => {
       () => false,
     );
     expect(rows.map((r) => r.id)).toEqual([UNTAGGED_PARTY_ID, "shipper:c-mid"]);
+    // Offline flow: no amount is calculated from the trip price.
     expect(rows[0]).toMatchObject({
       name: "Untagged",
       subtitle: "Tag a shipper or middleman",
       trips: 1,
-      billed: 25000,
-      due: 25000,
+      billed: 0,
+      due: 0,
     });
-    expect(rows[1]).toMatchObject({ name: "Middleman Co", trips: 1, billed: 10000 });
+    expect(rows[1]).toMatchObject({ name: "Middleman Co", trips: 1, billed: 0 });
+  });
+});
+
+describe("offline flow — driver-entered amount only", () => {
+  const notesWith = (billed: number, entered: boolean) =>
+    applyDcoPartyTagToNotes(null, { id: "c-9", name: "Ravi Traders", billed, entered });
+
+  it("uses the amount the driver typed when tagging", () => {
+    const [line] = tripsForDriverParty(
+      [trip({ id: "o1", source: "manual", client_price: 40000, notes: notesWith(1000, true) })],
+      {},
+      () => false,
+      "shipper:c-9",
+      "Ravi Traders",
+    );
+    expect(line).toMatchObject({ billed: 1000, received: 0, due: 1000 });
+  });
+
+  it("ignores an old app-suggested amount when nothing is captured", () => {
+    const [line] = tripsForDriverParty(
+      [trip({ id: "o2", source: "manual", client_price: 40000, notes: notesWith(4000, false) })],
+      {},
+      () => false,
+      "shipper:c-9",
+      "Ravi Traders",
+    );
+    expect(line).toMatchObject({ billed: 0, received: 0, due: 0 });
+  });
+
+  it("captured trip with an old app-filled amount shows no due", () => {
+    const [line] = tripsForDriverParty(
+      [trip({ id: "o3", source: "manual", client_price: 40000, notes: notesWith(2500, false) })],
+      { o3: 2000 },
+      () => false,
+      "shipper:c-9",
+      "Ravi Traders",
+    );
+    expect(line).toMatchObject({ billed: 2000, received: 2000, due: 0 });
+  });
+
+  it("partial capture against a driver-typed amount leaves the rest due", () => {
+    const [line] = tripsForDriverParty(
+      [trip({ id: "o4", source: "manual", notes: notesWith(1000, true) })],
+      { o4: 600 },
+      () => false,
+      "shipper:c-9",
+      "Ravi Traders",
+    );
+    expect(line).toMatchObject({ billed: 1000, received: 600, due: 400 });
+  });
+
+  it("does not change marketplace receivables", () => {
+    expect(
+      tripReceivableBilled(
+        trip({ id: "m9", source: "market_bid", operating_mode: "DCO", supplier_rate: 7000 }),
+        { lane: "marketplace", received: 0 },
+      ),
+    ).toBe(7000);
   });
 });
 

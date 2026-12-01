@@ -4,6 +4,7 @@
  * IA: My Account (ME) · Organization · Workspace settings · Operations · Products.
  * Language / Region live on My Account. Verification opens the existing KYC flow.
  */
+import { UserAvatar } from "@/components/Avatar";
 import { LoadingIndicator } from "@/components/LoadingIndicator";
 import {
   HUB_HEADER_GRADIENT,
@@ -18,10 +19,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import Layout from "@/constants/Layout";
 import Theme from "@/constants/Theme";
 import { useWebLayoutWidth } from "@/lib/useWebLayoutWidth";
-import {
-  DEFAULT_USER_2D_AVATAR_SEED,
-  getUser2DAvatarUriForSeed,
-} from "@/constants/UserAvatars";
+import { DEFAULT_USER_2D_AVATAR_SEED } from "@/constants/UserAvatars";
 import { useAuth } from "@/contexts/AuthContext";
 import { useViewerManagerDepartment } from "@/lib/queries/useOrgMembersQuery";
 import { useOrganization } from "@/contexts/OrganizationContext";
@@ -180,44 +178,14 @@ export function WorkspaceHubMenu({
     [setProductStatus],
   );
 
-  const [avatarUri, setAvatarUri] = useState<string | null>(null);
   const [orgLogoUri, setOrgLogoUri] = useState<string | null>(null);
   const [showSignOutConfirm, setShowSignOutConfirm] = useState(false);
   const [showCommerceConfirm, setShowCommerceConfirm] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
   const displayName = (profile?.full_name ?? profile?.displayName ?? "User").trim();
-  const firstName = displayName.split(/\s+/)[0] || displayName;
   const email = (user?.email ?? profile?.email ?? "").trim();
   const orgName = (currentOrganization?.name ?? profile?.company_name ?? "").trim();
-
-  useEffect(() => {
-    let mounted = true;
-    const resolve = async () => {
-      if (!profile) {
-        if (mounted) setAvatarUri(null);
-        return;
-      }
-      if (profile.avatar_url?.startsWith("http")) {
-        if (mounted) setAvatarUri(profile.avatar_url);
-        return;
-      }
-      if (profile.avatar_url?.trim()) {
-        const signed = await getSignedAvatarUrl(profile.avatar_url.trim());
-        if (mounted) setAvatarUri(signed);
-        return;
-      }
-      if (profile.avatar_seed?.trim()) {
-        if (mounted) setAvatarUri(getUser2DAvatarUriForSeed(profile.avatar_seed.trim()));
-        return;
-      }
-      if (mounted) setAvatarUri(getUser2DAvatarUriForSeed(DEFAULT_USER_2D_AVATAR_SEED));
-    };
-    void resolve();
-    return () => {
-      mounted = false;
-    };
-  }, [profile]);
 
   useEffect(() => {
     let mounted = true;
@@ -563,15 +531,15 @@ export function WorkspaceHubMenu({
           accessibilityRole="button"
           accessibilityLabel="Open my account"
         >
-          {avatarUri ? (
-            <Image source={{ uri: avatarUri }} style={hubStyles.footerAvatar} />
-          ) : (
-            <View style={hubStyles.footerAvatarFallback}>
-              <Text style={hubStyles.footerAvatarInitials}>
-                {firstName.slice(0, 2).toUpperCase()}
-              </Text>
-            </View>
-          )}
+          <UserAvatar
+            name={displayName}
+            avatarUrl={profile?.avatar_url ?? null}
+            avatarSeed={profile?.avatar_seed ?? DEFAULT_USER_2D_AVATAR_SEED}
+            context="personal"
+            size={34}
+            shape="rounded"
+            showBorder={false}
+          />
           <View style={hubStyles.footerText}>
             <Text style={hubStyles.footerName} numberOfLines={1}>
               {displayName}
@@ -681,13 +649,14 @@ export function WorkspaceHubMenu({
               accessibilityLabel="My account"
             >
               <View style={hubStyles.quickCircle}>
-                {avatarUri ? (
-                  <Image source={{ uri: avatarUri }} style={hubStyles.quickAvatar} />
-                ) : (
-                  <Text style={hubStyles.quickAvatarInitials}>
-                    {firstName.slice(0, 2).toUpperCase()}
-                  </Text>
-                )}
+                <UserAvatar
+                  name={displayName}
+                  avatarUrl={profile?.avatar_url ?? null}
+                  avatarSeed={profile?.avatar_seed ?? DEFAULT_USER_2D_AVATAR_SEED}
+                  context="personal"
+                  size={52}
+                  showBorder={false}
+                />
               </View>
               <Text style={hubStyles.quickLabel}>My Account</Text>
             </Pressable>

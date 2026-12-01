@@ -4,6 +4,7 @@
  * future-month targets, and Goals-linked carry-forward / KAM.
  */
 import Theme from "@/constants/Theme";
+import { partyPageChrome } from "@/features/party/components/partyProfilePageChrome";
 import {
   computeLaneBreakdown,
   computeLoadTypeBreakdown,
@@ -586,7 +587,6 @@ export function ClientProfilePerformanceSection({
     >
       <View style={styles.headingRow}>
         <View style={styles.headingLeft}>
-          <View style={styles.accent} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={[styles.heading, isCompact && styles.headingSm]}>
               Lane Performance
@@ -1271,15 +1271,9 @@ const styles = StyleSheet.create({
     backgroundColor: METRONIC.link,
     marginTop: 2,
   },
-  heading: {
-    fontSize: 9,
-    fontWeight: "700",
-    color: METRONIC.subtle,
-    textTransform: "uppercase",
-    letterSpacing: 0.6,
-  },
+  heading: partyPageChrome.sectionTitle,
   headingSm: { fontSize: 8, letterSpacing: 0.5 },
-  hint: { marginTop: 2, fontSize: 10, fontWeight: "500", color: METRONIC.muted },
+  hint: { ...partyPageChrome.hint, marginTop: 2 },
   hintSm: { fontSize: 9 },
   saving: { fontSize: 10, fontWeight: "600", color: METRONIC.link },
   chipRow: {
@@ -1365,10 +1359,7 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     flexBasis: "22%",
     minWidth: 72,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: METRONIC.border,
-    backgroundColor: Theme.cardWhite,
+    ...partyPageChrome.card,
     paddingHorizontal: 8,
     paddingVertical: 8,
   },
@@ -1380,19 +1371,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 7,
     paddingVertical: 6,
   },
-  kpiLabel: {
-    fontSize: 8,
-    fontWeight: "700",
-    color: METRONIC.muted,
-    textTransform: "uppercase",
-    letterSpacing: 0.4,
-  },
+  kpiLabel: partyPageChrome.label,
   kpiLabelSm: { fontSize: 7, letterSpacing: 0.3 },
   kpiValue: {
     marginTop: 3,
-    fontSize: 14,
-    fontWeight: "800",
-    color: METRONIC.text,
+    ...partyPageChrome.value,
     fontVariant: ["tabular-nums"],
   },
   kpiValueSm: { fontSize: 12, marginTop: 2 },
@@ -1401,10 +1384,7 @@ const styles = StyleSheet.create({
   chartsStack: { width: "100%", gap: 10 },
   chartsStackSm: { gap: 8 },
   card: {
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: METRONIC.border,
-    backgroundColor: Theme.cardWhite,
+    ...partyPageChrome.card,
     padding: 12,
     gap: 6,
     width: "100%",
@@ -1422,17 +1402,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   cardHeadCopy: { flex: 1, minWidth: 0, gap: 2 },
-  cardTitle: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: METRONIC.text,
-  },
-  cardTitleSm: { fontSize: 11 },
-  cardSub: {
-    fontSize: 10,
-    fontWeight: "500",
-    color: METRONIC.muted,
-  },
+  cardTitle: partyPageChrome.name,
+  cardTitleSm: { ...partyPageChrome.name, fontSize: 11 },
+  cardSub: partyPageChrome.hint,
   cardSubSm: { fontSize: 9 },
   clearTiny: {
     paddingHorizontal: 8,

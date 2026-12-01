@@ -150,9 +150,20 @@ export const hubListCardStyles = StyleSheet.create({
       boxShadow: "0 0 20px 0 rgba(76, 87, 125, 0.05)",
     } as object),
   },
+  directoryTileCompact: {
+    gap: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 8,
+    borderRadius: 12,
+    justifyContent: "flex-start",
+  },
   directoryAvatarCol: {
     width: 56,
     height: 56,
+  },
+  directoryAvatarColCompact: {
+    width: 40,
+    height: 40,
   },
   directoryAvatarWrap: {
     width: 56,
@@ -160,6 +171,10 @@ export const hubListCardStyles = StyleSheet.create({
     position: "relative",
     alignItems: "center",
     justifyContent: "center",
+  },
+  directoryAvatarWrapCompact: {
+    width: 40,
+    height: 40,
   },
   directoryOnlineDot: {
     position: "absolute",
@@ -191,6 +206,11 @@ export const hubListCardStyles = StyleSheet.create({
     letterSpacing: -0.15,
     textAlign: "center",
   },
+  directoryNameCompact: {
+    fontSize: 11,
+    lineHeight: 14,
+    fontWeight: "600",
+  },
   directoryHandle: {
     fontSize: 11,
     lineHeight: 14,
@@ -198,6 +218,10 @@ export const hubListCardStyles = StyleSheet.create({
     color: "#A1A5B7",
     textAlign: "center",
     width: "100%",
+  },
+  directoryHandleCompact: {
+    fontSize: 10,
+    lineHeight: 12,
   },
   chatHubAvatarWrap: {
     position: "relative",

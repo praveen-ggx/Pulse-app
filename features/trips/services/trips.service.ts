@@ -19,6 +19,11 @@ import {
     shouldTableScanTripsForOrg,
     tripsForOrgRpcArgs,
 } from "@/features/trips/utils/tripOrgFetch.util";
+import {
+    ONGOING_TRIP_TERMINAL_STATUSES,
+    activeTripBusyUpdatedAfterIso,
+    isTripActivelyWorking,
+} from "@/features/trips/utils/activeTripBusy.util";
 import { shouldMarkAssignedOnFirstAssign } from "@/features/trips/utils/tripReassign.util";
 import { TRIP_REASSIGN_STALE_ERROR } from "@/features/trips/utils/tripReassignConflict.util";
 import {
@@ -1569,12 +1574,17 @@ async function getTripsByDriverIdsFromTripsTable(
  * load falls back to its own rows when the org filter would leave it empty, and
  * a driver never ends up with fewer loads than before — only fewer duplicates.
  */
+function isSelfAccountingNotes(notes: string | null | undefined): boolean {
+  return /<!--pulse-self-accounting:1-->/.test(String(notes ?? ""));
+}
+
 function dedupeDriverTripsForDriverOrgs<
   T extends {
     organization_id?: string | null;
     source?: string | null;
     indent_id?: string | null;
     source_indent_id?: string | null;
+    notes?: string | null;
   },
 >(rows: T[], driverOrgIds: Set<string>): T[] {
   const isOwnOrg = (r: T): boolean => {
@@ -1591,8 +1601,9 @@ function dedupeDriverTripsForDriverOrgs<
   for (const row of rows) {
     const loadKey = String(row.source_indent_id ?? row.indent_id ?? "").trim();
     if (loadKey === "") {
-      // Standalone trip (manual/local). Only the org filter applies.
-      if (isOwnOrg(row)) kept.add(row);
+      // Standalone trip (manual/local). Own-org rows stay. Wallet Add trip
+      // Self tips live on the DCO Self workspace (foreign org) — keep them.
+      if (isOwnOrg(row) || isSelfAccountingNotes(row.notes)) kept.add(row);
       continue;
     }
     const bucket = byLoad.get(loadKey);
@@ -1793,6 +1804,16 @@ export interface CreateTripData {
   driver_commission_percent?: number | null;
   /** Driver's per-km rate. Used only when commission_percent is absent. */
   driver_commission_per_km?: number | null;
+  /**
+   * Defaults to FLEET. Set DCO for Self offline / Marketplace DCO work so
+   * enforce_dco_not_assigned_fleet_trip does not treat the driver as an employee.
+   */
+  operating_mode?: "FLEET" | "DCO" | null;
+  /**
+   * Required when operating_mode is DCO (`trips_dco_consistency_check`).
+   * Must be null for FLEET. Mutually exclusive with supplier_id.
+   */
+  dco_payee_id?: string | null;
 }
 
 type PostgrestLikeError = {
@@ -1843,15 +1864,9 @@ async function ensurePublicUserRecord(userId?: string | null): Promise<void> {
   }
 }
 
-const ONGOING_TRIP_TERMINAL_STATUSES = [
-  "completed",
-  "cancelled",
-  "done",
-  "delivered",
-] as const;
-
 /**
- * Any trip for this driver that is not in a terminal status counts as blocking further assignment.
+ * Fresh trip where this driver is actually working (started / in-progress).
+ * Parked `assigned`/`draft` do not block. Soft-deleted and stale rows ignored.
  * excludeTripId skips the trip being edited so reassignment/unassign workflows keep working.
  */
 export async function getDriverOngoingTrip(
@@ -1864,8 +1879,10 @@ export async function getDriverOngoingTrip(
   let q = supabase()
     .from("trips")
     // Keep this select compatible with DBs that do not expose display_trip_id yet.
-    .select("id, trip_number, trip_code, status, started_at")
+    .select("id, trip_number, trip_code, status, started_at, updated_at")
     .eq("driver_id", driverId)
+    .is("deleted_at", null)
+    .gte("updated_at", activeTripBusyUpdatedAfterIso())
     .not("status", "in", `("${ONGOING_TRIP_TERMINAL_STATUSES.join('","')}")`)
     .order("updated_at", { ascending: false })
     .limit(20);
@@ -1876,14 +1893,14 @@ export async function getDriverOngoingTrip(
   if (error) return { error: new Error(error.message), trip: null };
   const rows = (data ?? []) as Pick<
     TripRow,
-    "id" | "trip_number" | "trip_code" | "status" | "started_at"
+    "id" | "trip_number" | "trip_code" | "status" | "started_at" | "updated_at"
   >[];
-  // Single-active-trip rule: any non-terminal trip blocks a new assignment immediately.
-  return { error: null, trip: rows[0] ?? null };
+  const busy = rows.find((row) => isTripActivelyWorking(row)) ?? null;
+  return { error: null, trip: busy };
 }
 
 /**
- * First non-terminal trip for this driver (includes `assigned`, `draft`, etc.).
+ * First fresh non-terminal trip for this driver (includes `assigned`, `draft`, etc.).
  * Used for create-trip preflight: dispatcher should not assign a number that already
  * has an open trip, even if the driver has not started it yet.
  */
@@ -1898,6 +1915,8 @@ async function getDriverAnyOpenTrip(
     .from("trips")
     .select("id, trip_number, trip_code, status, started_at")
     .eq("driver_id", driverId)
+    .is("deleted_at", null)
+    .gte("updated_at", activeTripBusyUpdatedAfterIso())
     .not("status", "in", `("${ONGOING_TRIP_TERMINAL_STATUSES.join('","')}")`)
     .order("updated_at", { ascending: false })
     .limit(20);
@@ -1913,7 +1932,7 @@ async function getDriverAnyOpenTrip(
   return { error: null, trip: rows[0] ?? null };
 }
 
-/** Same terminal rule as {@link getDriverOngoingTrip}, for roster vehicle UUIDs. */
+/** Same busy rule as {@link getDriverOngoingTrip}, for roster vehicle UUIDs. */
 export async function getVehicleOngoingTrip(
   vehicleId: string,
   excludeTripId?: string,
@@ -1923,8 +1942,10 @@ export async function getVehicleOngoingTrip(
 }> {
   let q = supabase()
     .from("trips")
-    .select("id, trip_number, trip_code, trip_operational_code")
+    .select("id, trip_number, trip_code, trip_operational_code, status, started_at")
     .eq("vehicle_id", vehicleId)
+    .is("deleted_at", null)
+    .gte("updated_at", activeTripBusyUpdatedAfterIso())
     .not("status", "in", `("${ONGOING_TRIP_TERMINAL_STATUSES.join('","')}")`)
     .order("updated_at", { ascending: false })
     .limit(10);
@@ -1935,9 +1956,10 @@ export async function getVehicleOngoingTrip(
   if (error) return { error: new Error(error.message), trip: null };
   const rows = (data ?? []) as Pick<
     TripRow,
-    "id" | "trip_number" | "trip_code" | "trip_operational_code"
+    "id" | "trip_number" | "trip_code" | "trip_operational_code" | "status" | "started_at"
   >[];
-  return { error: null, trip: rows[0] ?? null };
+  const busy = rows.find((row) => isTripActivelyWorking(row)) ?? null;
+  return { error: null, trip: busy };
 }
 
 const COMPLETED_TRIP_STATUSES = ["completed", "delivered", "done"] as const;
@@ -2276,6 +2298,8 @@ export async function getActiveTripAssignmentIds(orgId: string): Promise<{
     .from("trips")
     .select("driver_id, vehicle_id")
     .eq("organization_id", orgId)
+    .is("deleted_at", null)
+    .gte("updated_at", activeTripBusyUpdatedAfterIso())
     .not("status", "in", `("${ONGOING_TRIP_TERMINAL_STATUSES.join('","')}")`);
   if (error) {
     return { error: new Error(error.message), driverIds: [], vehicleIds: [] };
@@ -2533,8 +2557,10 @@ export async function getDriverAvailabilityByPhoneGlobal(
   const terminal = ONGOING_TRIP_TERMINAL_STATUSES.join('","');
   let q = supabase()
     .from("trips")
-    .select("id, trip_number, trip_code, status, started_at, driver_id")
+    .select("id, trip_number, trip_code, status, started_at, driver_id, updated_at")
     .in("driver_id", matchingDriverIds)
+    .is("deleted_at", null)
+    .gte("updated_at", activeTripBusyUpdatedAfterIso())
     .not("status", "in", `("${terminal}")`)
     .order("updated_at", { ascending: false })
     .limit(25);
@@ -2554,23 +2580,13 @@ export async function getDriverAvailabilityByPhoneGlobal(
   }
 
   const rows = (tripRows ?? []) as Array<
-    Pick<TripRow, "id" | "trip_number" | "trip_code" | "status" | "started_at"> & {
+    Pick<TripRow, "id" | "trip_number" | "trip_code" | "status" | "started_at" | "updated_at"> & {
       driver_id?: string | null;
     }
   >;
   const busyTrip = opts?.anyOpenTripBlocks
     ? rows[0] ?? null
-    : rows.find((row) => {
-        const status = String(row.status ?? "")
-          .trim()
-          .toLowerCase();
-        const isAcceptedStatus =
-          status === "in_progress" ||
-          status === "in_transit" ||
-          status === "picked_up" ||
-          status === "at_drop";
-        return isAcceptedStatus || row.started_at != null;
-      }) ?? null;
+    : rows.find((row) => isTripActivelyWorking(row)) ?? null;
 
   return {
     error: null,
@@ -2978,7 +2994,9 @@ async function insertTripRow(
     load_tons: loadTons,
     load_type: (data.load_type ?? "").trim() || null,
     advance_paid: advancePaid,
-    supplier_id: normalizedSupplierId,
+    // DCO rows must keep supplier_id null (trips_dco_consistency_check).
+    supplier_id:
+      data.operating_mode === "DCO" ? null : normalizedSupplierId,
     // Not all DBs have trips.supplier_name; resolve name via supplier_id + suppliers / views.
     trip_payout_mode: inferredTripPayoutMode,
     driver_id: normalizedDriverId,
@@ -2987,6 +3005,13 @@ async function insertTripRow(
     // First assigner = creator when a driver is attached at create time.
     ...(normalizedDriverId && creatorUserId
       ? { assigned_by_user_id: creatorUserId }
+      : {}),
+    ...(data.operating_mode === "DCO" || data.operating_mode === "FLEET"
+      ? { operating_mode: data.operating_mode }
+      : {}),
+    ...(data.operating_mode === "DCO" &&
+    normalizeNullableUuid(data.dco_payee_id)
+      ? { dco_payee_id: normalizeNullableUuid(data.dco_payee_id) }
       : {}),
   };
   let { data: row, error } = await supabase()
@@ -3585,7 +3610,7 @@ export async function assignTripDriverByPhone(
   const { error: availabilityError, result: availability } =
     await getDriverAvailabilityByPhoneGlobal(normalized, {
       excludeTripId: tripId,
-      anyOpenTripBlocks: true,
+      anyOpenTripBlocks: false,
       requireAuthoritativeRpc: true,
     });
   if (availabilityError) {
@@ -3672,14 +3697,14 @@ export async function assignAggregateTripDriverByPhone(
   const { error: availabilityError, result: availability } =
     await getDriverAvailabilityByPhoneGlobal(normalized, {
       excludeTripId: tripId,
-      anyOpenTripBlocks: true,
+      anyOpenTripBlocks: false,
       requireAuthoritativeRpc: true,
     });
   if (availabilityError) return { error: availabilityError, trip: null, driverLinked: false };
   if (availability.isBusy) {
     return {
       error: new Error(
-        `Driver is already assigned to ${availability.ongoingTripLabel ?? "another ongoing trip"}. Complete or unassign that trip first.`,
+        `Driver is already working ${availability.ongoingTripLabel ?? "another trip"}. Finish or unassign that trip first.`,
       ),
       trip: null,
       driverLinked: false,
@@ -4575,6 +4600,8 @@ export async function getActiveDriverAssignments(
     .select("id, driver_id, trip_number, trip_code, trip_operational_code, status")
     .eq("organization_id", orgId)
     .not("driver_id", "is", null)
+    .is("deleted_at", null)
+    .gte("updated_at", activeTripBusyUpdatedAfterIso())
     .not("status", "in", `("${ONGOING_TRIP_TERMINAL_STATUSES.join('","')}")`)
     .limit(500);
   if (excludeTripId != null && excludeTripId.trim() !== "") {
@@ -4638,6 +4665,8 @@ export async function getActiveVehicleAssignments(
     .select("id, vehicle_id, trip_number, trip_code, trip_operational_code")
     .eq("organization_id", orgId)
     .not("vehicle_id", "is", null)
+    .is("deleted_at", null)
+    .gte("updated_at", activeTripBusyUpdatedAfterIso())
     .not("status", "in", `("${ONGOING_TRIP_TERMINAL_STATUSES.join('","')}")`)
     .limit(500);
   if (excludeTripId != null && excludeTripId.trim() !== "") {

@@ -17,9 +17,16 @@ import {
   type PartyRoleLabel,
 } from "@/lib/partyEntityAccent";
 import type { PartyEntityType } from "@/lib/partyAvatarDisplay";
-import { MapPin, Phone, Verified } from "lucide-react-native";
+import { Camera, MapPin, Phone, Verified } from "lucide-react-native";
 import type { ReactNode } from "react";
-import { Pressable, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import {
+  ActivityIndicator,
+  Pressable,
+  Text,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from "react-native";
 
 export type NetworkProfileInviteHeroProps = {
   name: string;
@@ -40,11 +47,16 @@ export type NetworkProfileInviteHeroProps = {
   metaChips?: { label: string }[];
   phone?: string | null;
   onPressPhone?: () => void;
+  /** Offline parties: tap avatar to update logo. */
+  onAvatarPress?: () => void;
+  avatarUploading?: boolean;
   avatarSize?: number;
   style?: StyleProp<ViewStyle>;
   footer?: ReactNode;
   /** Narrow phones — tighter cover, type, and stat band. */
   compact?: boolean;
+  /** Sits in the cover row with the role badge and platform pill. */
+  headerLeading?: ReactNode;
 };
 
 function roleToEntityType(role: PartyRoleLabel): PartyEntityType {
@@ -71,10 +83,13 @@ export function NetworkProfileInviteHero({
   metaChips,
   phone,
   onPressPhone,
+  onAvatarPress,
+  avatarUploading = false,
   avatarSize = 96,
   style,
   footer,
   compact = false,
+  headerLeading,
 }: NetworkProfileInviteHeroProps) {
   const accent = partyAccentFromConnectionRole(roleLabel);
   const resolvedEntity = entityType ?? roleToEntityType(roleLabel);
@@ -100,10 +115,16 @@ export function NetworkProfileInviteHero({
         <View style={s.coverOrbSmall} />
         <View style={s.coverPlane} />
         <View style={s.cardHeader}>
-          <View style={s.roleBadge}>
-            <Text style={[s.roleBadgeText, compact && compactS.roleBadgeText]}>
-              ROLE {roleLabel}
-            </Text>
+          <View style={s.cardHeaderLead}>
+            {headerLeading}
+            <View style={s.roleBadge}>
+              <Text
+                style={[s.roleBadgeText, compact && compactS.roleBadgeText]}
+                numberOfLines={1}
+              >
+                ROLE {roleLabel}
+              </Text>
+            </View>
           </View>
           <View style={[s.statusPill, linkLive && s.statusPillLive]}>
             <Text style={[s.statusPillText, compact && compactS.statusPillText]}>
@@ -116,17 +137,42 @@ export function NetworkProfileInviteHero({
       <View style={[s.inviteBody, compact && compactS.inviteBody]}>
         <View style={[s.avatarLift, compact && compactS.avatarLift]}>
           <View style={{ position: "relative", alignItems: "center" }}>
-            <PartyEntityAvatarGlow accent={accent} size={resolvedAvatarSize}>
-              <PartyAvatar
-                name={name}
-                avatarUrl={avatarUrl}
-                avatarSeed={avatarSeed}
-                entityType={resolvedEntity}
-                size={resolvedAvatarSize}
-                borderStyle={{ borderWidth: 0 }}
-                style={{ borderWidth: 0 }}
-              />
-            </PartyEntityAvatarGlow>
+            <Pressable
+              onPress={onAvatarPress}
+              disabled={!onAvatarPress || avatarUploading}
+              accessibilityRole={onAvatarPress ? "button" : undefined}
+              accessibilityLabel={
+                onAvatarPress ? `Update ${name} logo` : undefined
+              }
+              style={({ pressed }) => [
+                pressed && onAvatarPress ? { opacity: 0.9 } : null,
+              ]}
+            >
+              <PartyEntityAvatarGlow accent={accent} size={resolvedAvatarSize}>
+                <PartyAvatar
+                  name={name}
+                  avatarUrl={avatarUrl}
+                  avatarSeed={avatarSeed}
+                  entityType={resolvedEntity}
+                  size={resolvedAvatarSize}
+                  borderStyle={{ borderWidth: 0 }}
+                  style={{ borderWidth: 0 }}
+                />
+              </PartyEntityAvatarGlow>
+              {onAvatarPress ? (
+                <View style={s.avatarCameraBadge} pointerEvents="none">
+                  {avatarUploading ? (
+                    <ActivityIndicator size="small" color={Theme.textOnPrimary} />
+                  ) : (
+                    <Camera
+                      size={compact ? 10 : 11}
+                      color={Theme.textOnPrimary}
+                      strokeWidth={2.4}
+                    />
+                  )}
+                </View>
+              ) : null}
+            </Pressable>
             {isKycVerified ? (
               <View style={s.verifiedDot} pointerEvents="none">
                 <Verified size={10} color={Theme.textOnPrimary} strokeWidth={2.6} />

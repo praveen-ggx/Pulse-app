@@ -3,6 +3,7 @@
  * Lane-level margin contribution + asset vs supplier operated mix.
  */
 import Theme from "@/constants/Theme";
+import { partyPageChrome } from "@/features/party/components/partyProfilePageChrome";
 import {
   computeLaneMarginContribution,
   computeOpModelMarginContribution,
@@ -324,7 +325,6 @@ export function ClientProfileMarginAnalysisSection({
       onLayout={(e) => setContainerWidth(e.nativeEvent.layout.width)}
     >
       <View style={styles.headingRow}>
-        <View style={styles.accent} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={[styles.heading, isCompact && styles.headingSm]}>
             Margin Analysis
@@ -697,15 +697,9 @@ const styles = StyleSheet.create({
     borderRadius: 2,
     backgroundColor: Theme.textPrimaryDark,
   },
-  heading: {
-    fontSize: 15,
-    fontWeight: "800",
-    color: Theme.textPrimaryDark,
-    textTransform: "uppercase",
-    letterSpacing: 0.4,
-  },
-  headingSm: { fontSize: 13 },
-  hint: { fontSize: 11, fontWeight: "500", color: Theme.textMuted, marginTop: 2 },
+  heading: partyPageChrome.sectionTitle,
+  headingSm: { ...partyPageChrome.sectionTitle, fontSize: 7 },
+  hint: { ...partyPageChrome.hint, marginTop: 2 },
   hintSm: { fontSize: 10 },
   chipRow: {
     flexDirection: "row",
@@ -738,27 +732,15 @@ const styles = StyleSheet.create({
   kpiCard: {
     flex: 1,
     minWidth: 0,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: Theme.borderInput,
-    backgroundColor: Theme.cardWhite,
+    ...partyPageChrome.card,
     paddingHorizontal: 10,
     paddingVertical: 10,
   },
   kpiCardCompact: { minWidth: "47%", flexGrow: 1 },
-  kpiLabel: {
-    fontSize: 9,
-    fontWeight: "800",
-    color: Theme.textMuted,
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-    marginBottom: 4,
-  },
+  kpiLabel: { ...partyPageChrome.label, marginBottom: 4 },
   kpiLabelSm: { fontSize: 8 },
   kpiValue: {
-    fontSize: 16,
-    fontWeight: "800",
-    color: Theme.textPrimaryDark,
+    ...partyPageChrome.value,
     fontVariant: ["tabular-nums"],
   },
   kpiValueSm: { fontSize: 14 },
@@ -774,25 +756,13 @@ const styles = StyleSheet.create({
   gridCard: { flex: 1, minWidth: 0 },
   gridCardFull: { width: "100%" },
   card: {
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: Theme.borderInput,
-    backgroundColor: Theme.cardWhite,
+    ...partyPageChrome.card,
     padding: 12,
     gap: 8,
   },
-  cardTitle: {
-    fontSize: 12,
-    fontWeight: "800",
-    color: Theme.textPrimaryDark,
-  },
-  cardSub: {
-    fontSize: 10,
-    fontWeight: "600",
-    color: Theme.textMuted,
-    marginTop: -4,
-  },
-  empty: { fontSize: 12, fontWeight: "600", color: Theme.textMuted, paddingVertical: 8 },
+  cardTitle: partyPageChrome.name,
+  cardSub: { ...partyPageChrome.hint, marginTop: -4 },
+  empty: { ...partyPageChrome.empty, paddingVertical: 8 },
   opRow: {
     flexDirection: "row",
     alignItems: "center",

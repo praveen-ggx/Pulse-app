@@ -11,3 +11,4 @@
 - Local behaviour test: 36 checks pass, 12 fail without the hardening migration.
 - Compliance trip detail no longer reloads its ~10 requests on every window focus (still reloads on open and manual refresh); cuts database load bursts. Prod effect not yet measured.
 - Deliberately unchanged: members may still set any actor/event type for their own party org (pre-existing; callers pass approvers and system actors).
+- Google login photos are shown as-is instead of being signed as storage paths (stopped 2 × 400 per Google avatar in prod storage logs).

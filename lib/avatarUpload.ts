@@ -654,6 +654,18 @@ export async function getSignedAvatarUrl(path: string): Promise<string | null> {
   // Org logos live in the PUBLIC S3 `org-assets` bucket. Never sign them.
   const orgLogoUrl = resolveOrgLogoPublicUrl(cacheKey);
   if (orgLogoUrl) return orgLogoUrl;
+  // Full URLs: sign only our own avatar-bucket URLs; external ones (e.g. Google
+  // OAuth photos) are displayable as-is and are never storage object keys.
+  if (cacheKey.startsWith('http://') || cacheKey.startsWith('https://')) {
+    const storageRef = extractPathFromStorageUrl(cacheKey);
+    if (
+      storageRef &&
+      (storageRef.bucket === AVATAR_BUCKET || storageRef.bucket === LEGACY_AVATAR_BUCKET)
+    ) {
+      return getSignedAvatarUrl(storageRef.path);
+    }
+    return cacheKey;
+  }
   // Breaker open: fall back to initials rather than re-probing Storage.
   if (Date.now() < signBreakerOpenUntil) return null;
 

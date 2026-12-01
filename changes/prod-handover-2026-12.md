@@ -51,3 +51,36 @@ Newest at the bottom. One entry per change.
 
 - Adds `20271201060838` (already applied on prod) and the release-set files, so `V1.0.1` matches prod's migration history.
 - Code and docs only. Nothing to apply.
+
+## 4. Findings, no change made (2026-12-01)
+
+### Vehicle document 400s are not missing files
+- **What looks wrong:** prod logs show storage 400s for 4 vehicle documents.
+- **What actually happened:** all 4 were rejected or deleted in the app on purpose. Both vehicles now have verified RC and insurance. **Ops has nothing to re-upload.**
+- All 4 are in org GOGOVAN INDIA PVT LTD (`5b471ecb-fbfb-470e-95cf-525d789c761a`).
+
+| Vehicle | Trip | File | What happened |
+|---|---|---|---|
+| TN39DL7878 (`56327f2b-…`) | TRP003013 (`4d3f665d-…`) | `insurance_1a207254dd7-…jpg` | Rejected by Vaishnave ("Wrong vehicle Insurance copy"), deleted by Sanjay 24 Nov |
+| TN39DL7878 | TRP003013 | `rc_1a20c55ddad-…jpeg` | Deleted by Sanjay 24 Nov (replaced) |
+| TN39DL7878 | TRP003013 | `insurance_1a20c57f8cd-…jpeg` | Rejected by Vaishnave, deleted by Sanjay 27 Nov |
+| TS02UC5553 (`bbb78259-…`) | TRP003453 (`1d8036e4-…`) | `insurance_1a22bca21b9-…jpeg` | Deleted by Rithwik Anand 30 Nov |
+
+- **Cause:** the compliance Activity history (`features/tripCompliance/utils/complianceCardActivity.util.ts`) builds a preview from `document_audit_log.metadata.storage_path`, including deleted documents.
+  - The file is gone, so each view gives 2–4 storage 400s (`compliance-documents` first, then the `vehicle-documents` fallback).
+  - It's harmless: just a missing thumbnail.
+- **Possible fix (not done):** skip the preview for deleted documents and show "File deleted". Low priority.
+
+### Prod migration history: 4 versions with no file in `V1.0.1`
+- `20261126125552`, `20261126125602`, `20261126125606`, `20261126125607`: your 26 Nov chat-permission changes, applied directly at the time.
+- Their files exist in the repo under `20271127101323`, `20271127101430`, `20271127101645`, `20271127115230`.
+- Nothing is broken. Just don't re-apply the `20271127…` files, and tidy up when convenient.
+
+### Intermittent slow requests
+- Since at least 05:40 UTC on 1 Dec, prod has short stalls where unrelated requests all wait ~7 s or ~14 s at once. That usually points to waiting for a database connection.
+- This started **before** the 1 Dec apply. Cause unknown; not investigated yet.
+- Between 05:30 and 05:45 UTC there was also ~10× normal traffic. Source unknown.
+
+### Netlify
+- Production publishing was **locked** on deploy `V1.0.1@21f7c79` (avatar fix) while checking.
+- If it's still locked when you're back, unlock it ("Unlock to start auto publishing") or later merges won't go live.

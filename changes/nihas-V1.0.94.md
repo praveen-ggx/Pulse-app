@@ -8,3 +8,4 @@
 - Daily-sales and loading channel migrations held: their 8 AM job never runs and margin would be visible to every member.
 - Checked: all 14 functions after the set match preprod on a schema-only copy of prod; prod dry-run lists exactly 11; pinning test 6/6.
 - Release set file supabase/release-sets/prod-2026-12-01.versions and its pinning test added (apply only via db:push-set after owner GO).
+- Preprod parity set preprod-2026-12-01-reassert (the reassert only; no-op on preprod).

@@ -74,6 +74,12 @@ describe("prod-2026-12-01 release set", () => {
     }
   });
 
+  it("preprod parity set holds only the reassert, pinned to the same file", () => {
+    const pre = parse(path.join(sets, "preprod-2026-12-01-reassert.versions"));
+    expect(pre.versions).toEqual(["20271201060838"]);
+    expect(pre.sums.get("20271201060838")).toEqual(sums.get("20271201060838"));
+  });
+
   it("pins every migration file by SHA-256", () => {
     const all = fs.readdirSync(migrations);
     for (const version of versions) {

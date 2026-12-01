@@ -1,0 +1,40 @@
+# Prod 2026-12-01: database functions that prod's app code (1553cd4db) already calls.
+# Prod edge_logs 2026-12-01 showed 404 on 6 of them: driver_save_offline_trip_notes,
+# preview_standing_lane_bids, list_marketplace_lane_bootstrap,
+# list_trips_where_org_is_supplier_keyset, list_compliance_ops_pipeline_keyset
+# (the app falls back for the two keyset lists).
+# 1. driver offline trip book (offline trip notes)
+# 2-8. the whole marketplace-lane-rate set, all seven in order (see that file; never a subset)
+# 9. supplier trips keyset   10. compliance ops pipeline keyset + hub tiles
+# 11. reassert: puts standing_lane_key (search_path hardening, 20271114185200) and
+#     hub_tile_match (Unassigned excludes cancelled, 20271124132234) back to what is live today.
+# All 10 source migrations are already on preprod; every function body after this set
+# matches preprod (checked 2026-12-01 on a schema-only copy of prod).
+# Deliberately NOT shipped: 20271128104600_daily_sales_channel_and_report,
+# 20271128112100_trip_chat_platform_conversation_storage, 20271128134500_ops_loading_channel,
+# 20271128141000_daily_sales_region_from_client_hub (held: cron job never runs, margin visibility).
+# Already on prod under other version numbers (applied 26 Nov), so not in this set:
+# chat_rbac_tripops_chat_manager_allowlist.sql, chat_rbac_surface_acl.sql,
+# trip_messages_host_dispatcher_tripops_chat.sql, chat_rbac_ensure_channel_team_chat.sql.
+# sha256 8a67f169ee727a0883a575cdfb90fc01a151f523adecdf3c385ba1215f207fcf  20271102184500_driver_offline_trip_book.sql
+20271102184500
+# sha256 0e118ece8e09dac104fc3734c35526706a96e157a368ae53b24c5dabf6d8ad00  20271114173800_standing_lane_bids_follow_new_indents.sql
+20271114173800
+# sha256 67db8ac0415b509d66ebdd0f38019c500cba89e5aafdaee6356d254c8a888303  20271114174600_standing_lane_bids_inline_lane_key.sql
+20271114174600
+# sha256 0bf7c1a471aeea4736f08a013620ea94cd8f3d9a063790a6c252bfcbe9c33d9a  20271114201500_marketplace_lane_rate_opt_in.sql
+20271114201500
+# sha256 3d69be94a41cbaf8a9ade851adb15e126ce8ad221bee164c525880200229b971  20271116144500_marketplace_lane_price_bootstrap.sql
+20271116144500
+# sha256 4df18a44045801ed76ab66294b97dd228707dd8daef69d3031bd038fd8ef0333  20271117013000_marketplace_lane_commitment_on_pool_rate.sql
+20271117013000
+# sha256 e345eb52a667fdd5e47bf730ae3fdef31dada49d70a56f768adbd6170aa1904d  20271117021500_marketplace_bid_individual_expiry.sql
+20271117021500
+# sha256 86481ac1ce97cf9a1a9c81fc87d9da0d9294b7a0325a71091e968da41df5196d  20271117144500_marketplace_expired_bid_resubmission.sql
+20271117144500
+# sha256 f87481af0db502c89205e59da97ad1ddf78841b6d57f204238f0040b4bc02e63  20271118123000_supplier_trips_keyset.sql
+20271118123000
+# sha256 b963037dafa83ee30633febc89999129ae53173dd34734aa1383f32445d746f4  20271118143000_compliance_ops_pipeline_and_hub_tiles.sql
+20271118143000
+# sha256 e6ea607710d8341382dfd2fa90a39ad650bf0554f4dba6bb969a8f533f8066fc  20271201060838_reassert_standing_lane_key_and_hub_tile_match.sql
+20271201060838

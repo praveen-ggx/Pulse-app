@@ -1,0 +1,4 @@
+# Preprod 2026-12-01: history parity with prod-2026-12-01. Preprod already has the 10 source
+# migrations and both function bodies, so this migration is a no-op there.
+# sha256 e6ea607710d8341382dfd2fa90a39ad650bf0554f4dba6bb969a8f533f8066fc  20271201060838_reassert_standing_lane_key_and_hub_tile_match.sql
+20271201060838

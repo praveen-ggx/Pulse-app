@@ -614,10 +614,24 @@ describe("journeyKeyForDriverFlowStep", () => {
   it("maps every driver flow step to its Journey Log row", () => {
     expect(journeyKeyForDriverFlowStep("accepted")).toBe("driver_accepted");
     expect(journeyKeyForDriverFlowStep("pickup")).toBe("pickup");
-    expect(journeyKeyForDriverFlowStep("lr")).toBe("loading");
+    expect(journeyKeyForDriverFlowStep("lr")).toBe("pickup");
     expect(journeyKeyForDriverFlowStep("transit")).toBe("in_transit");
     expect(journeyKeyForDriverFlowStep("reached")).toBe("drop_off");
     expect(journeyKeyForDriverFlowStep("completed")).toBe("delivered");
+  });
+
+  it("shows an LR step-back under Pickup (there is no Loading row)", () => {
+    const logs = buildManifestJourneyLogs({
+      trip: {
+        ...trip,
+        notes: "[UPDATE|lr|2026-11-25T15:13:49.922Z|Stage revoked — Marked by mistake]",
+      } as TripRow,
+      assignmentAuditRows: [],
+      driverDisplayName: "Driver",
+    });
+    expect(logs.some((row) => row.stepKey === "loading")).toBe(false);
+    const pickup = logs.find((row) => row.stepKey === "pickup");
+    expect(pickup?.history?.some((line) => line.action.includes("Stage revoked"))).toBe(true);
   });
 
   it("returns null for an unknown step so the Journey Log still builds", () => {

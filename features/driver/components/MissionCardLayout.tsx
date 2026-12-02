@@ -689,6 +689,46 @@ export function MissionCardLayout({
 }
 
 const styles = StyleSheet.create({
+  // Restored: 249ace5ea removed these while the JSX still uses them.
+  heroEarningsBlock: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minWidth: 0,
+  },
+  heroEarningsBlockFull: {
+    flex: 1,
+  },
+  heroIconWrap: {
+    width: HERO_SIDE_ICON_SIZE,
+    height: HERO_SIDE_ICON_SIZE,
+    borderRadius: 10,
+    backgroundColor: Theme.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.driverEmeraldBorderSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  mapChip: {
+    backgroundColor: Theme.driverEmeraldMuted,
+    borderColor: Theme.driverEmeraldBorderSoft,
+  },
+  navigateChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+    backgroundColor: Theme.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.driverEmeraldBorderSoft,
+    flexShrink: 0,
+    minHeight: 36,
+  },
   /** Flush to sheet edges — Haulr white sheet aligned with JobRequestCard. */
   flowHero: {
     paddingTop: 12,
@@ -1019,23 +1059,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
     letterSpacing: 0.2,
-    flexShrink: 1,
-    minWidth: 0,
-  },
-  destinationLabel: {
-    flexShrink: 1,
-    minWidth: 0,
-    fontSize: 16,
-    fontWeight: '800',
-    letterSpacing: -0.3,
-    lineHeight: 21,
-  },
-  routeDate: {
-    flexShrink: 0,
-    fontSize: 12,
-    fontWeight: '600',
-    ...FinanceTxnTypography.fieldLabel,
-    marginTop: 0,
     flexShrink: 1,
     minWidth: 0,
   },

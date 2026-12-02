@@ -773,9 +773,6 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   scoreLabel: {
-    fontSize: 9,
-    fontWeight: "800",
-    letterSpacing: 0.8,
     ...FinanceTxnTypography.fieldLabel,
     color: "rgba(167,243,208,0.85)",
   },
@@ -859,9 +856,6 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   scoreGridLabel: {
-    fontSize: 9,
-    fontWeight: "800",
-    letterSpacing: 0.6,
     ...FinanceTxnTypography.fieldLabel,
     marginBottom: 2,
   },
@@ -915,9 +909,6 @@ const styles = StyleSheet.create({
     borderColor: Theme.driverEmerald,
   },
   filterChipLabel: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: Theme.textMuted,
     ...FinanceTxnTypography.chatFilterPill,
   },
   filterCount: {
@@ -945,9 +936,6 @@ const styles = StyleSheet.create({
     color: Theme.textOnPrimary,
   },
   table: {
-    backgroundColor: Theme.screenBackground,
-    borderRadius: 14,
-    borderWidth: 0,
     backgroundColor: Theme.cardWhite,
     borderRadius: 16,
     borderWidth: StyleSheet.hairlineWidth,
@@ -1068,17 +1056,12 @@ const styles = StyleSheet.create({
     borderBottomColor: Theme.borderLight,
   },
   partyName: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: Theme.textPrimaryDark,
     ...FinanceTxnTypography.partyTitle,
     alignItems: "center",
     gap: 6,
     minWidth: 0,
   },
   missionId: {
-    fontSize: 13,
-    fontWeight: "800",
     letterSpacing: -0.2,
     ...FinanceTxnTypography.partyTitle,
     flexShrink: 1,

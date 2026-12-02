@@ -129,3 +129,11 @@ Newest at the bottom. One entry per change.
 - **Preprod:** applied the same day (its parked Per-MT lock trigger had to be dropped and restored around the apply; preprod's price function now matches prod).
 - **Open:** Finance to confirm whether the 3 completed trips were invoiced at the old price.
 - **No app code. No Netlify publish needed.**
+
+## 10. App: two recurring prod errors (2026-12-02)
+
+From a 24 h prod log review (to 2 Dec 11:26 UTC). V1 PR #214. No migrations.
+- **Mutual connections without a login:** `get_mutual_connections` was called after the session expired, 47 × permission denied (401) a day. The app now skips the call with no session and retries after sign-in.
+- **Previews of deleted documents:** Compliance Activity tried to load the file on every history row of a document that was later deleted, ~290 failed file loads a day (each tried in 2 buckets). Those rows now show without a preview.
+- **Not fixed by this:** ~90 failed loads a day from 7 vehicle/driver documents (HR38Z7291 / MANIK, 23 Oct) and 1 e-way bill on TRP001329 whose files are missing. Ops asked on 2 Dec to cancel the trip or re-upload.
+- **Rollback:** publish the previous Netlify deploy.

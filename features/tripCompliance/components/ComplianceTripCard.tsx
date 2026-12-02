@@ -58,6 +58,7 @@ import {
   StyleSheet,
   Text,
   View,
+  type TextStyle,
   type ViewStyle,
 } from "react-native";
 
@@ -1720,7 +1721,7 @@ const styles = StyleSheet.create({
         overflow: "hidden",
         textOverflow: "ellipsis",
         whiteSpace: "nowrap",
-      } as ViewStyle,
+      } as TextStyle,
     }),
   },
   expiryWarnBox: {

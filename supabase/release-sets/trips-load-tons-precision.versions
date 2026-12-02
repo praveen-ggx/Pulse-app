@@ -1,0 +1,8 @@
+# trips.load_tons keeps indent kilograms / 1000 exactly (was numeric(10,2) -> per-MT client_price off by a few rupees).
+# V1 PR #210 (Praveen). Drops + recreates trigger trips_apply_sale_rate_snapshot, widens load_tons to numeric,
+# replaces the trigger function, then restores tonnes on trips that only hold the old 2-decimal rounding.
+# PROD: already applied by hand in the SQL editor on 2026-12-02 ~08:02 UTC (4 per-MT trips rewritten) but NOT recorded
+# in migration history. Re-applying is idempotent there (ALTER skipped, same function, 0 rows to update) and records it.
+# PREPROD: replaces the parked Per-MT version of the function (supplier per-MT rate, POD lock) with the V1 version.
+# sha256 7db00d23dfc6181601c0f26efb2dd209fd7cc1f55c5a91119242936183fb4587  20271202123000_trips_load_tons_keep_indent_precision.sql
+20271202123000

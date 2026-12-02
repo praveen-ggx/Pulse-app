@@ -114,3 +114,8 @@ Newest at the bottom. One entry per change.
 - **Also in #209:** test, lint and type cleanup with no behaviour change, and `expo-asset` ~12.0.14 added as a direct dependency (the loading splash imported it through Expo's nested copy).
 - **No migrations.**
 - **Check after deploy:** open a trip with a driver step-back (e.g. via Trips → Journey log); look at the Mission card and Self receivables on a phone.
+
+## 8. App: LR step-backs show under Pickup (2026-12-02)
+
+- Follow-up to section 7. An LR (pickup proof) step-back was filed under a "Loading" Journey log row that is never shown, so those lines disappeared. Now shown under Pickup. Checked on the real notes of the 2 affected trips (TRP053, TRP057, Godrej India): every step-back line shows. (V1 PR #211.)
+- No migrations. Rollback = publish the previous Netlify deploy.

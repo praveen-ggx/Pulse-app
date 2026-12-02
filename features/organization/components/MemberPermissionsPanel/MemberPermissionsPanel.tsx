@@ -94,7 +94,7 @@ export function MemberPermissionsPanel({ memberId, onBack, embedded = false }: P
   const widePresets = !embedded && width >= 1100;
   const { currentOrganization } = useOrganization();
   const { refresh: refreshWorkspace } = useActiveWorkspace();
-  const { isOwner } = useOrgRole();
+  const { isOwner, isAdmin } = useOrgRole();
   const { user } = useAuth();
   const orgCaps = useOrgCapabilities();
   const orgId = currentOrganization?.id ?? null;
@@ -206,6 +206,17 @@ export function MemberPermissionsPanel({ memberId, onBack, embedded = false }: P
   }, [member, orgCaps, resetDraft, memberWarehouses.data, memberWarehouses.isLoading]);
 
   const canEdit = (isOwner && member?.role !== "owner") || canEditAsManager;
+  // Admins may change only a Ground Ops / Sourcing member's warehouses; the
+  // server allows it (RLS org_member_warehouses_admin_manage → is_org_admin).
+  const canEditWarehousesAsAdmin =
+    isAdmin &&
+    !isOwner &&
+    !canEditAsManager &&
+    !!member &&
+    member.role !== "owner" &&
+    member.id !== viewer?.id &&
+    (draft.platformRole === "ground_ops" || draft.platformRole === "sourcing");
+  const canSave = canEdit || canEditWarehousesAsAdmin;
   // A manager may only ever change surface toggles, never the role/domain preset.
   const canEditRolePreset = isOwner && member?.role !== "owner";
   const canTransfer =
@@ -214,11 +225,20 @@ export function MemberPermissionsPanel({ memberId, onBack, embedded = false }: P
   const busy = saving || actionBusy;
 
   const handleSave = useCallback(async () => {
-    if (!member || !canEdit || !dirty) return;
+    if (!member || !canSave || !dirty) return;
     setSaving(true);
     setError(null);
     try {
-      if (canEditAsManager) {
+      if (canEditWarehousesAsAdmin) {
+        // Admin path: warehouses only; role, toggles and clients stay owner-only.
+        const { error: whError } = await setMemberWarehouseIds(member.id, draft.warehouseIds);
+        if (whError) {
+          setError(`Warehouses didn't save: ${whError.message}`);
+          return;
+        }
+        void queryClient.invalidateQueries({ queryKey: ["member-warehouses", member.id] });
+        void queryClient.invalidateQueries({ queryKey: ["member-warehouse-count"] });
+      } else if (canEditAsManager) {
         // Manager path: only the department's own toggles (the server rejects
         // any other key), via the department-scoped RPC.
         const normalized = normalizeSurfaces(draft.surfaces, orgCaps);
@@ -288,7 +308,8 @@ export function MemberPermissionsPanel({ memberId, onBack, embedded = false }: P
     }
   }, [
     member,
-    canEdit,
+    canSave,
+    canEditWarehousesAsAdmin,
     canEditAsManager,
     managerEditableIds,
     managerScope,
@@ -464,7 +485,9 @@ export function MemberPermissionsPanel({ memberId, onBack, embedded = false }: P
           <Text style={styles.lockText}>
             {member.role === "owner"
               ? "Owner access can’t be narrowed here — transfer ownership first."
-              : "Only the organization owner can edit member access."}
+              : canEditWarehousesAsAdmin
+                ? "As an admin you can change warehouses only. Role and permissions are owner-only."
+                : "Only the organization owner can edit member access."}
           </Text>
         </View>
       ) : (
@@ -537,6 +560,7 @@ export function MemberPermissionsPanel({ memberId, onBack, embedded = false }: P
         canAssignManager={canEditRolePreset}
         editableSurfaceIds={managerEditableIds}
         canEditScope={canEditRolePreset || managerScoped}
+        canEditWarehouses={canEditWarehousesAsAdmin}
         scopeLimit={managerScope}
         busy={busy}
         wide={widePresets}
@@ -561,7 +585,7 @@ export function MemberPermissionsPanel({ memberId, onBack, embedded = false }: P
         style={styles.scroll}
         contentContainerStyle={[
           styles.scrollContent,
-          { paddingBottom: (canEdit ? 88 : 24) + insets.bottom },
+          { paddingBottom: (canSave ? 88 : 24) + insets.bottom },
         ]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
@@ -572,7 +596,7 @@ export function MemberPermissionsPanel({ memberId, onBack, embedded = false }: P
         </View>
       </ScrollView>
 
-      {canEdit ? (
+      {canSave ? (
         <View
           style={[
             styles.footer,

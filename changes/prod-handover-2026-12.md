@@ -119,3 +119,13 @@ Newest at the bottom. One entry per change.
 
 - Follow-up to section 7. An LR (pickup proof) step-back was filed under a "Loading" Journey log row that is never shown, so those lines disappeared. Now shown under Pickup. Checked on the real notes of the 2 affected trips (TRP053, TRP057, Godrej India): every step-back line shows. (V1 PR #211.)
 - No migrations. Rollback = publish the previous Netlify deploy.
+
+## 9. Database: `trips.load_tons` keeps exact indent tonnes (set `trips-load-tons-precision`, 2026-12-02)
+
+- **What:** migration `20271202123000` (V1 PR #210, Praveen). `trips.load_tons` was `numeric(10,2)`, so 30.116 MT became 30.12 and per-MT client price was a few rupees high. Now kilograms / 1000 with no rounding; client price still rounded to paise.
+- **How it reached prod:** run by hand in the prod SQL editor at ~08:02 UTC (meant for preprod). It changed 4 per-MT trips' client price by -₹7.56 to -₹10.08: TRP001333, TRP001967, TRP003353 (completed), TRP003501 (in transit). Kept on purpose (Nihas).
+- **Recorded properly at 11:03 UTC:** set `trips-load-tons-precision` applied with `db-push-set.sh` (no link). History 1083 → 1084. Column, triggers, function, trip count and client price total unchanged (re-run was a no-op).
+- **Backup before:** `prod-pre-loadtons-20261202.dump`, SHA-256 `7b45ad59…5d9f` (10:58 UTC), restored and row-counted locally.
+- **Preprod:** applied the same day (its parked Per-MT lock trigger had to be dropped and restored around the apply; preprod's price function now matches prod).
+- **Open:** Finance to confirm whether the 3 completed trips were invoiced at the old price.
+- **No app code. No Netlify publish needed.**

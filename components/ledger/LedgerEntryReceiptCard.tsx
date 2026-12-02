@@ -12,7 +12,6 @@ import {
 } from "react-native";
 
 import { PartyAvatar, type PartyEntityType } from "@/components/PartyAvatar";
-import { FinanceTxnTypography } from "@/constants/FinanceTxnTypography";
 import Theme from "@/constants/Theme";
 import { LEDGER_RECEIPT } from "@/components/ledger/ledgerEntryReceiptPalette";
 import { formatINR } from "@/lib/format";

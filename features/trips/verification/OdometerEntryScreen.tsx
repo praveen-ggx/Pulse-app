@@ -91,7 +91,6 @@ export function OdometerEntryScreen({
     scanState,
     persistedJob,
     handleCapture,
-    acceptPhoto,
     clearPhoto,
     applyPendingReading,
     dismissPendingReading,

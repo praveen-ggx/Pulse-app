@@ -214,7 +214,6 @@ export function BulkOperationWorkspace({
   }, [template, mapping, headers.length]);
   const ignored = useMemo(() => unmappedHeaders(headers, mapping), [headers, mapping]);
   const readyCount = includedReadyCount(rows);
-  const blockedCount = rows.filter((row) => row.status !== "ready").length;
   const hasInvalid = rows.some((row) => row.status === "invalid");
 
   const loadSheet = useCallback((name: string, text: string) => {

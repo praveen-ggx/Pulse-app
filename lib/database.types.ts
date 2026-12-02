@@ -20615,6 +20615,16 @@ export type Database = {
         }
         Returns: boolean
       }
+      record_trip_workflow_event: {
+        Args: {
+          p_event_type: string
+          p_idempotency_key?: string
+          p_org_id: string
+          p_payload?: Json
+          p_trip_id: string
+        }
+        Returns: Json
+      }
       refresh_dashboard_trip_metrics: { Args: never; Returns: undefined }
       refresh_payment_request_status: {
         Args: { p_request_id: string }
@@ -21333,6 +21343,16 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      upsert_trip_workflow_event: {
+        Args: {
+          p_event_type: string
+          p_idempotency_key: string
+          p_org_id: string
+          p_payload?: Json
+          p_trip_id: string
+        }
+        Returns: Json
       }
       use_vehicle_document_for_trip: {
         Args: {

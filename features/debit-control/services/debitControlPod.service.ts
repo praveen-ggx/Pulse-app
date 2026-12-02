@@ -47,6 +47,7 @@ import {
   resolvePodChargeWorkflow,
   workflowEventPostedMs,
 } from "@/features/debit-control/utils/podChargeWorkflow.util";
+import type { Json } from "@/lib/database.types";
 import { supabase } from "@/lib/supabase";
 
 const TRIP_SELECT =
@@ -191,16 +192,47 @@ async function upsertWorkflowValidationEvent(input: {
   idempotencyKey: string;
   payload: Record<string, unknown>;
 }): Promise<{ ok: boolean; message?: string }> {
+  // One server step: insert, or replace the payload of this trip's existing row.
+  // The browser cannot do this itself: the table's UPDATE policy only allows
+  // pod.debit_control_validated, so a repeat draft save used to update 0 rows,
+  // hit a duplicate-key insert (23505 in prod logs) and still report "saved".
+  // The server records actor_id as the caller.
+  const rpc = await supabase().rpc("upsert_trip_workflow_event", {
+    p_trip_id: input.tripId,
+    p_org_id: input.orgId,
+    p_event_type: input.eventType,
+    p_idempotency_key: input.idempotencyKey,
+    p_payload: input.payload as Json,
+  });
+  if (!rpc.error) return { ok: true };
+  const missingRpc =
+    rpc.error.code === "PGRST202" ||
+    (rpc.error.code === "42883" && String(rpc.error.message ?? "").includes("upsert_trip_workflow_event"));
+  if (!missingRpc) return { ok: false, message: rpc.error.message };
+  return legacyUpsertWorkflowValidationEvent(input);
+}
+
+/**
+ * Only used while upsert_trip_workflow_event is not deployed on the database.
+ * Removed together with the browser's direct write rights on trip_workflow_events.
+ * Unlike the old version it never reports a save when no row was written.
+ */
+async function legacyUpsertWorkflowValidationEvent(input: {
+  orgId: string;
+  actorId: string | null;
+  tripId: string;
+  eventType: string;
+  idempotencyKey: string;
+  payload: Record<string, unknown>;
+}): Promise<{ ok: boolean; message?: string }> {
   const updateExisting = () =>
     supabase()
       .from("trip_workflow_events")
-      .update({ actor_id: input.actorId, payload: input.payload })
+      .update({ actor_id: input.actorId, payload: input.payload as Json })
       .eq("trip_id", input.tripId)
       .eq("event_type", input.eventType)
       .eq("idempotency_key", input.idempotencyKey)
       .select("id");
-  // Update first: a repeat save hits the existing row instead of a
-  // duplicate-key insert (444 such errors in prod logs, 17–20 Nov 2026).
   const existing = await updateExisting();
   if (existing.error) return { ok: false, message: existing.error.message };
   if ((existing.data ?? []).length > 0) return { ok: true };
@@ -212,15 +244,15 @@ async function upsertWorkflowValidationEvent(input: {
       actor_id: input.actorId,
       event_type: input.eventType,
       idempotency_key: input.idempotencyKey,
-      payload: input.payload,
+      payload: input.payload as Json,
     });
   if (!error) return { ok: true };
   const code = String((error as { code?: string }).code ?? "");
   if (code !== "23505") return { ok: false, message: error.message };
-  // A concurrent save inserted it first.
   const retried = await updateExisting();
   if (retried.error) return { ok: false, message: retried.error.message };
-  return { ok: true };
+  if ((retried.data ?? []).length > 0) return { ok: true };
+  return { ok: false, message: "Saved copy could not be updated. Please refresh and try again." };
 }
 
 async function loadInvoiceNumberByTripId(
@@ -348,6 +380,19 @@ export async function recordAdvanceDocumentCostSnapshot(
     .maybeSingle();
   const orgId = text(data?.organization_id) || text(fallback?.organizationId);
   if (!orgId) return;
+  // Server-side insert with ON CONFLICT DO NOTHING: first snapshot wins, no 23505.
+  const rpc = await supabase().rpc("record_trip_workflow_event", {
+    p_trip_id: tripId,
+    p_org_id: orgId,
+    p_event_type: ADVANCE_DOCUMENT_COST_EVENT,
+    p_payload: { amount },
+    p_idempotency_key: idempotencyKey,
+  });
+  const missingRpc =
+    rpc.error?.code === "PGRST202" ||
+    (rpc.error?.code === "42883" && String(rpc.error.message ?? "").includes("record_trip_workflow_event"));
+  if (!missingRpc) return;
+  // Only while record_trip_workflow_event is not deployed.
   const { error } = await supabase()
     .from("trip_workflow_events")
     .insert({

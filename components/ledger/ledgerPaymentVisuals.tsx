@@ -17,7 +17,6 @@ import {
   ledgerPaymentTypeStripLabel,
   ledgerPaymentTypeVisual,
 } from "@/components/ledger/paymentTypeVisuals.util";
-import { FinanceTxnTypography } from "@/constants/FinanceTxnTypography";
 import Theme from "@/constants/Theme";
 
 export function isLedgerCashPaymentMode(id: string | null | undefined): boolean {

@@ -34,7 +34,6 @@ import {
 import { aws } from "@/features/trips/components/assignment/tripAssignmentWorkspace.styles";
 import { getTripDisplayNumber, type TripRow } from "@/features/trips/services/trips.service";
 import {
-  suggestedNameForPhoneLookup,
   trimDriverLabel,
 } from "@/features/trips/utils/driverDisplayName.util";
 import {

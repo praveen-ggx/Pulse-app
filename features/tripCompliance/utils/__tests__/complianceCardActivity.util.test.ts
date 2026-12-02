@@ -287,6 +287,57 @@ describe("milestoneFromDocumentAudit", () => {
     ).toBeNull();
   });
 
+  it("drops previews on earlier rows once the document was deleted (file is gone)", () => {
+    const rows = [
+      {
+        id: "add",
+        document_id: "doc-rc-1",
+        action: "created",
+        actor_id: "uploader",
+        entity_type: "vehicle",
+        entity_id: "v1",
+        created_at: "2026-10-23T10:00:00.000Z",
+        metadata: { document_id: "doc-rc-1", doc_type: "rc", storage_path: "org/vehicle/v1/rc_gone.jpg" },
+      },
+      {
+        id: "ver",
+        document_id: "doc-rc-1",
+        action: "verified",
+        actor_id: "checker",
+        entity_type: "vehicle",
+        entity_id: "v1",
+        created_at: "2026-10-24T10:00:00.000Z",
+        metadata: { document_id: "doc-rc-1", doc_type: "rc", storage_path: "org/vehicle/v1/rc_gone.jpg" },
+      },
+      {
+        id: "keep",
+        document_id: "doc-ins-2",
+        action: "created",
+        actor_id: "uploader",
+        entity_type: "vehicle",
+        entity_id: "v1",
+        created_at: "2026-10-24T11:00:00.000Z",
+        metadata: { document_id: "doc-ins-2", doc_type: "insurance", storage_path: "org/vehicle/v1/ins_live.jpg" },
+      },
+      {
+        id: "del",
+        document_id: "doc-rc-1",
+        action: "deleted",
+        actor_id: "satham",
+        entity_type: "vehicle",
+        entity_id: "v1",
+        created_at: "2026-10-30T10:00:00.000Z",
+        metadata: { document_id: "doc-rc-1", doc_type: "rc", storage_path: "org/vehicle/v1/rc_gone.jpg" },
+      },
+    ];
+    const miles = milestonesFromDocumentAuditRows(rows);
+    const gone = miles.filter((m) => m.id.includes("doc-audit-add") || m.id.includes("doc-audit-ver"));
+    expect(gone).toHaveLength(2);
+    for (const m of gone) expect(m.preview).toBeNull();
+    const live = miles.find((m) => m.id.includes("doc-audit-keep"));
+    expect(live?.preview?.storagePath).toBe("org/vehicle/v1/ins_live.jpg");
+  });
+
   it("shows deleted file name and create provenance from the sibling create", () => {
     const miles = milestonesFromDocumentAuditRows([
       {

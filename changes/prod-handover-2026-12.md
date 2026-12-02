@@ -106,3 +106,11 @@ Newest at the bottom. One entry per change.
   - The database already allowed this: `org_member_warehouses_admin_manage` → `is_org_admin`, same-org warehouses only.
 - **Scope:** prod `3dfeeac05` + these 2 PRs only. The rest of V1 is not included.
 - **Rollback:** publish the previous Netlify deploy. The database function is additive, so it can stay.
+
+## 7. App: Journey log crash + driver screen styles (added to `release/2026-12-02`, 2026-12-02)
+
+- **Journey log crash (prod bug since 28 Nov):** `249ace5ea` called `journeyKeyForDriverFlowStep` but never defined it, so any trip with a driver "stepped back to …" note threw a `ReferenceError` while building the Journey log (2 trips on prod). Now defined; unknown steps are skipped. Step-backs also show in the trip activity log. (V1 PR #208.)
+- **Driver screen styles:** the same commit deleted styles that screens still use, so these have rendered unstyled since 28 Nov: Mission card hero earnings / icon / map / navigate chips, Self receivables party name + due value, trip flow page action dock. Restored to the pre-28 Nov styles. (V1 PR #209.)
+- **Also in #209:** test, lint and type cleanup with no behaviour change, and `expo-asset` ~12.0.14 added as a direct dependency (the loading splash imported it through Expo's nested copy).
+- **No migrations.**
+- **Check after deploy:** open a trip with a driver step-back (e.g. via Trips → Journey log); look at the Mission card and Self receivables on a phone.

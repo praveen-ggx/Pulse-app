@@ -116,6 +116,14 @@ export async function getMutualConnections(
     return { error: null, mutuals: [] };
   }
 
+  // Anon EXECUTE is revoked; calling with no session (expired, or before
+  // restore) logs 42501 on prod. Fail locally, like get_connection_partner_display,
+  // so the query retries after sign-in instead of caching "no mutuals".
+  const { data: sessionData } = await supabase().auth.getSession();
+  if (!sessionData.session?.access_token) {
+    return { error: new Error("Not authenticated"), mutuals: [] };
+  }
+
   const { data, error } = await runSingleflight(
     `get_mutual_connections:${viewerOrgId}:${targetOrgId}`,
     async () =>

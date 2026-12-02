@@ -2,6 +2,7 @@ import { getMutualConnections } from '../mutual-connections.service';
 
 const mockGetLinkedOrgProfilesBatch = jest.fn();
 const mockRpc = jest.fn();
+const mockGetSession = jest.fn();
 
 jest.mock('@/features/clients/services/clients.service', () => ({
   getLinkedOrgProfilesBatch: (...args: unknown[]) =>
@@ -11,12 +12,25 @@ jest.mock('@/features/clients/services/clients.service', () => ({
 jest.mock('@/lib/supabase', () => ({
   supabase: () => ({
     rpc: mockRpc,
+    auth: { getSession: mockGetSession },
   }),
 }));
 
 beforeEach(() => {
   mockGetLinkedOrgProfilesBatch.mockReset();
   mockRpc.mockReset();
+  mockGetSession.mockReset();
+  mockGetSession.mockResolvedValue({ data: { session: { access_token: 'token' } } });
+});
+
+describe('getMutualConnections without a session', () => {
+  it('does not call the RPC and returns a local Not authenticated error', async () => {
+    mockGetSession.mockResolvedValue({ data: { session: null } });
+    const { error, mutuals } = await getMutualConnections('viewer', 'target');
+    expect(error?.message).toBe('Not authenticated');
+    expect(mutuals).toEqual([]);
+    expect(mockRpc).not.toHaveBeenCalled();
+  });
 });
 
 describe('getMutualConnections partner-display enrichment', () => {

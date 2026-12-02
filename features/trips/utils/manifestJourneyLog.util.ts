@@ -64,6 +64,26 @@ const MANIFEST_LAST_INDEX = 5;
 
 export const MANIFEST_PULSE_LAST_INDEX = MANIFEST_LAST_INDEX;
 
+/** Driver flow step id stored in `[UPDATE|step|…]` notes → Journey Log row (null = unknown step). */
+export function journeyKeyForDriverFlowStep(step: string): ManifestJourneyStepKey | null {
+  switch (step.trim().toLowerCase()) {
+    case "accepted":
+      return "driver_accepted";
+    case "pickup":
+      return "pickup";
+    case "lr":
+      return "loading";
+    case "transit":
+      return "in_transit";
+    case "reached":
+      return "drop_off";
+    case "completed":
+      return "delivered";
+    default:
+      return null;
+  }
+}
+
 function formatCoordinateLabel(lat: number, lng: number): string {
   const latHem = lat >= 0 ? "N" : "S";
   const lngHem = lng >= 0 ? "E" : "W";
@@ -1045,6 +1065,7 @@ export function buildManifestJourneyLogs(input: {
     if (!isDriverStageRevokeUpdate(row.message)) continue;
     if (!Number.isFinite(new Date(row.timestamp).getTime())) continue;
     const key = journeyKeyForDriverFlowStep(row.step);
+    if (!key) continue;
     driverRevokeHistory[key].push({
       atIso: row.timestamp,
       time: formatTrackingDateTime(row.timestamp),

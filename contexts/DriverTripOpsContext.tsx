@@ -26,7 +26,6 @@ import {
   useDriverUiTripsQuery,
 } from "@/lib/queries/useDriverUiTripsQuery";
 import { usePendingOtpTripsQuery } from "@/lib/queries/usePendingOtpTripsQuery";
-import { ROUTES } from "@/lib/routes";
 import { pushDriverTripExpense } from "@/features/trips/operations/shared/driverExpenseCategoryNav.util";
 
 const DRIVER_ACCEPTED_TRIP_ID_KEY = "driver_accepted_trip_id";

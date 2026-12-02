@@ -9,7 +9,7 @@ import {
   type LucideIcon,
 } from "lucide-react-native";
 import { memo } from "react";
-import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, StyleSheet, Text, View, type ViewStyle } from "react-native";
 
 import { PaymentModeLogo } from "@/components/ledger/paymentModeLogos";
 import { PaymentTypeLogo, PaymentTypeStripGlyph } from "@/components/ledger/paymentTypeLogos";
@@ -17,7 +17,6 @@ import {
   ledgerPaymentTypeStripLabel,
   ledgerPaymentTypeVisual,
 } from "@/components/ledger/paymentTypeVisuals.util";
-import { FinanceTxnTypography } from "@/constants/FinanceTxnTypography";
 import Theme from "@/constants/Theme";
 
 export function isLedgerCashPaymentMode(id: string | null | undefined): boolean {
@@ -305,7 +304,8 @@ const stripStyles = StyleSheet.create({
     paddingBottom: 9,
     paddingHorizontal: 4,
     ...Platform.select({
-      web: { outlineStyle: "none" as const, outlineWidth: 0 },
+      // RN types lack outlineStyle "none" (web-only focus ring reset).
+      web: { outlineStyle: "none", outlineWidth: 0 } as unknown as ViewStyle,
       default: {},
     }),
   },

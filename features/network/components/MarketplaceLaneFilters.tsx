@@ -1180,10 +1180,6 @@ const styles = StyleSheet.create({
     minWidth: 0,
     minHeight: 60,
   },
-  chipOpen: {
-    borderColor: Theme.primary,
-    backgroundColor: Theme.brandBlueWashSubtle,
-  },
   chipLocked: { opacity: 0.55 },
   chipBoardSplit: {
     borderRightWidth: 1,

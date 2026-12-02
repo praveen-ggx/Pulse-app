@@ -51,3 +51,66 @@ Newest at the bottom. One entry per change.
 
 - Adds `20271201060838` (already applied on prod) and the release-set files, so `V1.0.1` matches prod's migration history.
 - Code and docs only. Nothing to apply.
+
+## 4. Findings, no change made (2026-12-01)
+
+### Vehicle document 400s are not missing files
+- **What looks wrong:** prod logs show storage 400s for 4 vehicle documents.
+- **What actually happened:** all 4 were rejected or deleted in the app on purpose. Both vehicles now have verified RC and insurance. **Ops has nothing to re-upload.**
+- All 4 are in org GOGOVAN INDIA PVT LTD (`5b471ecb-fbfb-470e-95cf-525d789c761a`).
+
+| Vehicle | Trip | File | What happened |
+|---|---|---|---|
+| TN39DL7878 (`56327f2b-…`) | TRP003013 (`4d3f665d-…`) | `insurance_1a207254dd7-…jpg` | Rejected by Vaishnave ("Wrong vehicle Insurance copy"), deleted by Sanjay 24 Nov |
+| TN39DL7878 | TRP003013 | `rc_1a20c55ddad-…jpeg` | Deleted by Sanjay 24 Nov (replaced) |
+| TN39DL7878 | TRP003013 | `insurance_1a20c57f8cd-…jpeg` | Rejected by Vaishnave, deleted by Sanjay 27 Nov |
+| TS02UC5553 (`bbb78259-…`) | TRP003453 (`1d8036e4-…`) | `insurance_1a22bca21b9-…jpeg` | Deleted by Rithwik Anand 30 Nov |
+
+- **Cause:** the compliance Activity history (`features/tripCompliance/utils/complianceCardActivity.util.ts`) builds a preview from `document_audit_log.metadata.storage_path`, including deleted documents.
+  - The file is gone, so each view gives 2–4 storage 400s (`compliance-documents` first, then the `vehicle-documents` fallback).
+  - It's harmless: just a missing thumbnail.
+- **Possible fix (not done):** skip the preview for deleted documents and show "File deleted". Low priority.
+
+### Prod migration history: 4 versions with no file in `V1.0.1`
+- `20261126125552`, `20261126125602`, `20261126125606`, `20261126125607`: your 26 Nov chat-permission changes, applied directly at the time.
+- Their files exist in the repo under `20271127101323`, `20271127101430`, `20271127101645`, `20271127115230`.
+- Nothing is broken. Just don't re-apply the `20271127…` files, and tidy up when convenient.
+
+### Intermittent slow requests
+- Since at least 05:40 UTC on 1 Dec, prod has short stalls where unrelated requests all wait ~7 s or ~14 s at once. That usually points to waiting for a database connection.
+- This started **before** the 1 Dec apply. Cause unknown; not investigated yet.
+- Between 05:30 and 05:45 UTC there was also ~10× normal traffic. Source unknown.
+
+### Netlify
+- Production publishing was **locked** on deploy `V1.0.1@21f7c79` (avatar fix) while checking.
+- If it's still locked when you're back, unlock it ("Unlock to start auto publishing") or later merges won't go live.
+
+## 5. Database: release set `upsert-trip-workflow-event` (2026-12-02)
+
+- **Why:** Debit Control re-saves of POD draft charges were silently lost. The browser's "update, then insert" can't update `pod.debit_control_draft` (the UPDATE policy only allows `validated`). That caused the 23505 duplicate-key errors in logs every ~40 s.
+- **Prod data:** 49 of 49 trips with a later charge edit kept their first draft. 44 were validated later (correct). 5 still show the old draft and need a Finance re-check: TRP021, TRP001645, TRP503, TRP507, TRP001701.
+- **Applied:** `20271202055106_upsert_trip_workflow_event`. It's one new SECURITY DEFINER function: insert-or-replace in one step.
+  - It has the same checks as `record_trip_workflow_event`: staff of the org, and the org is a party to the trip.
+  - It only accepts the 6 POD debit-control event types.
+  - It never overwrites another org's row.
+- **Tested on preprod 2026-12-02:**
+  - TRP002007's 4 Nov draft re-saved with new values through the new function.
+  - 0 duplicate-key errors.
+- **Backup before apply:** `prod-pre-20261202.dump`, SHA-256 `b81270c4…118c` (kept by Nihas).
+- **Phase 2 (later, separate):** remove the browser's INSERT/UPDATE rights on `trip_workflow_events` and the app's legacy fallback. A guard test already blocks new direct writes.
+
+## 6. App: release `release/2026-12-02` (POD saves + admin warehouse assignment)
+
+- **POD saves:** `debitControlPod.service.ts` saves through `upsert_trip_workflow_event`. The advance document-cost snapshot goes through `record_trip_workflow_event`. (V1 PR #207.)
+- **Warehouses:** org **admins** can now assign warehouses to Ground Ops / Sourcing members in Member access. They can't change the owner or themselves, and role/toggles stay owner-only. (V1 PR #206.)
+  - The database already allowed this: `org_member_warehouses_admin_manage` → `is_org_admin`, same-org warehouses only.
+- **Scope:** prod `3dfeeac05` + these 2 PRs only. The rest of V1 is not included.
+- **Rollback:** publish the previous Netlify deploy. The database function is additive, so it can stay.
+
+## 7. App: Journey log crash + driver screen styles (added to `release/2026-12-02`, 2026-12-02)
+
+- **Journey log crash (prod bug since 28 Nov):** `249ace5ea` called `journeyKeyForDriverFlowStep` but never defined it, so any trip with a driver "stepped back to …" note threw a `ReferenceError` while building the Journey log (2 trips on prod). Now defined; unknown steps are skipped. Step-backs also show in the trip activity log. (V1 PR #208.)
+- **Driver screen styles:** the same commit deleted styles that screens still use, so these have rendered unstyled since 28 Nov: Mission card hero earnings / icon / map / navigate chips, Self receivables party name + due value, trip flow page action dock. Restored to the pre-28 Nov styles. (V1 PR #209.)
+- **Also in #209:** test, lint and type cleanup with no behaviour change, and `expo-asset` ~12.0.14 added as a direct dependency (the loading splash imported it through Expo's nested copy).
+- **No migrations.**
+- **Check after deploy:** open a trip with a driver step-back (e.g. via Trips → Journey log); look at the Mission card and Self receivables on a phone.

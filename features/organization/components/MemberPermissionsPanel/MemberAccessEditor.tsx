@@ -73,6 +73,8 @@ type Props = {
   editableSurfaceIds?: ReadonlySet<MemberSurfaceId> | null;
   /** Client / warehouse pickers editable (owner, or a Ground Ops / Sourcing manager). */
   canEditScope?: boolean;
+  /** Warehouse picker only, on top of canEditScope (org admins). */
+  canEditWarehouses?: boolean;
   /** Manager: pickers list only the manager's own clients / warehouses. */
   scopeLimit?: { clientIds: ReadonlySet<string>; warehouseIds: ReadonlySet<string> } | null;
   busy: boolean;
@@ -90,6 +92,7 @@ export function MemberAccessEditor({
   canAssignManager,
   editableSurfaceIds = null,
   canEditScope,
+  canEditWarehouses,
   scopeLimit = null,
   busy,
   wide = false,
@@ -387,7 +390,7 @@ export function MemberAccessEditor({
           selectedIds={draft.warehouseIds}
           isLoading={warehousesQuery.isLoading}
           isError={warehousesQuery.isError}
-          editable={scopeEditable && !disabled}
+          editable={(scopeEditable || canEditWarehouses === true) && !disabled}
           onToggle={draft.toggleWarehouse}
         />
       ) : null}

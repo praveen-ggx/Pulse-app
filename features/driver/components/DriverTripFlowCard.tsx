@@ -2189,21 +2189,20 @@ export function DriverTripFlowCard({
               </Text>
             </Pressable>
           ) : null}
-          {step !== 'completed' ? (
-            <View
-              style={styles.mascotWatermarkSlot}
-              pointerEvents="none"
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants"
-            >
-              <Image
-                source={PULSE_MASCOT_WATERMARK}
-                style={styles.mascotWatermark}
-                resizeMode="contain"
-                accessibilityIgnoresInvertColors
-              />
-            </View>
-          ) : null}
+          {/* Already inside the non-completed branch, so always shown. */}
+          <View
+            style={styles.mascotWatermarkSlot}
+            pointerEvents="none"
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          >
+            <Image
+              source={PULSE_MASCOT_WATERMARK}
+              style={styles.mascotWatermark}
+              resizeMode="contain"
+              accessibilityIgnoresInvertColors
+            />
+          </View>
         </ScrollView>
         )
       ) : (
@@ -2691,6 +2690,15 @@ export function DriverTripFlowCard({
 }
 
 const styles = StyleSheet.create({
+  // Restored: 249ace5ea removed this while page mode still uses it.
+  pageActionDock: {
+    paddingHorizontal: TRIP_SHEET_BODY_PAD.horizontal,
+    paddingTop: 10,
+    paddingBottom: 10,
+    gap: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    backgroundColor: Theme.surface,
+  },
   sheet: {
     borderTopLeftRadius: TRIP_SHEET_TOP_RADIUS,
     borderTopRightRadius: TRIP_SHEET_TOP_RADIUS,

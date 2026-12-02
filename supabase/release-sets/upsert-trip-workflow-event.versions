@@ -1,0 +1,6 @@
+# upsert_trip_workflow_event: one-step save-or-replace for POD debit-control workflow events.
+# Fixes repeat POD draft saves that hit 23505 and silently did not save (49/49 affected trips on prod, 2026-12-01).
+# Additive: a new SECURITY DEFINER function only. No table, policy or data change.
+# Apply before the app that calls it. Phase 2 (separate set) removes direct browser writes.
+# sha256 f50bb7239bf3f41865586797e1fb9bee9ea0be304971c89703c4930058d0c1b9  20271202055106_upsert_trip_workflow_event.sql
+20271202055106

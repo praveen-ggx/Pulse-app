@@ -791,13 +791,30 @@ export function milestonesFromDocumentAuditRows(
       createByDocId.set(docId, row);
     }
   }
+  // Once a document is deleted its file is gone from storage, so earlier rows
+  // (created / verified / rejected / updated) must not offer a preview either:
+  // each one fetched a missing file (~330 storage 400s a day on prod, 2 Dec).
+  const deletedDocIds = new Set<string>();
+  const deletedPaths = new Set<string>();
+  for (const row of enriched) {
+    if (String(row.action ?? "").trim().toLowerCase() !== "deleted") continue;
+    const docId = auditDocId(row);
+    if (docId) deletedDocIds.add(docId);
+    for (const key of ["storage_path", "old_storage_path", "new_storage_path"]) {
+      const path = String(row.metadata?.[key] ?? "").trim();
+      if (path) deletedPaths.add(path);
+    }
+  }
   const out: ComplianceCardMilestone[] = [];
   for (const row of enriched) {
     const mile = milestoneFromDocumentAudit(row);
     if (!mile) continue;
     const action = String(row.action ?? "").trim().toLowerCase();
     if (action !== "deleted") {
-      out.push(mile);
+      const fileGone =
+        mile.preview != null &&
+        (deletedPaths.has(mile.preview.storagePath) || deletedDocIds.has(auditDocId(row)));
+      out.push(fileGone ? { ...mile, preview: null } : mile);
       continue;
     }
     const create = createByDocId.get(auditDocId(row));

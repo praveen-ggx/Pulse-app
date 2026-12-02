@@ -605,6 +605,7 @@ function activityDedupeKey(entry: TripAuditLogEntry): string {
   if (
     entry.id.startsWith("bisim-") ||
     entry.id.startsWith("bisim-revoke-") ||
+    entry.id.startsWith("driver-stage-revoke-") ||
     entry.id.startsWith("status-audit-") ||
     entry.id.startsWith("assign-")
   ) {
@@ -1056,6 +1057,34 @@ export function buildTripAuditLog(params: {
               },
             ]
           : undefined,
+    });
+  }
+
+  // Driver "stepped back" notes ([UPDATE|step|iso|message]); the driver is the actor.
+  if (!complianceOnly) {
+    const driverName =
+      driverDisplayName?.trim() || trip.driver_display_name?.trim() || "Driver";
+    parseTripDriverUpdateNotes(trip.notes).forEach((row, index) => {
+      if (!isDriverStageRevokeUpdate(row.message)) return;
+      if (!Number.isFinite(Date.parse(row.timestamp))) return;
+      entries.push({
+        id: `driver-stage-revoke-${index}-${row.step}-${row.timestamp}`,
+        at: row.timestamp,
+        category: "status",
+        categoryLabel: categoryLabel("status"),
+        title: "stepped back a stage",
+        recordedAtLabel: formatAuditTimestamp(row.timestamp),
+        recordedBy: driverName,
+        actorAvatar: resolveActivityActorAvatar(
+          driverName,
+          trip.driver_id,
+          userProfileById,
+          "driver",
+          trip.driver_id ?? driverName,
+        ),
+        contextLabel: "Driver update",
+        detail: row.message.trim(),
+      });
     });
   }
 

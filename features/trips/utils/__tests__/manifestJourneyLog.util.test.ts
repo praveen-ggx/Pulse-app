@@ -1,5 +1,6 @@
 import {
   buildManifestJourneyLogs,
+  journeyKeyForDriverFlowStep,
   collectManifestJourneyActorIds,
   getManifestCurrentStepIndex,
   getVisibleManifestJourneyLogs,
@@ -606,5 +607,30 @@ describe("manifest journey simulation flow", () => {
     expect(transit?.history?.some((line) => line.action.includes("stepped back to En route"))).toBe(
       true,
     );
+  });
+});
+
+describe("journeyKeyForDriverFlowStep", () => {
+  it("maps every driver flow step to its Journey Log row", () => {
+    expect(journeyKeyForDriverFlowStep("accepted")).toBe("driver_accepted");
+    expect(journeyKeyForDriverFlowStep("pickup")).toBe("pickup");
+    expect(journeyKeyForDriverFlowStep("lr")).toBe("loading");
+    expect(journeyKeyForDriverFlowStep("transit")).toBe("in_transit");
+    expect(journeyKeyForDriverFlowStep("reached")).toBe("drop_off");
+    expect(journeyKeyForDriverFlowStep("completed")).toBe("delivered");
+  });
+
+  it("returns null for an unknown step so the Journey Log still builds", () => {
+    expect(journeyKeyForDriverFlowStep("bogus")).toBeNull();
+    expect(() =>
+      buildManifestJourneyLogs({
+        trip: {
+          ...trip,
+          notes: "[UPDATE|bogus|2026-11-28T05:01:00.000Z|Driver stepped back to En route]",
+        } as TripRow,
+        assignmentAuditRows: [],
+        driverDisplayName: "Driver",
+      }),
+    ).not.toThrow();
   });
 });

@@ -8192,7 +8192,6 @@ const styles = withWebSafeShadows(
   mapTopPillButton: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
     justifyContent: "center",
     gap: 5,
     height: MAP_CONTROLS_BAR_HEIGHT,

@@ -27,4 +27,11 @@ describe("indentWeightKgToTonsInput", () => {
       computeClientPrice({ basis: "per_mt", unitRate: 2520, tons }),
     ).toBe(75290.04);
   });
+
+  it("keeps 30.116 MT from 30116 kg instead of rounding to 30.12", () => {
+    const tons = Number(indentWeightKgToTonsInput(30116));
+    expect(tons).toBe(30.116);
+    const price = computeClientPrice({ basis: "per_mt", unitRate: 2520, tons });
+    expect(Math.round(price * 100) / 100).toBe(75892.32);
+  });
 });

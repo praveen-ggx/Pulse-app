@@ -831,7 +831,7 @@ export function DriverLogOfflineTripSheet({
                 footerHint={
                   selfTripsOnPage > 0
                     ? `${selfTripsOnPage} self-managed ${selfTripsOnPage === 1 ? "tip" : "tips"} already on this book`
-                    : null
+                    : undefined
                 }
               />
             </View>

@@ -29,7 +29,10 @@ import {
 import { formatINR } from "@/lib/format";
 import { publicEntityToChromeModel } from "@/features/party/components/PartyProfileCompactChrome";
 import { clientToPublicEntity } from "@/features/public-profile/mappers";
-import { resolveOrgVerificationState } from "@/features/network/utils/orgVerification.util";
+import {
+  resolveOrgVerificationState,
+  type OrgVerificationInput,
+} from "@/features/network/utils/orgVerification.util";
 import { useClientsQuery } from "@/lib/queries";
 import { useMemo } from "react";
 import { View } from "react-native";
@@ -136,7 +139,7 @@ export function ClientProfileScreen({ clientId, onBack }: Props) {
   const identityChrome = useMemo(() => {
     if (!client) return null;
     const model = publicEntityToChromeModel(clientToPublicEntity(client));
-    model.verificationState = resolveOrgVerificationState(client);
+    model.verificationState = resolveOrgVerificationState(client as OrgVerificationInput);
     model.ratingEmpty = true;
     model.ratingDisplay = "—";
     return model;

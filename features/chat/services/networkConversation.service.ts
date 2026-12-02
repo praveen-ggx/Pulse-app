@@ -2,6 +2,7 @@
  * Lightweight network DM helpers — safe to import from Story / Network UI
  * without pulling the full chat.service graph (compose, lanes, ratings, …).
  */
+import type { Json } from "@/lib/database.types";
 import { supabase } from "@/lib/supabase";
 import type { ConversationImagePreview } from "../utils/conversationImagePreview.util";
 import { resolveDocumentShareDisplay } from "../utils/documentShareDisplay.util";
@@ -78,7 +79,7 @@ export async function sendNetworkMessage(params: {
       sender_user_id: senderUserId,
       sender_name: senderName,
       content,
-      ...(metadata && Object.keys(metadata).length > 0 ? { metadata } : {}),
+      ...(metadata && Object.keys(metadata).length > 0 ? { metadata: metadata as Json } : {}),
     })
     .select(MSG_SELECT)
     .single();
@@ -132,7 +133,7 @@ export async function listLatestNetworkImagePreviews(
     const content = (row as { content?: string | null }).content ?? null;
     const metadata =
       (row as { metadata?: Record<string, unknown> | null }).metadata ?? null;
-    const display = resolveDocumentShareDisplay({ content, metadata });
+    const display = resolveDocumentShareDisplay({ content: content ?? "", metadata });
     if (display?.isImage && display.storagePath) {
       out[conversationId] = { url: "", storagePath: display.storagePath };
       continue;

@@ -250,7 +250,7 @@ export async function listLatestImageDocumentPreviews(
       out[conversationId] = { url: "", storagePath: path };
       continue;
     }
-    const display = resolveDocumentShareDisplay({ content, metadata });
+    const display = resolveDocumentShareDisplay({ content: content ?? "", metadata });
     if (!display?.isImage || !display.storagePath) continue;
     out[conversationId] = { url: "", storagePath: display.storagePath };
   }

@@ -23,7 +23,10 @@ import { useMemberAccess } from "@/lib/useMemberAccess";
 import { formatINR } from "@/lib/format";
 import { publicEntityToChromeModel } from "@/features/party/components/PartyProfileCompactChrome";
 import { supplierToPublicEntity } from "@/features/public-profile/mappers";
-import { resolveOrgVerificationState } from "@/features/network/utils/orgVerification.util";
+import {
+  resolveOrgVerificationState,
+  type OrgVerificationInput,
+} from "@/features/network/utils/orgVerification.util";
 import { useSuppliersQuery } from "@/lib/queries";
 import { useMemo } from "react";
 import { View } from "react-native";
@@ -103,7 +106,7 @@ export function SupplierProfileScreen({ supplierId, onBack }: Props) {
   const identityChrome = useMemo(() => {
     if (!supplier) return null;
     const model = publicEntityToChromeModel(supplierToPublicEntity(supplier));
-    model.verificationState = resolveOrgVerificationState(supplier);
+    model.verificationState = resolveOrgVerificationState(supplier as OrgVerificationInput);
     model.ratingEmpty = true;
     model.ratingDisplay = "—";
     return model;

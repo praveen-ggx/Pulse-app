@@ -29,13 +29,11 @@ const base = {
 };
 
 describe('MissionCardLayout header', () => {
-  it('FTL (no plan stops) keeps the single route title with the trip code beneath', () => {
+  it('FTL (no plan stops) shows the city-first route with the trip code beneath', () => {
     const view = render(<MissionCardLayout {...base} />);
-    expect(
-      view.getByText('Guindy Industrial Estate, Chennai → Sriperumbudur SIPCOT, Kanchipuram'),
-    ).toBeTruthy();
+    expect(view.getByText('Chennai → Kanchipuram')).toBeTruthy();
+    expect(view.getByText('Guindy Industrial Estate')).toBeTruthy();
     expect(view.getByText('TRP-0142')).toBeTruthy();
-    expect(view.queryByText('Pickup')).toBeNull();
     expect(view.queryByText(/next/)).toBeNull();
     expect(view.queryByLabelText('View delivery details')).toBeNull();
   });

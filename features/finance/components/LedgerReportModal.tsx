@@ -1607,7 +1607,6 @@ const styles = StyleSheet.create({
   actionBtn: {
     flexGrow: 1,
     flexBasis: 132,
-    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

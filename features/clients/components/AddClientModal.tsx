@@ -1301,7 +1301,6 @@ const styles = StyleSheet.create({
   screenHeader: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 16,
     paddingHorizontal: Layout.screenPaddingHorizontal,
     paddingBottom: 10,
     borderBottomWidth: StyleSheet.hairlineWidth,

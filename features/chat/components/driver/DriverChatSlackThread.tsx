@@ -842,8 +842,9 @@ export function DriverChatSlackThread({
 
       if (
         m.message_type === "document_share" ||
-        m.message_type === "document" ||
-        m.message_type === "document_upload"
+        // "document" / "document_upload" are not in the typed union, but older rows carry them.
+        (m.message_type as string) === "document" ||
+        (m.message_type as string) === "document_upload"
       ) {
         const doc = resolveDocumentShareDisplay(m);
         if (doc?.isImage && doc.storagePath) {

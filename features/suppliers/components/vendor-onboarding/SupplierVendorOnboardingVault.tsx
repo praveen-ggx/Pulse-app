@@ -1536,7 +1536,7 @@ const styles = StyleSheet.create({
   formFooterMobile: {
     width: "100%",
     flexWrap: "wrap",
-    justifyContent: "stretch",
+    justifyContent: "flex-start",
     paddingTop: 4,
   },
   loading: { paddingVertical: 24, alignItems: "flex-start" },

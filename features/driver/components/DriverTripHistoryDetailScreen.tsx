@@ -101,7 +101,6 @@ import { tripHistoryDetailStyles as styles } from "@/features/driver/tripHistory
 import { splitMissionPlaceHero } from "@/features/driver/utils/missionPlaceHero.util";
 import { TripDetailSettlementPanel } from "@/features/driver/components/TripDetailSettlementPanel";
 import { DriverCollectFromSheet } from "@/features/drivers/components/DriverCollectFromSheet";
-import { driverCaptureLaneForTrip } from "@/features/drivers/utils/driverCapturePayment.util";
 import { DriverDocumentGalleryPreview } from "@/features/driver/components/DriverDocumentGalleryPreview";
 import { useTripVerificationSync } from "@/features/trips/verification";
 import { DriverTripOperationsTab } from "@/features/driver/components/DriverTripOperationsTab";
@@ -663,10 +662,6 @@ export function DriverTripHistoryDetailScreen({
       );
     });
   }, [trip, linkedDriversFull]);
-
-  const historyCaptureLane = trip
-    ? driverCaptureLaneForTrip(trip, isTripHistoryFleet)
-    : "shipper";
 
   const isTripHistoryAttributed = useMemo(() => {
     if (!historyCurrentEmployer || !trip) return false;
@@ -1708,42 +1703,4 @@ const histAttrStyles = withWebSafeShadows(
   },
   }),
 );
-
-const histCollectStyles = StyleSheet.create({
-  heroActions: {
-    marginTop: 14,
-    gap: 8,
-    width: "100%",
-  },
-  heroCollectBtn: {
-    minHeight: 48,
-    width: "100%",
-    borderRadius: 16,
-    backgroundColor: "#ffffff",
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 16,
-  },
-  heroCollectText: {
-    fontSize: 14,
-    fontWeight: "800",
-    letterSpacing: -0.2,
-    color: Theme.actionBtnInk,
-  },
-  heroTagBtn: {
-    minHeight: 44,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.28)",
-    backgroundColor: "rgba(255,255,255,0.08)",
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 14,
-  },
-  heroTagText: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: "rgba(255,255,255,0.92)",
-  },
-});
 

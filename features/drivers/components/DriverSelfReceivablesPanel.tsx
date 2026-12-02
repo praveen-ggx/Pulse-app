@@ -277,6 +277,17 @@ export function DriverSelfReceivablesPanel({
 export { MARKETPLACE_PARTY_ID } from "@/features/drivers/utils/driverPartyReceivables.util";
 
 const styles = StyleSheet.create({
+  // Restored: 249ace5ea removed these while the JSX still uses them.
+  partyMid: { flex: 1, minWidth: 0, gap: 2 },
+  partyName: {
+    ...driverUIBold,
+    fontSize: 13,
+  },
+  dueValue: {
+    ...driverUIBold,
+    fontSize: 13,
+    letterSpacing: -0.2,
+  },
   wrap: { gap: 10, marginBottom: 22 },
   title: {
     ...driverUIBold,
@@ -358,8 +369,6 @@ const styles = StyleSheet.create({
   headerRight: { textAlign: "right", width: "100%" },
   row: {
     flexDirection: "row",
-    paddingVertical: 8,
-    minHeight: 48,
     paddingHorizontal: 12,
     paddingVertical: 12,
     minHeight: 64,
@@ -416,10 +425,6 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     fontStyle: "italic",
     letterSpacing: -0.2,
-  },
-  receivedLine: {
-    ...FinanceTxnTypography.dateLine,
-    marginTop: 2,
   },
   receivedLine: {
     ...driverBodySecondary,

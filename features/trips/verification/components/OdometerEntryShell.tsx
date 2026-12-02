@@ -56,6 +56,10 @@ type AttachmentProps = {
   uri: string | null;
   busy?: boolean;
   onAttach: () => void;
+  /** Photo taken in the inline camera (uri of the captured image). */
+  onCaptured?: (uri: string) => void;
+  /** Gallery pick; falls back to onAttach. */
+  onPick?: () => void;
   onRemove?: () => void;
 };
 

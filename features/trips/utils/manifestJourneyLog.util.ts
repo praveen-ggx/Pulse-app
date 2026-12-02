@@ -72,7 +72,8 @@ export function journeyKeyForDriverFlowStep(step: string): ManifestJourneyStepKe
     case "pickup":
       return "pickup";
     case "lr":
-      return "loading";
+      // LR is captured at pickup and the Journey log has no Loading row.
+      return "pickup";
     case "transit":
       return "in_transit";
     case "reached":

@@ -47,6 +47,7 @@ import {
   elrVehicleChangedSinceSnapshot,
   isElrAfterLoadingStage,
   isElrEligible,
+  isElrLoadingStage,
   readStoredElrSnapshot,
   type ElrSnapshot,
   type ElrTripSource,
@@ -97,6 +98,10 @@ export function ElrTripDetailAction({
   const queryClient = useQueryClient();
   const tripId = source.tripId.trim();
   const afterLoading = isElrAfterLoadingStage(source.tripStatus);
+  const loadingStage = isElrLoadingStage(source.tripStatus);
+  const stageBlockedMessage = afterLoading
+    ? "E-LR can only be generated during loading."
+    : "Available from loading.";
   const seededStored = storedElrFromKnownDocuments(knownDocuments);
   const existingQuery = useQuery({
     queryKey: ["q", "trips", "elr", tripId],
@@ -132,7 +137,7 @@ export function ElrTripDetailAction({
     vehicleRegistration: source.vehicleRegistration,
     driverId: source.driverId,
   });
-  const eligible = vehicleAssigned && afterLoading;
+  const eligible = vehicleAssigned && loadingStage;
   const prefillQuery = useQuery({
     queryKey: ["q", "trips", "elr-prefill", tripId, source.vehicleId ?? "", source.clientId ?? ""],
     queryFn: () => loadElrCanonicalPrefill(source),
@@ -150,7 +155,7 @@ export function ElrTripDetailAction({
     hasExisting,
     missingCount,
     hasDraft,
-    afterLoading: afterLoading || hasExisting,
+    afterLoading: loadingStage || hasExisting,
   });
   const vehicleChanged =
     storedSnapshot != null &&
@@ -192,8 +197,8 @@ export function ElrTripDetailAction({
       Alert.alert("E-LR", "Available after vehicle assignment.");
       return;
     }
-    if (!result.ok && result.reason === "too_early") {
-      Alert.alert("E-LR", "Available after loading.");
+    if (!result.ok && result.reason === "not_loading_stage") {
+      Alert.alert("E-LR", stageBlockedMessage);
       return;
     }
     if (!result.ok && result.reason === "missing") {
@@ -228,8 +233,8 @@ export function ElrTripDetailAction({
       setPreview(storedSnapshot);
       return;
     }
-    if (!afterLoading) {
-      Alert.alert("E-LR", "Available after loading.");
+    if (!loadingStage) {
+      Alert.alert("E-LR", stageBlockedMessage);
       return;
     }
     if (!vehicleAssigned) {
@@ -279,8 +284,8 @@ export function ElrTripDetailAction({
 
   const generateFromPreview = async () => {
     if (busy || !draft || !previewNeedsSave) return;
-    if (!afterLoading) {
-      Alert.alert("E-LR", "Available after loading.");
+    if (!loadingStage) {
+      Alert.alert("E-LR", stageBlockedMessage);
       return;
     }
     if (!uploadedBy) {
@@ -403,7 +408,15 @@ export function ElrTripDetailAction({
   if (!hasExisting && !afterLoading) {
     return (
       <View style={styles.block}>
-        <Text style={styles.hint}>E-LR available after loading</Text>
+        <Text style={styles.hint}>E-LR available from loading</Text>
+      </View>
+    );
+  }
+
+  if (!hasExisting && !loadingStage) {
+    return (
+      <View style={styles.block}>
+        <Text style={styles.hint}>E-LR only during loading</Text>
       </View>
     );
   }

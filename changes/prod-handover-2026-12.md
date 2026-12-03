@@ -137,3 +137,11 @@ From a 24 h prod log review (to 2 Dec 11:26 UTC). V1 PR #214. No migrations.
 - **Previews of deleted documents:** Compliance Activity tried to load the file on every history row of a document that was later deleted, ~290 failed file loads a day (each tried in 2 buckets). Those rows now show without a preview.
 - **Not fixed by this:** ~90 failed loads a day from 7 vehicle/driver documents (HR38Z7291 / MANIK, 23 Oct) and 1 e-way bill on TRP001329 whose files are missing. Ops asked on 2 Dec to cancel the trip or re-upload.
 - **Rollback:** publish the previous Netlify deploy.
+
+## 11. App: E-LR in the loading step + Ground Ops delete lock (2026-12-03)
+
+V1 PR #217. No migrations.
+- **E-LR only during loading:** trip detail let a new E-LR be generated only from in transit onward. It now opens only while the trip is `in_progress` / `loading`, when Ground Ops upload the loading documents. Before loading it shows "E-LR available from loading", after it shows "E-LR only during loading". An E-LR already made stays viewable at every stage.
+- **Ground Ops delete on locked files:** 3 Dec 08:57 IST, 2 × `42501 Ground Ops cannot change this document: trip is in transit` — a Ground Ops user pressed Delete on TRP003535's LR from the slot file list, which did not check the lock (the database refused it correctly). The list now hides Delete on locked files, same rule as the database.
+- **Note:** trips already past loading without an E-LR (54 in transit, 29 at drop on 3 Dec) can no longer get one.
+- **Rollback:** publish the previous Netlify deploy.

@@ -2,7 +2,7 @@ import { supabase } from "@/lib/supabase";
 import { buildCompletedElrSnapshot, isCompleteElrSnapshot, type ElrCompletionDraft } from "@/features/trips/services/elrCompletion.util";
 import { generateElrPdfBytes } from "@/features/trips/services/elrPdf.util";
 import {
-  isElrAfterLoadingStage,
+  isElrLoadingStage,
   readStoredElrSnapshot,
   serializeElrDocumentNumber,
   type ElrSnapshot,
@@ -22,7 +22,7 @@ export type ElrGenerateResult =
     }
   | { ok: false; reason: "missing"; missing: string[] }
   | { ok: false; reason: "unassigned" }
-  | { ok: false; reason: "too_early" }
+  | { ok: false; reason: "not_loading_stage" }
   | { ok: false; reason: "pdf" }
   | { ok: false; reason: "save"; message: string };
 
@@ -120,10 +120,10 @@ export async function generateOrOpenElr(input: {
   if (
     input.completion &&
     assigned.status &&
-    !isElrAfterLoadingStage(assigned.status) &&
+    !isElrLoadingStage(assigned.status) &&
     !(existing && isCompleteElrSnapshot(existing.snapshot))
   ) {
-    return { ok: false, reason: "too_early" };
+    return { ok: false, reason: "not_loading_stage" };
   }
 
   const historicalRegistration = (existing?.snapshot.vehicle.registrationNumber ?? "").trim();

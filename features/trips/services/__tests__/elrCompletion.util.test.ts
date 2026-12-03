@@ -238,7 +238,7 @@ describe("E-LR completion", () => {
     expect(elrTripStatusCopy("view", "ELR-TRP051").hint).toBe("E-LR: ELR-TRP051");
     expect(elrTripStatusCopy("view", "ELR-TRP051").action).toBe("View E-LR");
     expect(elrTripStatusCopy("before_loading").hint).toBe(
-      "E-LR available after loading",
+      "E-LR available from loading",
     );
     expect(elrTripStatusCopy("not_eligible").hint).toBe(
       "E-LR available after vehicle assignment",

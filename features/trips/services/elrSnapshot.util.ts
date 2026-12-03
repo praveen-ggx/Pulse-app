@@ -131,24 +131,42 @@ export function isElrEligible(input: {
   return trimmed(input.vehicleId).length > 0 || trimmed(input.vehicleRegistration).length > 0;
 }
 
+function normalizedElrStatus(status: string | null | undefined): string {
+  return trimmed(status).toLowerCase().replace(/[\s-]+/g, "_");
+}
+
 /**
- * Generate is for hub stages after loading: in transit, unloading, delivered,
- * and completed. Assigned / loading never unlock it. Later stages keep it.
+ * The trip has reached loading (or any later stage). Used to look up and
+ * view an E-LR that already exists. Pre-loading and cancelled trips never do.
  */
 export function isElrAfterLoadingStage(
   status: string | null | undefined,
 ): boolean {
-  const s = trimmed(status).toLowerCase().replace(/[\s-]+/g, "_");
+  const s = normalizedElrStatus(status);
   if (!s) return false;
   return !BEFORE_ELR_TRIP_STATUSES.has(s);
+}
+
+/**
+ * New E-LR is generated only in the loading step, when Ground Ops upload the
+ * loading documents. Before loading it is too early; after loading only an
+ * existing E-LR can be viewed.
+ */
+export function isElrLoadingStage(status: string | null | undefined): boolean {
+  return ELR_LOADING_TRIP_STATUSES.has(normalizedElrStatus(status));
 }
 
 const BEFORE_ELR_TRIP_STATUSES = new Set([
   "draft",
   "cancelled",
   "unassigned",
+  "pending",
+  "pending_acceptance",
   "assigned",
   "confirmed",
+]);
+
+const ELR_LOADING_TRIP_STATUSES = new Set([
   "in_progress",
   "pickup",
   "s_in",
@@ -163,7 +181,7 @@ export function isElrReadyToGenerate(input: {
   driverId?: string | null;
   tripStatus?: string | null;
 }): boolean {
-  return isElrEligible(input) && isElrAfterLoadingStage(input.tripStatus);
+  return isElrEligible(input) && isElrLoadingStage(input.tripStatus);
 }
 
 /** Historical E-LR keeps the vehicle it was generated with. */

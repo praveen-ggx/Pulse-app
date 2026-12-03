@@ -717,7 +717,7 @@ export function elrTripStatusCopy(
   lrNumber?: string | null,
 ): { action: string | null; hint: string } {
   if (phase === "before_loading") {
-    return { action: null, hint: "E-LR available after loading" };
+    return { action: null, hint: "E-LR available from loading" };
   }
   if (phase === "not_eligible") {
     return { action: null, hint: "E-LR available after vehicle assignment" };

@@ -45,7 +45,7 @@ beforeEach(() => {
   mockCheck.mockReset();
   mockUpload.mockReset();
   mockPdf.mockClear();
-  mockServer.tables.trips = [{ id: "trip-1", vehicle_id: "veh-1", vehicle_display_number: "TN18AH7051", status: "completed" }];
+  mockServer.tables.trips = [{ id: "trip-1", vehicle_id: "veh-1", vehicle_display_number: "TN18AH7051", status: "in_progress" }];
 });
 
 describe("generateOrOpenElr duplicate-LR gate", () => {
@@ -69,5 +69,12 @@ describe("generateOrOpenElr duplicate-LR gate", () => {
     const result = await generate();
     expect(result.ok).toBe(true);
     expect(mockUpload).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses a new E-LR once the trip is past loading", async () => {
+    mockServer.tables.trips = [{ id: "trip-1", vehicle_id: "veh-1", vehicle_display_number: "TN18AH7051", status: "in_transit" }];
+    await expect(generate()).resolves.toEqual({ ok: false, reason: "not_loading_stage" });
+    expect(mockCheck).not.toHaveBeenCalled();
+    expect(mockUpload).not.toHaveBeenCalled();
   });
 });

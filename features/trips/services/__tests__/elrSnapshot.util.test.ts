@@ -37,6 +37,7 @@ import {
   elrValidationMessage,
   elrVehicleChangedSinceSnapshot,
   isElrAfterLoadingStage,
+  isElrLoadingStage,
   isElrEligible,
   isElrReadyToGenerate,
   readStoredElrSnapshot,
@@ -120,32 +121,44 @@ describe("buildElrSnapshot", () => {
     expect(elrValidationMessage(built.missing)).toContain("Vehicle registration");
   });
 
-  it("does not generate until the trip is past loading", () => {
-    expect(isElrAfterLoadingStage("assigned")).toBe(false);
-    expect(isElrAfterLoadingStage("in_progress")).toBe(false);
-    expect(isElrAfterLoadingStage("picked_up")).toBe(false);
-    expect(isElrAfterLoadingStage("in_transit")).toBe(true);
-    expect(isElrAfterLoadingStage("unloading")).toBe(true);
-    expect(isElrAfterLoadingStage("at_drop")).toBe(true);
-    expect(isElrAfterLoadingStage("delivered")).toBe(true);
-    expect(isElrAfterLoadingStage("completed")).toBe(true);
-    expect(isElrAfterLoadingStage("cancelled")).toBe(false);
+  it("generates only in the loading step", () => {
+    expect(isElrLoadingStage("assigned")).toBe(false);
+    expect(isElrLoadingStage("pending_acceptance")).toBe(false);
+    expect(isElrLoadingStage("in_progress")).toBe(true);
+    expect(isElrLoadingStage("loading")).toBe(true);
+    expect(isElrLoadingStage("In Progress")).toBe(true);
+    expect(isElrLoadingStage("in_transit")).toBe(false);
+    expect(isElrLoadingStage("at_drop")).toBe(false);
+    expect(isElrLoadingStage("completed")).toBe(false);
+    expect(isElrLoadingStage("cancelled")).toBe(false);
     expect(
       isElrReadyToGenerate({ vehicleId: "veh-a", tripStatus: "assigned" }),
     ).toBe(false);
     expect(
-      isElrReadyToGenerate({ vehicleId: "veh-a", tripStatus: "in_transit" }),
+      isElrReadyToGenerate({ vehicleId: "veh-a", tripStatus: "in_progress" }),
     ).toBe(true);
     expect(
-      isElrReadyToGenerate({ vehicleId: null, tripStatus: "in_transit" }),
+      isElrReadyToGenerate({ vehicleId: "veh-a", tripStatus: "in_transit" }),
+    ).toBe(false);
+    expect(
+      isElrReadyToGenerate({ vehicleId: null, tripStatus: "loading" }),
     ).toBe(false);
     expect(
       isElrReadyToGenerate({
         vehicleId: null,
         vehicleRegistration: "8400164",
-        tripStatus: "in_transit",
+        tripStatus: "loading",
       }),
     ).toBe(true);
+  });
+
+  it("lets an existing E-LR be found from loading onward", () => {
+    expect(isElrAfterLoadingStage("assigned")).toBe(false);
+    expect(isElrAfterLoadingStage("pending_acceptance")).toBe(false);
+    expect(isElrAfterLoadingStage("cancelled")).toBe(false);
+    expect(isElrAfterLoadingStage("in_progress")).toBe(true);
+    expect(isElrAfterLoadingStage("in_transit")).toBe(true);
+    expect(isElrAfterLoadingStage("completed")).toBe(true);
   });
 
   it("stays unavailable until a vehicle is assigned", () => {

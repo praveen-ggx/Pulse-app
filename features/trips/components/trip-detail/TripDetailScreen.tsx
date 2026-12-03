@@ -1218,6 +1218,24 @@ export default function TripDetailScreen({
     },
     [groundOpsTripDocLock],
   );
+  /** Ground Ops: a trip file in the slot file list is locked like the database guard. */
+  const groundOpsCategoryFileLock = useCallback(
+    (file: VaultCategoryPreviewFile) => {
+      if (!isGroundOpsOnly || file.deleteKind !== "trip") return null;
+      const path = file.storagePath?.trim() ?? "";
+      const row =
+        (file.documentId
+          ? detail.tripDocuments.find((doc) => doc.id === file.documentId)
+          : undefined) ??
+        (path ? detail.tripDocuments.find((doc) => doc.storage_path === path) : undefined);
+      return groundOpsDocumentLockReason({
+        trip: detail.trip,
+        documentStatus: row?.status,
+        ownRecentUpload: row ? isOwnRecentUpload(row, detail.currentUserId) : false,
+      });
+    },
+    [isGroundOpsOnly, detail.tripDocuments, detail.trip, detail.currentUserId],
+  );
 
   const goToVehicleGalleryIndex = useCallback(
     (nextIndex: number, animated = true) => {
@@ -2966,6 +2984,11 @@ export default function TripDetailScreen({
         supplierOrganizationId: detail.supplierPartyRes?.orgId,
       });
       if (!allowed || !file.deleteKind) return;
+      const lock = groundOpsCategoryFileLock(file);
+      if (lock) {
+        showAppAlert("Document locked", groundOpsDocumentLockLabel(lock));
+        return;
+      }
       const path = file.storagePath?.trim() ?? "";
       if (!path && !file.documentId) return;
       const complianceType =
@@ -3002,7 +3025,16 @@ export default function TripDetailScreen({
       detail.supplierPartyRes?.orgId,
       detail.trip?.organization_id,
       executeVaultDelete,
+      groundOpsCategoryFileLock,
     ],
+  );
+  // Locked files show without Delete (the database refuses it anyway).
+  const categoryPreviewFiles = useMemo(
+    () =>
+      (categoryPreview?.files ?? []).map((file) =>
+        groundOpsCategoryFileLock(file) ? { ...file, deleteKind: undefined } : file,
+      ),
+    [categoryPreview?.files, groundOpsCategoryFileLock],
   );
 
   const requestDeleteCurrentPreview = useCallback(() => {
@@ -10850,7 +10882,7 @@ export default function TripDetailScreen({
 
       <VaultCategoryPreviewModal
         visible={Boolean(categoryPreview)}
-        files={categoryPreview?.files ?? []}
+        files={categoryPreviewFiles}
         index={categoryPreview?.index ?? 0}
         startEditingExpiry={Boolean(categoryPreview?.editExpiry)}
         onIndexChange={(index) =>

@@ -43,6 +43,36 @@ function to24Hour(hour12: number, period: "AM" | "PM"): number {
   return period === "PM" ? base + 12 : base;
 }
 
+/**
+ * Time to land on when choosing AM or PM.
+ * Keeps the current hour when that hour is legal in the new period.
+ * Otherwise the earliest legal time in the period — so a 3:00 PM clock with
+ * a 6:00 AM floor can move to AM (6:00 AM), not stay disabled on 3:00 AM.
+ * Returns null when the whole period is outside the bounds.
+ */
+export function resolve12HourPeriodSelection(opts: {
+  period: "AM" | "PM";
+  hour12: number;
+  minute: number;
+  isBlocked: (hour24: number, minute: number) => boolean;
+  minutes: readonly number[];
+}): { hour12: number; minute: number } | null {
+  const sameHour = to24Hour(opts.hour12, opts.period);
+  if (!opts.isBlocked(sameHour, opts.minute)) {
+    return { hour12: opts.hour12, minute: opts.minute };
+  }
+  for (let hour24 = 0; hour24 < 24; hour24 += 1) {
+    const mapped = to12Hour(hour24);
+    if (mapped.period !== opts.period) continue;
+    for (const minute of opts.minutes) {
+      if (!opts.isBlocked(hour24, minute)) {
+        return { hour12: mapped.hour, minute };
+      }
+    }
+  }
+  return null;
+}
+
 export function parseHm(value: string): { hour: number; minute: number } | null {
   const match = /^(\d{1,2}):(\d{2})$/.exec(String(value ?? "").trim());
   if (!match) return null;
@@ -288,17 +318,20 @@ export function HardCopyPodTimeField({
                     <ScrollView style={styles.column} contentContainerStyle={styles.columnContent}>
                       {PERIODS.map((period) => {
                         const selected = period === clock12.period;
-                        const candidate24 = to24Hour(clock12.hour, period);
-                        const periodDisabled =
-                          hasBounds &&
-                          minuteChoices.every((m) => isBlocked(candidate24, m));
+                        const periodChoice = resolve12HourPeriodSelection({
+                          period,
+                          hour12: clock12.hour,
+                          minute,
+                          isBlocked,
+                          minutes: minuteChoices,
+                        });
+                        const periodDisabled = hasBounds && !periodChoice;
                         return (
                           <Pressable
                             key={period}
                             onPress={() => {
-                              if (periodDisabled) return;
-                              const nextMinute = allowedMinute(candidate24, minute);
-                              pick12(clock12.hour, nextMinute, period);
+                              if (!periodChoice) return;
+                              pick12(periodChoice.hour12, periodChoice.minute, period);
                             }}
                             disabled={periodDisabled}
                             style={[

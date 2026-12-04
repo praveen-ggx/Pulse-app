@@ -98,6 +98,55 @@ function selectSummaries(rows: ComplianceTripInputs[]): ComplianceTripSummary[] 
  */
 const fullyLoadedSessions = new Set<string>();
 
+/**
+ * A full read for an `org:user` session that has not finished loading.
+ * While it runs, a refetch that is not an explicit Refresh (realtime POD /
+ * settlement change, another screen's invalidation) must not start a second
+ * full read: prod 3 Dec 15:04 IST read 1,685 trips × 6 tables twice in 15 s.
+ *  - `head` is the in-flight first-page read; a refetch in that window shares it.
+ *  - After the first page paints `head` is null and a refetch keeps the cache.
+ * Either way the refetch is remembered and replayed once, incrementally, after
+ * the load completes (or after a successful Retry if the tail failed).
+ * Each run owns its entry through `token`: every exit path of that run clears
+ * it, and a superseded run cannot clear a newer run's entry.
+ * FULL_LOAD_STALE_MS bounds how long a stuck read can hold refetches back
+ * (a full read of ~1,700 trips normally takes ~15 s).
+ * After a failed load (`failedFullLoads`) refetches are also held: each would
+ * otherwise start another full read, and during an incident (3 Dec: tail reads
+ * timing out under DB memory pressure) every realtime change repeated the
+ * heaviest read. Retry or the header Refresh starts the next read instead.
+ */
+type FullLoadRun = {
+  token: object;
+  startedAt: number;
+  head: Promise<ComplianceTripInputs[]> | null;
+};
+const fullLoadsInFlight = new Map<string, FullLoadRun>();
+const invalidatedDuringFullLoad = new Set<string>();
+const failedFullLoads = new Set<string>();
+const FULL_LOAD_STALE_MS = 90_000;
+
+function activeFullLoad(sessionKey: string, now: number = Date.now()): FullLoadRun | null {
+  const run = fullLoadsInFlight.get(sessionKey);
+  return run && now - run.startedAt < FULL_LOAD_STALE_MS ? run : null;
+}
+
+export function isFullLoadInFlight(sessionKey: string, now: number = Date.now()): boolean {
+  return activeFullLoad(sessionKey, now) != null;
+}
+
+function endFullLoad(sessionKey: string, token: object | null): void {
+  if (token && fullLoadsInFlight.get(sessionKey)?.token === token) fullLoadsInFlight.delete(sessionKey);
+}
+
+/** Test-only: module state survives between renders and between tests. */
+export function resetComplianceLoadStateForTests(): void {
+  fullyLoadedSessions.clear();
+  fullLoadsInFlight.clear();
+  invalidatedDuringFullLoad.clear();
+  failedFullLoads.clear();
+}
+
 /** Per-org write log guarding local writes against older in-flight reads. */
 const writeLogs = new Map<string, ComplianceWriteLog>();
 function writeLogFor(orgId: string): ComplianceWriteLog {
@@ -248,75 +297,130 @@ export function useComplianceTripsQuery(_page = 0): ComplianceQueueResult & {
   const summariesQuery = useQuery({
     queryKey: pipelineKey,
     queryFn: async (): Promise<ComplianceTripInputs[]> => {
-      const full = fullRefreshRef.current || !fullyLoadedSessions.has(sessionKey);
+      const explicitRefresh = fullRefreshRef.current;
       fullRefreshRef.current = false;
-      // A full read supersedes any tail / retry still running from before.
-      const runId = full ? ++runIdRef.current : runIdRef.current;
-      const log = writeLogFor(orgId);
-      const startedAt = log.generation;
-      const previous = qc.getQueryData<ComplianceTripInputs[]>(pipelineKey);
-      const tripsNow = pipelineTripsRef.current;
-      const paintFirst = full && tripsNow.length > COMPLIANCE_FIRST_PAINT_TRIPS;
-      const headTrips = paintFirst ? tripsNow.slice(0, COMPLIANCE_FIRST_PAINT_TRIPS) : tripsNow;
-      const rowsHead = await loadCompliancePipelineInputs(
-        paintFirst ? undefined : previous,
-        headTrips,
-        { full, viewerOrgId: orgId },
-      );
-      let rows = rowsHead;
-      if (paintFirst) {
-        // Finish this query on the first page. Awaiting the rest kept
-        // isFetching true (header spinner up) for every remaining trip.
-        const headCurrent = qc.getQueryData<ComplianceTripInputs[]>(pipelineKey);
-        const headPaint = preserveNewerWrites(
-          rowsHead,
-          headCurrent,
-          protectedTripIds(log, startedAt, previous, headCurrent),
-        );
-        const tailTrips = tripsNow.slice(COMPLIANCE_FIRST_PAINT_TRIPS);
-        const tailStartedAt = startedAt;
-        const loadTail = () => {
-          if (runIdRef.current !== runId) return;
-          void loadCompliancePipelineInputs(undefined, tailTrips, {
-            full: true,
-            viewerOrgId: orgId,
-          })
-            .then((rowsTail) => {
-              if (runIdRef.current !== runId) return;
-              mergeLoadedInputs(
-                qc,
-                pipelineKey,
-                rowsTail,
-                pipelineTripsRef.current.map((trip) => trip.id),
-                headPaint,
-                { log, startedAt: tailStartedAt, snapshot: previous },
-              );
-              fullyLoadedSessions.add(sessionKey);
-              setLoadState(null);
-            })
-            .catch((error: unknown) => {
-              if (runIdRef.current !== runId) return;
-              logger.warn("[compliance] background trip load failed", {
-                orgId,
-                trips: tailTrips.length,
-                error: error instanceof Error ? error.message : String(error),
-              });
-              setLoadState({ sessionKey, status: "failed" });
-            });
-        };
-        if (runIdRef.current === runId) setLoadState({ sessionKey, status: "loading" });
-        const idle = (globalThis as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => void })
-          .requestIdleCallback;
-        if (idle) idle(loadTail, { timeout: 400 });
-        else setTimeout(loadTail, 0);
-        return headPaint;
+      if (!explicitRefresh) {
+        const inFlight = activeFullLoad(sessionKey);
+        if (inFlight || failedFullLoads.has(sessionKey)) {
+          // A full read is still loading, or the last one failed and waits for
+          // Retry / Refresh (see `fullLoadsInFlight`): don't start another.
+          invalidatedDuringFullLoad.add(sessionKey);
+          if (inFlight?.head) return inFlight.head;
+          const painted = qc.getQueryData<ComplianceTripInputs[]>(pipelineKey);
+          if (painted) return painted;
+          // Nothing painted to keep (cache reset): read normally below.
+        }
       }
-      if (full) fullyLoadedSessions.add(sessionKey);
-      // Every trip this read needed is in `rows`: an earlier failed load no longer applies.
-      if (runIdRef.current === runId) setLoadState(null);
-      // A write that landed while this read was in flight wins over its snapshot.
-      const current = qc.getQueryData<ComplianceTripInputs[]>(pipelineKey);
-      return preserveNewerWrites(rows, current, protectedTripIds(log, startedAt, previous, current));
+      const full = explicitRefresh || !fullyLoadedSessions.has(sessionKey);
+      if (!full) return readPipeline(false, null);
+      // This read starts the session's full load from scratch and owns it.
+      invalidatedDuringFullLoad.delete(sessionKey);
+      failedFullLoads.delete(sessionKey);
+      const token = {};
+      const run: FullLoadRun = { token, startedAt: Date.now(), head: null };
+      const head = readPipeline(true, token);
+      run.head = head;
+      fullLoadsInFlight.set(sessionKey, run);
+      try {
+        return await head;
+      } catch (error) {
+        endFullLoad(sessionKey, token);
+        throw error;
+      }
+
+      async function readPipeline(isFull: boolean, runToken: object | null): Promise<ComplianceTripInputs[]> {
+        // A full read supersedes any tail / retry still running from before.
+        const runId = isFull ? ++runIdRef.current : runIdRef.current;
+        const log = writeLogFor(orgId);
+        const startedAt = log.generation;
+        const previous = qc.getQueryData<ComplianceTripInputs[]>(pipelineKey);
+        const tripsNow = pipelineTripsRef.current;
+        const paintFirst = isFull && tripsNow.length > COMPLIANCE_FIRST_PAINT_TRIPS;
+        const headTrips = paintFirst ? tripsNow.slice(0, COMPLIANCE_FIRST_PAINT_TRIPS) : tripsNow;
+        const rowsHead = await loadCompliancePipelineInputs(
+          paintFirst ? undefined : previous,
+          headTrips,
+          { full: isFull, viewerOrgId: orgId },
+        );
+        let rows = rowsHead;
+        if (paintFirst) {
+          // Finish this query on the first page. Awaiting the rest kept
+          // isFetching true (header spinner up) for every remaining trip.
+          const headCurrent = qc.getQueryData<ComplianceTripInputs[]>(pipelineKey);
+          const headPaint = preserveNewerWrites(
+            rowsHead,
+            headCurrent,
+            protectedTripIds(log, startedAt, previous, headCurrent),
+          );
+          const tailTrips = tripsNow.slice(COMPLIANCE_FIRST_PAINT_TRIPS);
+          const tailStartedAt = startedAt;
+          const own = fullLoadsInFlight.get(sessionKey);
+          if (own && own.token === runToken) own.head = null; // first page painted; tail phase
+          const loadTail = () => {
+            if (runIdRef.current !== runId) {
+              endFullLoad(sessionKey, runToken);
+              return;
+            }
+            void loadCompliancePipelineInputs(undefined, tailTrips, {
+              full: true,
+              viewerOrgId: orgId,
+            })
+              .then((rowsTail) => {
+                if (runIdRef.current !== runId) {
+                  endFullLoad(sessionKey, runToken);
+                  return;
+                }
+                mergeLoadedInputs(
+                  qc,
+                  pipelineKey,
+                  rowsTail,
+                  pipelineTripsRef.current.map((trip) => trip.id),
+                  headPaint,
+                  { log, startedAt: tailStartedAt, snapshot: previous },
+                );
+                fullyLoadedSessions.add(sessionKey);
+                endFullLoad(sessionKey, runToken);
+                setLoadState(null);
+                if (invalidatedDuringFullLoad.delete(sessionKey)) {
+                  // Now incremental: re-reads only trips that changed meanwhile.
+                  void qc.invalidateQueries({ queryKey: pipelineKey });
+                }
+              })
+              .catch((error: unknown) => {
+                endFullLoad(sessionKey, runToken);
+                if (runIdRef.current !== runId) return;
+                failedFullLoads.add(sessionKey);
+                // A refetch swallowed during the load stays pending; a successful
+                // Retry replays it (see retryTail).
+                logger.warn("[compliance] background trip load failed", {
+                  orgId,
+                  trips: tailTrips.length,
+                  error: error instanceof Error ? error.message : String(error),
+                });
+                setLoadState({ sessionKey, status: "failed" });
+              });
+          };
+          if (runIdRef.current === runId) setLoadState({ sessionKey, status: "loading" });
+          const idle = (globalThis as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => void })
+            .requestIdleCallback;
+          if (idle) idle(loadTail, { timeout: 400 });
+          else setTimeout(loadTail, 0);
+          return headPaint;
+        }
+        if (isFull) {
+          fullyLoadedSessions.add(sessionKey);
+          endFullLoad(sessionKey, runToken);
+          if (invalidatedDuringFullLoad.delete(sessionKey)) {
+            // After this fetch settles; now incremental.
+            setTimeout(() => void qc.invalidateQueries({ queryKey: pipelineKey }), 0);
+          }
+        }
+        // Every trip this read needed is in `rows`: an earlier failed load no longer applies.
+        if (runIdRef.current === runId) setLoadState(null);
+        // A write that landed while this read was in flight wins over its snapshot.
+        const current = qc.getQueryData<ComplianceTripInputs[]>(pipelineKey);
+        return preserveNewerWrites(rows, current, protectedTripIds(log, startedAt, previous, current));
+      }
     },
     enabled: !!orgId && tripsQuery.isSuccess,
     // Incremental refetches re-read documents, flags, events, and the ledger
@@ -426,6 +530,9 @@ export function useComplianceTripsQuery(_page = 0): ComplianceQueueResult & {
     }
     retryingRef.current = true;
     const runId = ++runIdRef.current;
+    // Hold other refetches while the retry reads (see `fullLoadsInFlight`).
+    const retryToken = {};
+    fullLoadsInFlight.set(sessionKey, { token: retryToken, startedAt: Date.now(), head: null });
     const log = writeLogFor(orgId);
     const startedAt = log.generation;
     setLoadState({ sessionKey, status: "loading" });
@@ -444,7 +551,13 @@ export function useComplianceTripsQuery(_page = 0): ComplianceQueueResult & {
         { log, startedAt, snapshot },
       );
       fullyLoadedSessions.add(sessionKey);
+      failedFullLoads.delete(sessionKey);
+      endFullLoad(sessionKey, retryToken);
       setLoadState(null);
+      if (invalidatedDuringFullLoad.delete(sessionKey)) {
+        // A refetch swallowed during the failed load: replay it, incrementally.
+        void qc.invalidateQueries({ queryKey: pipelineKey });
+      }
     } catch (error) {
       if (runIdRef.current !== runId) return;
       logger.warn("[compliance] retry of trip load failed", {
@@ -454,6 +567,7 @@ export function useComplianceTripsQuery(_page = 0): ComplianceQueueResult & {
       });
       setLoadState({ sessionKey, status: "failed" });
     } finally {
+      endFullLoad(sessionKey, retryToken);
       retryingRef.current = false;
     }
     // pipelineKey is derived from orgId; sessionKey from orgId + user.

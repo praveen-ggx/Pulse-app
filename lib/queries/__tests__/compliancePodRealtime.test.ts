@@ -72,6 +72,26 @@ describe("realtime POD change → Compliance catalog", () => {
   });
 });
 
+describe("realtime POD change → Compliance catalog: older event", () => {
+  it("an event older than the cached row is not patched, so the catalog is refetched", () => {
+    const qc = new QueryClient();
+    const newer = { ...base, updated_at: "2026-12-03T10:00:00Z", pod_hard_copy_courier: "BLUEDART" };
+    qc.setQueryData(queryKeys.trips.compliance(orgId), [newer]);
+    qc.setQueryData(queryKeys.trips.finite(orgId), [newer]);
+    applyTripRealtimeEvent(
+      qc,
+      orgId,
+      update({ ...base, pod_hard_copy_courier: "DTDC", updated_at: "2026-12-03T09:34:51Z" }),
+    );
+    const row = qc.getQueryData<Array<typeof base>>(queryKeys.trips.compliance(orgId))![0];
+    expect(row.pod_hard_copy_courier).toBe("BLUEDART"); // newer row kept
+    // Older events do not count as a POD change, or (if they do) never skip the refetch.
+    for (const call of mockRefresh.mock.calls as unknown as Array<[unknown, string, { catalogPatched: boolean }]>) {
+      expect(call[2].catalogPatched).toBe(false);
+    }
+  });
+});
+
 describe("compliancePodRowMatches", () => {
   it("false with no catalog, or when a POD value differs (patch skipped)", () => {
     const qc = new QueryClient();
@@ -80,11 +100,28 @@ describe("compliancePodRowMatches", () => {
     expect(compliancePodRowMatches(qc, orgId, "t1", { pod_hard_copy_courier: "DTDC" })).toBe(false);
   });
 
-  it("true when every incoming POD value is already in the row (null and missing treated alike)", () => {
+  it("true only when every POD column is in the payload and already in the row", () => {
     const qc = new QueryClient();
-    qc.setQueryData(queryKeys.trips.compliance(orgId), [{ ...base, pod_hard_copy_courier: "DTDC" }]);
-    expect(
-      compliancePodRowMatches(qc, orgId, "t1", { pod_hard_copy_courier: "DTDC", pod_received_at: null }),
-    ).toBe(true);
+    const row = { ...base, pod_hard_copy_courier: "DTDC" };
+    qc.setQueryData(queryKeys.trips.compliance(orgId), [row]);
+    expect(compliancePodRowMatches(qc, orgId, "t1", { ...row })).toBe(true);
+    // A POD column missing from the payload cannot be confirmed: refetch.
+    const { pod_hard_copy_received_by: _dropped, ...partial } = row;
+    expect(compliancePodRowMatches(qc, orgId, "t1", partial)).toBe(false);
+  });
+
+  it("false while the catalog is mid-download (its older result would overwrite the patch)", async () => {
+    const qc = new QueryClient();
+    const row = { ...base, pod_hard_copy_courier: "DTDC" };
+    qc.setQueryData(queryKeys.trips.compliance(orgId), [row]);
+    let release!: () => void;
+    const fetching = qc.fetchQuery({
+      queryKey: queryKeys.trips.compliance(orgId),
+      queryFn: () => new Promise<unknown[]>((resolve) => (release = () => resolve([row]))),
+    });
+    expect(compliancePodRowMatches(qc, orgId, "t1", { ...row })).toBe(false);
+    release();
+    await fetching;
+    expect(compliancePodRowMatches(qc, orgId, "t1", { ...row })).toBe(true);
   });
 });

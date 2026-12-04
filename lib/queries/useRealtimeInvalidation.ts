@@ -5,6 +5,7 @@
  */
 import { getTripLedgerEmbed, toLedgerRow, type LedgerRow } from '@/features/finance/services/finance.service';
 import { refreshCompliancePodForTrip } from '@/lib/queries/invalidateHardCopyPodCaches';
+import { POD_COLUMNS } from '@/lib/queries/tripRealtimeChange';
 import { invalidateComplianceSettlementCaches } from '@/lib/queries/syncFinanceComplianceCaches';
 import { queryKeys } from '@/lib/queryKeys';
 import {
@@ -62,17 +63,14 @@ export function useRealtimeTransactionsInvalidation(organizationId: string | nul
   }, [organizationId, qc]);
 }
 
-const POD_FIELDS = [
-  'pod_received_at',
-  'pod_hard_copy_courier',
-  'pod_hard_copy_awb_number',
-  'pod_hard_copy_received_by',
-] as const;
-
 /**
- * True when the Compliance trip catalog already holds this trip with the
- * incoming POD values (patchCompleteHistoryFromRealtime merged them). A trip
- * missing from the catalog, or a skipped (older) event, still refetches it.
+ * POD-only check: true when the Compliance trip catalog is idle and already
+ * holds this trip with every incoming POD value (patchCompleteHistoryFromRealtime
+ * merged them), so refetching the whole catalog would add nothing for POD.
+ * False — keep the refetch — when the catalog is mid-download (its result,
+ * read before this change, would overwrite the patched row), the trip is not
+ * in it, the event was skipped as older, or a POD column is missing from the
+ * payload (cannot confirm).
  */
 export function compliancePodRowMatches(
   qc: QueryClient,
@@ -80,11 +78,13 @@ export function compliancePodRowMatches(
   tripId: string,
   incoming: Record<string, unknown>,
 ): boolean {
-  const rows = qc.getQueryData<Array<Record<string, unknown>>>(queryKeys.trips.compliance(orgId));
+  const catalogKey = queryKeys.trips.compliance(orgId);
+  if (qc.isFetching({ queryKey: catalogKey, exact: true }) > 0) return false;
+  const rows = qc.getQueryData<Array<Record<string, unknown>>>(catalogKey);
   const row = rows?.find((r) => r?.id === tripId);
   if (!row) return false;
-  return POD_FIELDS.every(
-    (field) => !(field in incoming) || (row[field] ?? null) === (incoming[field] ?? null),
+  return POD_COLUMNS.every(
+    (field) => field in incoming && (row[field] ?? null) === (incoming[field] ?? null),
   );
 }
 
@@ -172,11 +172,7 @@ export function applyTripRealtimeEvent(
       },
     );
     patchCompleteHistoryFromRealtime(qc, organizationId, tripId, newRow);
-    const podChanged =
-      fieldChanged('pod_received_at') ||
-      fieldChanged('pod_hard_copy_courier') ||
-      fieldChanged('pod_hard_copy_awb_number') ||
-      fieldChanged('pod_hard_copy_received_by');
+    const podChanged = POD_COLUMNS.some(fieldChanged);
     if (podChanged) {
       qc.invalidateQueries({ queryKey: queryKeys.trips.hardCopyPod(tripId) });
       qc.invalidateQueries({ queryKey: queryKeys.trips.timeline(tripId) });

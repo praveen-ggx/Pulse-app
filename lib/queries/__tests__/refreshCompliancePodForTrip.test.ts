@@ -15,6 +15,7 @@ jest.mock("@/features/trips/services/tripDocumentLrPod.service", () => ({
 const PIPELINE = ["q", "tripCompliance", "pipeline", "v2", "org-1"];
 const DETAIL = ["q", "tripCompliance", "detail", "v1", "org-1", "trip-1"];
 const LIST = ["q", "tripCompliance", "list", "vault-v2", "org-1", 0];
+const CATALOG = ["q", "tripCompliance", "catalog", "v1", "org-1"];
 
 function seed() {
   const qc = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
@@ -24,6 +25,7 @@ function seed() {
   ]);
   qc.setQueryData(DETAIL, { ok: true });
   qc.setQueryData(LIST, []);
+  qc.setQueryData(CATALOG, [{ id: "trip-1" }, { id: "trip-2" }]);
   return qc;
 }
 
@@ -62,4 +64,29 @@ test("falls back to refetching the pipeline when the POD read fails", async () =
   const qc = seed();
   await refreshCompliancePodForTrip(qc, "trip-1");
   expect(isInvalidated(qc, PIPELINE)).toBe(true);
+});
+
+const OK_STATE = {
+  error: null,
+  state: { status: "IN_TRANSIT", receivedAt: null, courier: "DTDC", awbNumber: "AWB1", receivedBy: null, ibond: false },
+};
+
+test("keeps the Compliance trip catalog when realtime already patched its row", async () => {
+  mockFetchState.mockResolvedValue(OK_STATE);
+  const qc = seed();
+  await refreshCompliancePodForTrip(qc, "trip-1", { catalogPatched: true });
+  expect(isInvalidated(qc, CATALOG)).toBe(false); // no 7-page re-download on every open screen
+  expect(isInvalidated(qc, PIPELINE)).toBe(false);
+  expect(isInvalidated(qc, DETAIL)).toBe(true);
+  expect(isInvalidated(qc, LIST)).toBe(true);
+});
+
+test("still refetches the catalog when its row was not patched", async () => {
+  mockFetchState.mockResolvedValue(OK_STATE);
+  const qc = seed();
+  await refreshCompliancePodForTrip(qc, "trip-1");
+  expect(isInvalidated(qc, CATALOG)).toBe(true);
+  const qc2 = seed();
+  await refreshCompliancePodForTrip(qc2, "trip-1", { catalogPatched: false });
+  expect(isInvalidated(qc2, CATALOG)).toBe(true);
 });

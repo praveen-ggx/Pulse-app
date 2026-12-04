@@ -62,6 +62,32 @@ export function useRealtimeTransactionsInvalidation(organizationId: string | nul
   }, [organizationId, qc]);
 }
 
+const POD_FIELDS = [
+  'pod_received_at',
+  'pod_hard_copy_courier',
+  'pod_hard_copy_awb_number',
+  'pod_hard_copy_received_by',
+] as const;
+
+/**
+ * True when the Compliance trip catalog already holds this trip with the
+ * incoming POD values (patchCompleteHistoryFromRealtime merged them). A trip
+ * missing from the catalog, or a skipped (older) event, still refetches it.
+ */
+export function compliancePodRowMatches(
+  qc: QueryClient,
+  orgId: string,
+  tripId: string,
+  incoming: Record<string, unknown>,
+): boolean {
+  const rows = qc.getQueryData<Array<Record<string, unknown>>>(queryKeys.trips.compliance(orgId));
+  const row = rows?.find((r) => r?.id === tripId);
+  if (!row) return false;
+  return POD_FIELDS.every(
+    (field) => !(field in incoming) || (row[field] ?? null) === (incoming[field] ?? null),
+  );
+}
+
 function readCachedTripRow(
   qc: QueryClient,
   orgId: string,
@@ -154,7 +180,9 @@ export function applyTripRealtimeEvent(
     if (podChanged) {
       qc.invalidateQueries({ queryKey: queryKeys.trips.hardCopyPod(tripId) });
       qc.invalidateQueries({ queryKey: queryKeys.trips.timeline(tripId) });
-      void refreshCompliancePodForTrip(qc, tripId);
+      void refreshCompliancePodForTrip(qc, tripId, {
+        catalogPatched: compliancePodRowMatches(qc, organizationId, tripId, newRow),
+      });
       qc.invalidateQueries({ queryKey: ["q", "invoicing"] });
       qc.invalidateQueries({ queryKey: ["q", "log-pods"] });
     }

@@ -4111,7 +4111,7 @@ function TripListContent({
               )}
             </View>
           </Pressable>
-          {columnHead("trip", "Trip / LR", { width: compact ? 88 : 100 })}
+          {columnHead("trip", "Trip / LR", { width: compact ? 152 : 168 })}
           {columnHead("lr", "LR No", { width: compact ? 72 : 88 })}
           {columnHead("party", "Supplier / Driver", { flex: 1.5, minWidth: 0 })}
           {columnHead("route", "Route", { flex: 2, minWidth: 0 })}
@@ -4308,8 +4308,8 @@ function TripListContent({
                 </View>
               </View>
 
-              <View style={{ width: compact ? 88 : 100 }}>
-                <Text style={styles.tripId} numberOfLines={1}>
+              <View style={{ width: compact ? 152 : 168 }}>
+                <Text style={styles.tripId} numberOfLines={2}>
                   {displayOperationalField(trip.id)}
                 </Text>
                 <Text style={styles.tripDate} numberOfLines={1}>
@@ -5484,11 +5484,11 @@ const styles = StyleSheet.create({
 
   tripDate: { fontSize: 11, fontWeight: "400", color: Theme.textPrimaryDark },
   tripId: {
-    fontSize: 9,
-    fontWeight: "400",
+    fontSize: 11,
+    fontWeight: "600",
     fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
-    color: Theme.textMuted,
-    marginTop: 2,
+    color: Theme.textPrimaryDark,
+    marginTop: 0,
     textTransform: "uppercase",
   },
   tripSupplier: {

@@ -90,7 +90,9 @@ export interface InvoicingTripView {
   lr_number: string | null;
   /** trips.trip_number when it is distinct from the display id. */
   trip_number?: string | null;
-  /** Operational trip id. Kept for search when `id` is the booking ref. */
+  /** Booking / LR-style ref. Kept for search when `id` is the operational trip id. */
+  booking_ref?: string | null;
+  /** Operational trip id fields (also mirrored on `id` when present). */
   trip_operational_code?: string | null;
   trip_code?: string | null;
   display_trip_id?: string | null;
@@ -483,14 +485,17 @@ export function getTripStringId(row: TripRecord): string {
     trip_number?: string;
     id?: string;
   };
-  if (r.booking_ref?.trim()) return r.booking_ref.trim();
+  // Prefer the same operational trip id Trips screens show (e.g. SAT812GOGTRIP001),
+  // not booking_ref — Invoice Book search/display must match what users copy as Trip ID.
   const operationalRef = getTripOperationalDisplay({
     trip_operational_code: r.trip_operational_code ?? null,
     trip_code: r.trip_code ?? null,
     display_trip_id: r.display_trip_id ?? null,
     trip_number: r.trip_number ?? null,
   });
-  return str(operationalRef !== "—" ? operationalRef : r.trip_id || r.id);
+  if (operationalRef !== "—") return operationalRef;
+  if (r.booking_ref?.trim()) return r.booking_ref.trim();
+  return str(r.trip_id || r.id);
 }
 
 function mapRowToView(
@@ -562,6 +567,7 @@ function mapRowToView(
       }) ||
       null,
     trip_number: str((row as { trip_number?: string | null }).trip_number) || null,
+    booking_ref: str((row as { booking_ref?: string | null }).booking_ref) || null,
     trip_operational_code: str(row.trip_operational_code) || null,
     trip_code: str(row.trip_code) || null,
     display_trip_id: str(row.display_trip_id) || null,

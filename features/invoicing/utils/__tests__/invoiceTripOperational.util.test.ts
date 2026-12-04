@@ -51,6 +51,20 @@ describe("invoiceTripOperational.util", () => {
     expect(invoiceTripSearchIncludesTripId(trip, "OTHERTRIP")).toBe(false);
   });
 
+  it("matches booking_ref when id is the operational trip id", () => {
+    const trip = {
+      id: "SAT812GOGTRIP001",
+      booking_ref: "AH268S",
+      trip_number: null,
+      trip_operational_code: null,
+      trip_code: null,
+      display_trip_id: "SAT812GOGTRIP001",
+    };
+    expect(invoiceTripSearchIncludesTripId(trip, "SAT812GOGTRIP001")).toBe(true);
+    expect(invoiceTripSearchIncludesTripId(trip, "AH268S")).toBe(true);
+    expect(invoiceTripSearchIncludesTripId(trip, "OTHERTRIP")).toBe(false);
+  });
+
   it("matches the serial trip number shown when a trip has no LR", () => {
     const trip = { id: "uuid-1", lr_number: null, trip_number: "INV-T-OPEN" };
     expect(invoiceTripSearchIncludesDisplayedNumber(trip, "INV-T-OPEN")).toBe(true);

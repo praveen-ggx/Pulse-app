@@ -228,6 +228,7 @@ function invoiceTripMatchesSearch(trip: InvoicingTripView, query: string): boole
   const freightLabel = freight.toLocaleString("en-IN");
   const haystack = [
     trip.id,
+    trip.booking_ref,
     trip.date,
     dateLabel,
     trip.lr_number,

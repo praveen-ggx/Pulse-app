@@ -50,12 +50,13 @@ function compactSearchToken(value: string): string {
 }
 
 /**
- * Trip ID search. `id` may be the booking ref, so the operational code,
- * trip code, and display trip id are matched as well.
+ * Trip ID search. `id` is normally the operational trip id; also match
+ * booking_ref, trip number, and the raw operational fields.
  */
 export function invoiceTripSearchIncludesTripId(
   trip: {
     id?: string | null;
+    booking_ref?: string | null;
     trip_number?: string | null;
     trip_operational_code?: string | null;
     trip_code?: string | null;
@@ -68,6 +69,7 @@ export function invoiceTripSearchIncludesTripId(
   const qCompact = compactSearchToken(q);
   return [
     trip.id,
+    trip.booking_ref,
     trip.trip_number,
     trip.trip_operational_code,
     trip.trip_code,

@@ -19,10 +19,18 @@ import { driverToPublicEntity } from "@/features/public-profile/mappers";
 import { useLayoutInsets } from "@/lib/layoutInsets";
 import { Wallet } from "lucide-react-native";
 import { useMemo, useState } from "react";
+import { PartyProfilePhoneTabBar } from "@/features/party/components/PartyProfilePhoneTabBar";
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useRouter } from "expo-router";
 
 type DriverProfileTab = "overview" | "compliance" | "finance";
+
+/** Phone labels match the customer / supplier page tabs ("Finance", not "Finance · Statement"). */
+const PHONE_TABS: { id: DriverProfileTab; label: string }[] = [
+  { id: "overview", label: "Overview" },
+  { id: "compliance", label: "Compliance" },
+  { id: "finance", label: "Finance" },
+];
 
 const TABS: { id: DriverProfileTab; label: string }[] = [
   { id: "overview", label: "Overview" },
@@ -113,7 +121,7 @@ export function DriverProfileHub({
     return (
       <Pressable
         key={t.id}
-        style={[hub.navItem, active && hub.navItemActive, !isWide && hub.navChip]}
+        style={[hub.navItem, active && hub.navItemActive]}
         onPress={() => setTab(t.id)}
         accessibilityRole="tab"
         accessibilityState={{ selected: active }}
@@ -142,13 +150,7 @@ export function DriverProfileHub({
             {tabs}
           </View>
         ) : (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={hub.chipRow}
-          >
-            {tabs}
-          </ScrollView>
+          <PartyProfilePhoneTabBar tabs={PHONE_TABS} active={tab} onChange={setTab} />
         )}
         <ScrollView
           style={hub.main}
@@ -198,13 +200,6 @@ const hub = StyleSheet.create({
     paddingRight: 10,
     borderRadius: 12,
   },
-  navChip: {
-    minHeight: 32,
-    paddingHorizontal: 10,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: Theme.borderLight,
-    backgroundColor: Theme.screenBackground,
-  },
   navItemActive: {
     backgroundColor: Theme.fiscalTabActiveBg,
   },
@@ -227,6 +222,5 @@ const hub = StyleSheet.create({
     color: Theme.analyticsHeroBg,
     fontWeight: "800",
   },
-  chipRow: { gap: 8, paddingBottom: 8 },
   main: { flex: 1, minWidth: 0 },
 });

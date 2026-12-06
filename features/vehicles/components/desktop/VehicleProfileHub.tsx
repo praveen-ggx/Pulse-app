@@ -5,6 +5,7 @@
 import Theme from "@/constants/Theme";
 import Layout from "@/constants/Layout";
 import { partyPageChrome } from "@/features/party/components/partyProfilePageChrome";
+import { PartyProfilePhoneTabBar } from "@/features/party/components/PartyProfilePhoneTabBar";
 import {
   PartyProfileCompactChrome,
   vehicleToChromeModel,
@@ -35,6 +36,14 @@ export type VehicleProfileTab =
   | "DOCUMENTS"
   | "PERFORMANCE"
   | "DRIVERS";
+
+/** Phone labels match the customer / supplier page tabs ("Docs"). */
+const PHONE_TABS: { id: VehicleProfileTab; label: string }[] = [
+  { id: "OVERVIEW", label: "Overview" },
+  { id: "DOCUMENTS", label: "Docs" },
+  { id: "PERFORMANCE", label: "Performance" },
+  { id: "DRIVERS", label: "Drivers" },
+];
 
 const TABS: { id: VehicleProfileTab; label: string }[] = [
   { id: "OVERVIEW", label: "Overview" },
@@ -167,7 +176,7 @@ export function VehicleProfileHub({
       />
     );
 
-  const renderTabChip = (t: (typeof TABS)[number], variant: "page" | "side" | "sheet") => {
+  const renderTabChip = (t: (typeof TABS)[number], variant: "side" | "sheet") => {
     const active = tab === t.id;
     if (variant === "side") {
       return (
@@ -186,30 +195,6 @@ export function VehicleProfileHub({
         >
           <View style={[hub.sideNavAccent, active && hub.sideNavAccentActive]} />
           <Text style={[hub.sideNavText, active && hub.sideNavTextActive]}>{t.label}</Text>
-        </Pressable>
-      );
-    }
-    if (variant === "page") {
-      return (
-        <Pressable
-          key={t.id}
-          style={(state) => [
-            hub.tabChipPage,
-            active && hub.tabChipPageActive,
-            !active &&
-              (state.pressed || Boolean((state as { hovered?: boolean }).hovered)) &&
-              hub.tabChipHover,
-          ]}
-          onPress={() => setTab(t.id)}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: active }}
-        >
-          <Text
-            style={[hub.tabChipPageText, active && hub.tabChipPageTextActive]}
-            numberOfLines={1}
-          >
-            {t.label}
-          </Text>
         </Pressable>
       );
     }
@@ -280,30 +265,19 @@ export function VehicleProfileHub({
       </View>
       )}
 
-      {!(isPage && isWide) ? (
-        <View style={[hub.tabBar, isPage && hub.tabBarPage, isPage && pageFrameStyle]}>
-          {isPage ? (
-            <View style={hub.exploreShell}>
-              <Text style={hub.exploreEyebrow}>Explore</Text>
-              <ScrollView
-                horizontal
-                nestedScrollEnabled
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={hub.tabScrollContent}
-                keyboardShouldPersistTaps="handled"
-              >
-                {TABS.map((t) => renderTabChip(t, "page"))}
-              </ScrollView>
-            </View>
-          ) : (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={hub.tabScrollContent}
-            >
-              {TABS.map((t) => renderTabChip(t, "sheet"))}
-            </ScrollView>
-          )}
+      {isPage && !isWide ? (
+        <View style={pageFrameStyle}>
+          <PartyProfilePhoneTabBar tabs={PHONE_TABS} active={tab} onChange={setTab} />
+        </View>
+      ) : !isPage ? (
+        <View style={hub.tabBar}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={hub.tabScrollContent}
+          >
+            {TABS.map((t) => renderTabChip(t, "sheet"))}
+          </ScrollView>
         </View>
       ) : null}
 
@@ -417,17 +391,6 @@ const hub = StyleSheet.create({
     paddingTop: 8,
     paddingBottom: 8,
   },
-  tabBarPage: {
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Theme.surfaceBorder,
-    paddingTop: 8,
-    paddingBottom: 10,
-  },
-  exploreShell: { width: "100%", gap: 8 },
-  exploreEyebrow: {
-    ...partyPageChrome.label,
-    paddingHorizontal: 2,
-  },
   tabScrollContent: {
     flexDirection: "row",
     alignItems: "center",
@@ -447,25 +410,6 @@ const hub = StyleSheet.create({
     color: Theme.textMutedDemo,
   },
   tabChipTextActive: { color: Theme.textOnPrimary },
-  tabChipPage: {
-    ...partyPageChrome.ghostBtn,
-    paddingHorizontal: 10,
-  },
-  tabChipPageActive: {
-    backgroundColor: Theme.brandBlue,
-    borderColor: Theme.buttonPrimaryBorder,
-  },
-  tabChipHover: {
-    backgroundColor: Theme.brandBlueMist,
-    borderColor: Theme.brandBlue,
-  },
-  tabChipPageText: {
-    ...partyPageChrome.ghostBtnText,
-  },
-  tabChipPageTextActive: {
-    color: Theme.buttonPrimaryText,
-    fontWeight: "800",
-  },
   bodyRow: {
     flex: 1,
     flexDirection: "row",

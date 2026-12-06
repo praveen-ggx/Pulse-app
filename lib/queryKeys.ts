@@ -83,6 +83,9 @@ export const queryKeys = {
       ["q", "trips", "assignment-paint", tripId] as const,
     /** Hard-copy POD receipt for one trip (trips.pod_* + workflow event). */
     hardCopyPod: (tripId: string) => ["q", "trips", "hard-copy-pod", tripId] as const,
+    /** Server Ground Ops document lock for the signed-in user (ground_ops_trip_document_lock_reason). */
+    groundOpsDocumentLock: (tripId: string) =>
+      ["q", "trips", "ground-ops-document-lock", tripId] as const,
     /** Hub list: last ping time / offline for in-transit trips. */
     hubInTransitPings: (orgId: string, tripIdsKey: string) =>
       ["q", "trips", "hub", orgId, "in-transit-pings", tripIdsKey] as const,

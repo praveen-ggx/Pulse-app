@@ -19,6 +19,7 @@ import {
   groundOpsDocumentLockReason,
   isOwnRecentUpload,
 } from "@/features/tripCompliance/utils/groundOpsDocumentLock.util";
+import { useGroundOpsTripDocumentLock } from "@/features/trips/hooks/useGroundOpsTripDocumentLock";
 import { Theme } from "@/constants/Theme";
 import {
   shouldAutoRunHistoricalLrOcr,
@@ -853,6 +854,12 @@ export default function TripDetailScreen({
   const canManageHardCopyPod = canSurface("trip_compliance.pod.manage");
   const { memberPlatformRole } = useOptionalActiveWorkspace() ?? {};
   const isGroundOpsOnly = memberPlatformRole === "ground_ops";
+  // "Advance processed" is a ledger row Ground Ops never loads; ask the
+  // database's own lock so Delete / Add are hidden exactly when it refuses.
+  const groundOpsServerLock = useGroundOpsTripDocumentLock(
+    isGroundOpsOnly ? detail.trip?.id ?? null : null,
+  );
+  const groundOpsAdvancePosted = groundOpsServerLock === "advance_processed";
   // Sourcing follows the trip read-only: no E-LR (it carries freight), no
   // document upload. Other actions are already surface-gated.
   const isSourcingOnly = memberPlatformRole === "sourcing";
@@ -1170,10 +1177,12 @@ export default function TripDetailScreen({
     return groundOpsDocumentLockReason({
       trip: detail.trip,
       documentStatus: row.status,
+      advancePosted: groundOpsAdvancePosted,
       ownRecentUpload: isOwnRecentUpload(row, detail.currentUserId),
     });
   }, [
     detail.currentUserId,
+    groundOpsAdvancePosted,
     isGroundOpsOnly,
     detail.selectedDoc,
     detail.isVehicleGalleryDoc,
@@ -1203,9 +1212,9 @@ export default function TripDetailScreen({
           !isOwnRecentUpload(doc, detail.currentUserId),
       );
       if (blocking.length === 0) return null;
-      return groundOpsDocumentLockReason({ trip: detail.trip });
+      return groundOpsDocumentLockReason({ trip: detail.trip, advancePosted: groundOpsAdvancePosted });
     },
-    [isGroundOpsOnly, detail.tripDocuments, detail.trip, detail.currentUserId],
+    [isGroundOpsOnly, detail.tripDocuments, detail.trip, detail.currentUserId, groundOpsAdvancePosted],
   );
   const groundOpsVaultDocLock = useCallback(
     (doc: TripDocItem | null | undefined) => {
@@ -1231,10 +1240,11 @@ export default function TripDetailScreen({
       return groundOpsDocumentLockReason({
         trip: detail.trip,
         documentStatus: row?.status,
+        advancePosted: groundOpsAdvancePosted,
         ownRecentUpload: row ? isOwnRecentUpload(row, detail.currentUserId) : false,
       });
     },
-    [isGroundOpsOnly, detail.tripDocuments, detail.trip, detail.currentUserId],
+    [isGroundOpsOnly, detail.tripDocuments, detail.trip, detail.currentUserId, groundOpsAdvancePosted],
   );
 
   const goToVehicleGalleryIndex = useCallback(

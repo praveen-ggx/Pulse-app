@@ -71,7 +71,11 @@ import { GroundOpsWarehouseNotice } from "@/features/organization/components/Gro
 import { useGroundOpsWarehouseGap } from "@/features/organization/hooks/useGroundOpsWarehouseGap";
 import { useSourcingScope } from "@/features/organization/hooks/useSourcingScope";
 import { getTripDriverPhones } from "@/features/tripCompliance/services/tripDriverPhones.service";
-import { groundOpsDocumentLockReason } from "@/features/tripCompliance/utils/groundOpsDocumentLock.util";
+import {
+  groundOpsDocumentLockLabel,
+  groundOpsDocumentLockReason,
+} from "@/features/tripCompliance/utils/groundOpsDocumentLock.util";
+import { fetchGroundOpsTripDocumentLock } from "@/features/trips/services/tripDocuments.service";
 import { AttributionRequestsSection } from "@/features/trips/components/AttributionRequestsSection";
 import { HubTripLrUpdateModal } from "@/features/trips/components/HubTripLrUpdateModal";
 import {
@@ -2719,16 +2723,28 @@ export default function TripsScreen() {
     [canEditHubLr, isGroundOpsMember, hubLrLabelFor],
   );
   const openHubLrEdit = useCallback(
-    (tripId: string) => {
+    async (tripId: string) => {
       const trip = tripsByStatus.find((row) => row.id === tripId);
       if (!canEditHubLrFor(trip)) return;
+      if (isGroundOpsMember && hubLrLabelFor(tripId)) {
+        // The hub row has no ledger: ask the database's own Ground Ops lock
+        // (covers "advance processed") before opening an editor it would refuse.
+        const { reason } = await fetchGroundOpsTripDocumentLock(tripId);
+        if (reason) {
+          showAppAlert(
+            "LR is locked",
+            groundOpsDocumentLockLabel(reason) + ". Ask Trip Ops to change it.",
+          );
+          return;
+        }
+      }
       setHubLrEdit({
         tripId,
         label: hubLrLabelFor(tripId),
         organizationId: trip?.organization_id ?? orgId ?? null,
       });
     },
-    [canEditHubLrFor, hubLrLabelFor, orgId, tripsByStatus],
+    [canEditHubLrFor, hubLrLabelFor, isGroundOpsMember, orgId, tripsByStatus],
   );
 
   useEffect(() => {

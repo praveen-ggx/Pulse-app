@@ -145,3 +145,10 @@ V1 PR #217. No migrations.
 - **Ground Ops delete on locked files:** 3 Dec 08:57 IST, 2 × `42501 Ground Ops cannot change this document: trip is in transit` — a Ground Ops user pressed Delete on TRP003535's LR from the slot file list, which did not check the lock (the database refused it correctly). The list now hides Delete on locked files, same rule as the database.
 - **Note:** trips already past loading without an E-LR (54 in transit, 29 at drop on 3 Dec) can no longer get one.
 - **Rollback:** publish the previous Netlify deploy.
+
+## 12. App: Vasanth's 5–6 Dec asks — Ground Ops buttons + mobile party pages (2026-12-06)
+
+- **Ground Ops: no Delete / Add on documents the server refuses** (V1 PR #223). On 4 Dec 15:49 IST a Ground Ops user tried to add a memo once and delete one 3 times on a trip whose advance was processed; the server refused each. Trip detail never checked "advance processed" (a `compliance_advance` ledger row it doesn't load). It now asks the database's own rule (`ground_ops_trip_document_lock_reason`, one call per trip open, Ground Ops only) and hides Delete / Add another / slot-file Delete when locked. The Trips hub LR edit checks the same lock on tap and shows "LR is locked" instead of an editor the server refuses.
+- **Workspace party pages on mobile** (V1 PR #222). Customer and supplier already used the new layout. The driver page's tabs rendered as half-screen boxes and the vehicle page used different "Explore" pills. Both now use the same slim tab bar as customer / supplier on phones. Desktop unchanged.
+- **No migrations. Rollback:** publish the previous Netlify deploy (`0aeccf596`).
+- **Open:** the audit log records a refused delete as "deleted" (separate fix).

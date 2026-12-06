@@ -1628,3 +1628,42 @@ async function writeTripLrNumbers(input: {
   }
   return { error: new Error(insertError.message), lrNumbers: [] };
 }
+
+export type GroundOpsServerLockReason =
+  | "in_transit"
+  | "compliance_verified"
+  | "advance_approved"
+  | "advance_processed";
+
+const GROUND_OPS_SERVER_LOCK_REASONS: Record<string, GroundOpsServerLockReason> = {
+  "trip is in transit": "in_transit",
+  "compliance approved": "compliance_verified",
+  "advance approved": "advance_approved",
+  "advance processed": "advance_processed",
+};
+
+/**
+ * The database's own Ground Ops document lock for this trip
+ * (`ground_ops_trip_document_lock_reason`, the rule the trip_documents guard
+ * enforces). Null when the signed-in user is not Ground Ops on the trip's org,
+ * or when the trip's documents are still open. Per-document exceptions (a
+ * rejected file, the user's own recent upload) are applied by the caller.
+ *
+ * Used because "advance processed" is a `compliance_advance` ledger row that
+ * Ground Ops screens do not load: without it they showed Delete / Add and the
+ * server refused (prod 4 Dec 15:49 IST, memo delete ×3).
+ */
+export async function fetchGroundOpsTripDocumentLock(
+  tripId: string,
+): Promise<{ error: Error | null; reason: GroundOpsServerLockReason | null }> {
+  const id = tripId.trim();
+  if (!id) return { error: null, reason: null };
+  const { data, error } = await supabase().rpc("ground_ops_trip_document_lock_reason", {
+    p_trip_id: id,
+    // Trip-level answer: the guard only special-cases "rejected".
+    p_document_status: "",
+  });
+  if (error) return { error: new Error(error.message), reason: null };
+  const text = typeof data === "string" ? data.trim().toLowerCase() : "";
+  return { error: null, reason: text ? GROUND_OPS_SERVER_LOCK_REASONS[text] ?? "in_transit" : null };
+}

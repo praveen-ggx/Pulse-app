@@ -4119,18 +4119,29 @@ function TripListContent({
               )}
             </View>
           </Pressable>
-          {columnHead("trip", "Trip / LR", { width: compact ? 152 : 168 })}
-          {columnHead("lr", "LR No", { width: compact ? 72 : 88 })}
-          {columnHead("party", "Supplier / Driver", { flex: 1.5, minWidth: 0 })}
-          {columnHead("route", "Route", { flex: 2, minWidth: 0 })}
-          {columnHead("freight", "Freight", styles.tripMoneyCol, "right")}
+          {columnHead("trip", "Trip / LR", { width: compact ? 128 : 152 })}
+          {columnHead("lr", "LR No", { width: compact ? 68 : 80 })}
+          {columnHead("party", "Supplier / Driver", {
+            flex: compact ? 1 : 1.5,
+            minWidth: 0,
+          })}
+          {columnHead("route", "Route", {
+            flex: compact ? 1.1 : 2,
+            minWidth: 0,
+          })}
+          {columnHead(
+            "freight",
+            "Freight",
+            compact ? styles.tripMoneyColCompact : styles.tripMoneyCol,
+            "right",
+          )}
           {compact ? null : (
           <View style={styles.tripExtraCol}>
             <Text style={[styles.tableHeaderText, styles.tripHeadRight]}>Extras</Text>
           </View>
           )}
-          {columnHead("invoice", "Invoice", { width: compact ? 88 : 108 })}
-          {columnHead("pod", "POD", { width: compact ? 104 : 120 })}
+          {columnHead("invoice", "Invoice", { width: compact ? 76 : 108 })}
+          {columnHead("pod", "POD", { width: compact ? 92 : 120 })}
         </View>
       ) : (
         <ScrollView
@@ -4316,7 +4327,7 @@ function TripListContent({
                 </View>
               </View>
 
-              <View style={{ width: compact ? 152 : 168 }}>
+              <View style={{ width: compact ? 128 : 152 }}>
                 <Text style={styles.tripId} numberOfLines={2}>
                   {displayOperationalField(trip.id)}
                 </Text>
@@ -4325,12 +4336,12 @@ function TripListContent({
                 </Text>
               </View>
 
-              <View style={{ width: compact ? 72 : 88 }}>
+              <View style={{ width: compact ? 68 : 80 }}>
                 <Text style={styles.tripId} numberOfLines={1}>
                   {tripListLrLabel(trip)}
                 </Text>
               </View>
-              <View style={{ flex: 1.5, minWidth: 0 }}>
+              <View style={{ flex: compact ? 1 : 1.5, minWidth: 0 }}>
                 <Text style={styles.tripSupplier} numberOfLines={1}>
                   {displayOperationalField(trip.supplier_name)}
                 </Text>
@@ -4339,7 +4350,7 @@ function TripListContent({
                 </Text>
               </View>
 
-              <View style={{ flex: 2, minWidth: 0 }}>
+              <View style={{ flex: compact ? 1.1 : 2, minWidth: 0 }}>
                 <Text style={styles.tripRoute} numberOfLines={1}>
                   {trip.route}
                 </Text>
@@ -4348,7 +4359,13 @@ function TripListContent({
                 </Text>
               </View>
 
-              <View style={{ width: 80, alignItems: "flex-end" }}>
+              <View
+                style={{
+                  width: compact ? 68 : 80,
+                  alignItems: "flex-end",
+                  justifyContent: "center",
+                }}
+              >
                 <Text style={styles.tripAmount}>
                   ₹{trip.amount.toLocaleString()}
                 </Text>
@@ -4360,14 +4377,26 @@ function TripListContent({
               </View>
               )}
 
-              <View style={{ width: compact ? 88 : 108, alignItems: "flex-start", justifyContent: "center" }}>
+              <View
+                style={{
+                  width: compact ? 76 : 108,
+                  alignItems: "flex-start",
+                  justifyContent: "center",
+                }}
+              >
                 {invoiceStateLabel ? (
                   <FinanceInvoiceStatusPill label={invoiceStateLabel(trip)} />
                 ) : (
                   <InvoiceTripStatusTag trip={trip} />
                 )}
               </View>
-              <View style={{ width: compact ? 104 : 120, alignItems: "flex-start", justifyContent: "center" }}>
+              <View
+                style={{
+                  width: compact ? 92 : 120,
+                  alignItems: "flex-start",
+                  justifyContent: "center",
+                }}
+              >
                 <InvoiceTripPodChips trip={trip} />
                 {isLoggable && onLogPod ? (
                   <Pressable
@@ -4999,8 +5028,22 @@ const styles = StyleSheet.create({
     color: Theme.textPrimaryDark,
   },
   mobileGridArea: { flex: 1, minHeight: 0, backgroundColor: "#f8f9fa" },
-  tripSelectPane: { flex: 1, minHeight: 0, minWidth: 0 },
-  tripListRoot: { flex: 1, minHeight: 0, minWidth: 0, width: "100%" },
+  tripSelectPane: {
+    flex: 1,
+    minHeight: 0,
+    minWidth: 0,
+    flexDirection: "column",
+  },
+  tripListRoot: {
+    flex: 1,
+    minHeight: 0,
+    minWidth: 0,
+    width: "100%",
+    ...Platform.select({
+      web: { overflowX: "auto" as const },
+      default: {},
+    }),
+  },
   tripListScroll: { flex: 1, minHeight: 0 },
 
   listHeader: {
@@ -5027,14 +5070,13 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    paddingHorizontal: 12,
+    paddingHorizontal: 16,
     paddingVertical: 8,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: Theme.borderLight,
     backgroundColor: Theme.cardWhite,
   },
   tripToolbarCompact: {
-    paddingHorizontal: 16,
     flexWrap: "wrap",
   },
   tripSearchInToolbar: {
@@ -5357,6 +5399,7 @@ const styles = StyleSheet.create({
   },
   tripHeadRight: { width: "100%", textAlign: "right" },
   tripMoneyCol: { width: 80, alignItems: "flex-end" },
+  tripMoneyColCompact: { width: 68, alignItems: "flex-end" },
   tripExtraCol: { width: 60, alignItems: "flex-end" },
   sheetFilterBar: {
     flexDirection: "row",
@@ -5402,6 +5445,7 @@ const styles = StyleSheet.create({
   tripTableRow: {
     flexDirection: "row",
     alignItems: "center",
+    minHeight: 52,
     backgroundColor: Theme.cardWhite,
     borderBottomWidth: 1,
     borderBottomColor: Theme.surfaceBorder,

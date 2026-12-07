@@ -1786,11 +1786,17 @@ function Meta({ label, value }: { label: string; value: string }) {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: Theme.analyticsCanvas },
+  root: {
+    flex: 1,
+    minHeight: 0,
+    flexDirection: "column",
+    backgroundColor: Theme.analyticsCanvas,
+  },
   toolbar: {
     flexDirection: "row",
     alignItems: "center",
     flexWrap: "nowrap",
+    flexShrink: 0,
     gap: 8,
     paddingHorizontal: 12,
     paddingTop: 10,
@@ -2410,8 +2416,10 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "flex-start",
+    flexShrink: 0,
     gap: 8,
     padding: 12,
+    marginTop: "auto",
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: Theme.borderLight,
     backgroundColor: Theme.cardWhite,

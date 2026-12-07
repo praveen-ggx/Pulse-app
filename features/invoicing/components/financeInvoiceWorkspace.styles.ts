@@ -152,23 +152,29 @@ export const financeInvoiceWorkspaceStyles = StyleSheet.create({
   stageBody: {
     flex: 1,
     flexDirection: "row",
+    alignItems: "stretch",
     minHeight: 0,
   },
   workPane: {
-    flex: 1,
+    // Equal half with the preview — denser trip columns keep the table usable at 50%.
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 0,
     minWidth: 0,
     minHeight: 0,
     overflow: "hidden",
+    borderRightWidth: StyleSheet.hairlineWidth,
+    borderRightColor: Theme.surfaceBorder,
     backgroundColor: Theme.screenBackground,
   },
   previewCol: {
+    // Equal half with the trip list (replaces fixed 680–820 width that crushed the table).
     flexGrow: 1,
     flexShrink: 1,
-    flexBasis: 720,
-    width: 820,
-    maxWidth: 860,
-    minWidth: 680,
+    flexBasis: 0,
+    minWidth: 0,
     minHeight: 0,
+    overflow: "hidden",
     backgroundColor: Theme.screenBackground,
   },
   clientHeadRow: {
@@ -176,8 +182,9 @@ export const financeInvoiceWorkspaceStyles = StyleSheet.create({
     alignItems: "center",
     flexWrap: "nowrap",
     gap: 8,
-    paddingHorizontal: 12,
-    paddingTop: 8,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 2,
   },
   breadcrumbInline: {
     flexShrink: 0,
@@ -264,7 +271,7 @@ export const financeInvoiceWorkspaceStyles = StyleSheet.create({
     marginTop: 4,
   },
   metricsSlot: {
-    paddingHorizontal: 12,
+    paddingHorizontal: 16,
     marginTop: 10,
   },
   metrics: {
@@ -280,7 +287,9 @@ export const financeInvoiceWorkspaceStyles = StyleSheet.create({
     overflow: "hidden",
   },
   metric: {
-    flex: 1,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 0,
     minWidth: 0,
     alignItems: "center",
     justifyContent: "center",
@@ -317,7 +326,7 @@ export const financeInvoiceWorkspaceStyles = StyleSheet.create({
     justifyContent: "flex-start",
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: Theme.surfaceBorder,
-    paddingHorizontal: 8,
+    paddingHorizontal: 16,
     gap: 8,
     position: "relative",
     zIndex: 40,

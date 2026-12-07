@@ -1039,16 +1039,17 @@ const f = StyleSheet.create({
     marginBottom: 16,
   },
   emptyWrap: {
-    padding: 40,
+    minHeight: 260,
+    padding: 32,
     alignItems: "center",
+    justifyContent: "center",
     gap: 8,
     borderRadius: 12,
-    borderWidth: 1,
-    borderColor: METRONIC.border,
-    borderStyle: "dashed",
-    backgroundColor: "#FAFAFA",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.networkHubListCardBorder,
+    backgroundColor: Theme.cardWhite,
   },
-  emptyTitle: { fontSize: 14, fontWeight: "700", color: METRONIC.text },
+  emptyTitle: { fontSize: 14, fontWeight: "700", color: METRONIC.text, textAlign: "center" },
   emptySub: { fontSize: 13, color: METRONIC.subtle, textAlign: "center", maxWidth: 380, lineHeight: 20 },
   hintText: { fontSize: 13, color: METRONIC.subtle, lineHeight: 20, marginBottom: 4 },
 
@@ -1140,11 +1141,18 @@ const f = StyleSheet.create({
 
   // Add button
   addBtn: {
-    flexDirection: "row", alignItems: "center", gap: 6,
-    paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8,
-    backgroundColor: METRONIC.text,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    minHeight: 36,
+    height: 36,
+    paddingHorizontal: 16,
+    borderRadius: 8,
+    backgroundColor: Theme.primary,
+    flexShrink: 0,
   },
-  addBtnText: { fontSize: 11, fontWeight: "700", color: Theme.buttonDarkText },
+  addBtnText: { fontSize: 12, fontWeight: "600", color: Theme.buttonDarkText },
 
   // Finance terms
   termsRow: {

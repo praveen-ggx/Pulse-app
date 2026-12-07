@@ -25,6 +25,7 @@ import {
   ActivityIndicator,
   Alert,
   Pressable,
+  StyleSheet,
   Text,
   TextInput,
   View,
@@ -483,8 +484,13 @@ export function ClientProfileOverviewPanel({ bundle, orgId, clientId, onRefresh,
             <View style={ov.cardTitleRow}>
               <Text style={[styles.cardTitle, styles.cardTitleInline]}>KAM & billing</Text>
               {canEdit && !kamEditing ? (
-                <Pressable onPress={() => setKamEditing(true)} hitSlop={8}>
-                  <Text style={ov.editLink}>Edit</Text>
+                <Pressable
+                  onPress={() => setKamEditing(true)}
+                  style={ov.editBtn}
+                  accessibilityRole="button"
+                  accessibilityLabel="Edit KAM and billing"
+                >
+                  <Text style={ov.editBtnText}>Edit</Text>
                 </Pressable>
               ) : null}
             </View>
@@ -541,8 +547,13 @@ export function ClientProfileOverviewPanel({ bundle, orgId, clientId, onRefresh,
             <View style={ov.cardTitleRow}>
               <Text style={[styles.cardTitle, styles.cardTitleInline]}>Commercial snapshot</Text>
               {canEdit && !commercialEditing ? (
-                <Pressable onPress={() => setCommercialEditing(true)} hitSlop={8}>
-                  <Text style={ov.editLink}>Edit</Text>
+                <Pressable
+                  onPress={() => setCommercialEditing(true)}
+                  style={ov.editBtn}
+                  accessibilityRole="button"
+                  accessibilityLabel="Edit commercial snapshot"
+                >
+                  <Text style={ov.editBtnText}>Edit</Text>
                 </Pressable>
               ) : null}
             </View>
@@ -652,10 +663,20 @@ const ov = {
     gap: 16,
   },
   kvLabel: {
-    width: 112,
+    width: 120,
+    fontSize: 11,
+    fontWeight: "600" as const,
+    fontStyle: "normal" as const,
+    color: Theme.textMuted,
+    letterSpacing: 0.5,
+    textTransform: "uppercase" as const,
   },
   kvValue: {
     textAlign: "right" as const,
+    fontSize: 13,
+    fontWeight: "600" as const,
+    fontStyle: "normal" as const,
+    color: Theme.textPrimaryDark,
   },
   sideCol: {
     width: "34%" as const,
@@ -699,6 +720,22 @@ const ov = {
     fontSize: 12,
     fontWeight: "700" as const,
     color: METRONIC.link,
+  },
+  editBtn: {
+    minHeight: 32,
+    height: 32,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.networkHubListCardBorder,
+    backgroundColor: Theme.cardWhite,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  editBtnText: {
+    fontSize: 12,
+    fontWeight: "500" as const,
+    color: Theme.textSecondary,
   },
   sectionLabel: {
     fontSize: 10,

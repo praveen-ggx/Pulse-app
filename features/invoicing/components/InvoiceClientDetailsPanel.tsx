@@ -104,33 +104,18 @@ function ClientTdsCard({
   if (!ready) return null;
   return (
     <View style={styles.tdsCard}>
-      <View style={styles.tdsHead}>
-        <View style={styles.tdsCopy}>
-          <Text style={styles.tdsTitle}>TDS deducted by this client</Text>
-          <Text style={styles.tdsBody}>
-            {percent > 0
-              ? "Every receipt keeps this share with the client and looks for the rest in the bank."
-              : "Save the percent once. Receipts then keep that share with the client."}
-          </Text>
-        </View>
-        {editing ? null : (
-          <Pressable
-            style={styles.tdsEdit}
-            onPress={() => {
-              setText(percent > 0 ? percentLabel(percent) : "");
-              setNote(null);
-              setEditing(true);
-            }}
-            accessibilityRole="button"
-            accessibilityLabel="Edit client TDS percent"
-            hitSlop={8}
-          >
-            <FontAwesome name="pencil" size={14} color={Theme.textPrimaryDark} />
-          </Pressable>
-        )}
-      </View>
       {editing ? (
         <>
+          <View style={styles.tdsHead}>
+            <View style={styles.tdsCopy}>
+              <Text style={styles.tdsTitle}>TDS deducted by this client</Text>
+              <Text style={styles.tdsBody} numberOfLines={1}>
+                {percent > 0
+                  ? "Every receipt keeps this share with the client and looks for the rest in the bank."
+                  : "Save the percent once. Receipts then keep that share with the client."}
+              </Text>
+            </View>
+          </View>
           <View style={styles.tdsEditRow}>
             <TextInput
               value={text}
@@ -180,20 +165,45 @@ function ClientTdsCard({
           {note ? <Text style={styles.tdsNote}>{note}</Text> : null}
         </>
       ) : (
-        <View style={styles.tdsPreview}>
-          <View style={styles.tdsRate}>
-            <Text style={styles.tdsRateValue}>{percentLabel(percent)}</Text>
-            <Text style={styles.tdsRateUnit}>%</Text>
+        <View style={styles.tdsCompactRow}>
+          <View style={styles.tdsCopy}>
+            <Text style={styles.tdsTitle} numberOfLines={1}>
+              TDS deducted by this client
+            </Text>
+            <Text style={styles.tdsBody} numberOfLines={1}>
+              {percent > 0
+                ? "Every receipt keeps this share with the client and looks for the rest in the bank."
+                : "Save the percent once. Receipts then keep that share with the client."}
+            </Text>
           </View>
-          <View style={styles.tdsStat}>
-            <Text style={styles.tdsStatLabel}>Bank</Text>
-            <Text style={styles.tdsStatValue}>{inr(preview.bank)}</Text>
+          <View style={styles.tdsPreview}>
+            <View style={styles.tdsRate}>
+              <Text style={styles.tdsRateValue}>{percentLabel(percent)}</Text>
+              <Text style={styles.tdsRateUnit}>%</Text>
+            </View>
+            <View style={styles.tdsStatInline}>
+              <Text style={styles.tdsStatLabel}>Bank</Text>
+              <Text style={styles.tdsStatValue}>{inr(preview.bank)}</Text>
+            </View>
+            <View style={styles.tdsStatInline}>
+              <Text style={styles.tdsStatLabel}>TDS</Text>
+              <Text style={styles.tdsStatValue}>{inr(preview.tds)}</Text>
+            </View>
+            <Text style={styles.tdsBasis}>on {inr(100000)}</Text>
           </View>
-          <View style={styles.tdsStat}>
-            <Text style={styles.tdsStatLabel}>TDS</Text>
-            <Text style={styles.tdsStatValue}>{inr(preview.tds)}</Text>
-          </View>
-          <Text style={styles.tdsBasis}>on {inr(100000)}</Text>
+          <Pressable
+            style={styles.tdsEdit}
+            onPress={() => {
+              setText(percent > 0 ? percentLabel(percent) : "");
+              setNote(null);
+              setEditing(true);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Edit client TDS percent"
+            hitSlop={8}
+          >
+            <FontAwesome name="pencil" size={12} color={Theme.textPrimaryDark} />
+          </Pressable>
         </View>
       )}
     </View>
@@ -202,86 +212,124 @@ function ClientTdsCard({
 
 const styles = StyleSheet.create({
   tdsCard: {
-    margin: 12,
+    marginHorizontal: 12,
+    marginTop: 8,
     marginBottom: 0,
-    padding: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
     borderRadius: 10,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: Theme.border,
+    borderColor: Theme.networkHubListCardBorder,
     backgroundColor: Theme.cardWhite,
-    gap: 10,
+    gap: 8,
   },
-  tdsHead: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
-  tdsCopy: { flex: 1, minWidth: 0, gap: 2 },
-  tdsTitle: { fontSize: 13, fontWeight: "500", color: Theme.textPrimaryDark },
-  tdsBody: { fontSize: 12, fontWeight: "400", color: Theme.textSecondary },
+  tdsCompactRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    minWidth: 0,
+  },
+  tdsHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  tdsCopy: { flex: 1, minWidth: 0, gap: 1 },
+  tdsTitle: { fontSize: 12, fontWeight: "600", color: Theme.textPrimaryDark },
+  tdsBody: { fontSize: 11, fontWeight: "400", color: Theme.textSecondary, lineHeight: 14 },
   tdsEdit: {
-    width: 36,
-    height: 36,
-    borderRadius: 8,
+    width: 28,
+    height: 28,
+    borderRadius: 6,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.networkHubListCardBorder,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: Theme.surface,
+    backgroundColor: Theme.cardWhite,
+    flexShrink: 0,
   },
   tdsPreview: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
-    borderRadius: 10,
+    gap: 10,
+    flexShrink: 0,
+    borderRadius: 6,
     backgroundColor: Theme.accentBrownWash,
     paddingHorizontal: 10,
-    paddingVertical: 8,
+    paddingVertical: 6,
   },
   tdsRate: {
     flexDirection: "row",
-    alignItems: "flex-end",
+    alignItems: "center",
     gap: 1,
-    minWidth: 52,
     paddingHorizontal: 8,
-    paddingVertical: 6,
-    borderRadius: 8,
+    paddingVertical: 2,
+    borderRadius: 5,
     backgroundColor: Theme.primary,
   },
-  tdsRateValue: { fontSize: 18, fontWeight: "500", color: Theme.buttonDarkText },
-  tdsRateUnit: { marginBottom: 2, fontSize: 11, fontWeight: "500", color: Theme.buttonDarkText },
-  tdsStat: { gap: 1 },
+  tdsRateValue: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: Theme.buttonDarkText,
+    fontVariant: ["tabular-nums"],
+  },
+  tdsRateUnit: { fontSize: 10, fontWeight: "600", color: Theme.buttonDarkText },
+  tdsStatInline: { flexDirection: "row", alignItems: "center", gap: 4 },
   tdsStatLabel: { fontSize: 10, fontWeight: "400", color: Theme.textMuted },
-  tdsStatValue: { fontSize: 13, fontWeight: "500", color: Theme.textPrimaryDark },
-  tdsBasis: { marginLeft: "auto", fontSize: 11, fontWeight: "400", color: Theme.textSecondary },
+  tdsStatValue: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: Theme.textPrimaryDark,
+    fontVariant: ["tabular-nums"],
+  },
+  tdsBasis: {
+    fontSize: 10,
+    fontWeight: "500",
+    color: Theme.textSecondary,
+    fontVariant: ["tabular-nums"],
+  },
   tdsEditRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   tdsInput: {
-    minHeight: 36,
-    width: 72,
-    borderRadius: 8,
+    minHeight: 32,
+    height: 32,
+    width: 64,
+    borderRadius: 6,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: Theme.border,
-    paddingHorizontal: 10,
-    fontSize: 16,
+    borderColor: Theme.networkHubListCardBorder,
+    paddingHorizontal: 8,
+    fontSize: 13,
     fontWeight: "500",
     color: Theme.textPrimaryDark,
     backgroundColor: Theme.cardWhite,
   },
-  tdsUnit: { fontSize: 13, fontWeight: "500", color: Theme.textSecondary },
-  tdsSample: { fontSize: 12, fontWeight: "400", color: Theme.textPrimaryDark },
+  tdsUnit: { fontSize: 12, fontWeight: "500", color: Theme.textSecondary },
+  tdsSample: { fontSize: 11, fontWeight: "400", color: Theme.textPrimaryDark },
   tdsSave: {
-    minHeight: 36,
-    paddingHorizontal: 14,
-    borderRadius: 8,
+    minHeight: 32,
+    height: 32,
+    paddingHorizontal: 12,
+    borderRadius: 6,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: Theme.primary,
   },
   tdsCancel: {
-    minHeight: 36,
-    paddingHorizontal: 8,
+    minHeight: 32,
+    height: 32,
+    paddingHorizontal: 10,
+    borderRadius: 6,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.networkHubListCardBorder,
     alignItems: "center",
     justifyContent: "center",
+    backgroundColor: Theme.cardWhite,
   },
   tdsCancelText: { fontSize: 12, fontWeight: "500", color: Theme.textSecondary },
   tdsSaveOff: { opacity: 0.45 },
   tdsSaveText: { fontSize: 12, fontWeight: "500", color: Theme.buttonDarkText },
   tdsNote: { fontSize: 12, fontWeight: "400", color: Theme.textSecondary },
-  fill: { flex: 1, minHeight: 0 },
+  fill: { flex: 1, minHeight: 0, backgroundColor: Theme.surface },
   empty: { padding: 16, gap: 8 },
   emptyTitle: {
     fontSize: 15,

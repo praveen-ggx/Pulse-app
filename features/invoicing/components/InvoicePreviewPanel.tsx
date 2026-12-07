@@ -153,7 +153,9 @@ export function InvoicePreviewPanel({
   const includeFuel = false;
   const fuelRate = 2.5;
   const additionalCharges = EMPTY_CHARGES;
-  const [previewDate] = useState(() => formatInvoicePreviewDate(new Date()));
+  const [previewDate, setPreviewDate] = useState(() =>
+    formatInvoicePreviewDate(new Date()),
+  );
   const [cnDnTrip, setCnDnTrip] = useState<InvoicingTripView | null>(null);
   const [cnDnEdit, setCnDnEdit] = useState<TripAdjustment | null>(null);
   const selectedTripInternalIds = useMemo(
@@ -285,6 +287,26 @@ export function InvoicePreviewPanel({
     externalDraft?.notes,
     externalDraft?.payment_terms,
   ]);
+
+  // Keep the paper date in lockstep with the left-pane / draft date (manual compose).
+  useEffect(() => {
+    const raw = (externalDraft?.preview_date ?? "").trim();
+    if (!raw) return;
+    setPreviewDate((current) =>
+      resolveInvoicePaperDate({
+        draftPreviewDate: raw,
+        panelPreviewDate: current,
+      }),
+    );
+  }, [externalDraft?.preview_date]);
+
+  // Left-pane payment terms must drive the preview chips / due date for live drafts.
+  useEffect(() => {
+    if (frozen || !externalDraft) return;
+    const terms = (externalDraft.payment_terms ?? "").trim();
+    if (!terms) return;
+    setPaymentTerms((current) => (current === terms ? current : terms));
+  }, [frozen, externalDraft, externalDraft?.payment_terms]);
 
   const taxView = draft ? presentInvoiceTax(draft.tax, reverseCharge) : null;
   const taxDisplay = taxView ? { rows: taxView.rows, warning: taxView.warning } : null;

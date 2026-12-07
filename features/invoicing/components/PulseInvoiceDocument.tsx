@@ -451,6 +451,10 @@ export function PulseInvoiceDocument({
     setPaymentDraft(value);
     onPaymentTerms?.(value);
   };
+  // Prefer ISO so the paper Invoice date cannot drift from the due-date calculation.
+  const paperInvoiceDate = invoiceDateIso
+    ? displayInvoicePreviewDate(invoiceDateIso)
+    : invoiceDate;
   const dueLabel = (() => {
     if (!invoiceDateIso) return dueDate;
     const next = indicativeDueDateFromPreview(invoiceDateIso, paymentDraft);
@@ -1095,7 +1099,7 @@ export function PulseInvoiceDocument({
                   <Text style={styles.issuerDetail}>{billToDetail || "Billing details stay on the client profile"}</Text>
                 </View>
                 <View style={styles.identityRight}>
-                  <Meta label="Invoice date" value={invoiceDate} />
+                  <Meta label="Invoice date" value={paperInvoiceDate} />
                   <Pressable onPress={() => openFocus("payment")} accessibilityRole="button" accessibilityLabel="Edit payment terms">
                     <Meta label="Terms" value={paymentDraft || "Add payment terms"} />
                   </Pressable>
@@ -1113,7 +1117,7 @@ export function PulseInvoiceDocument({
               <Text style={styles.issuerDetail}>{billToDetail || "Billing details stay on the client profile"}</Text>
             </View>
             <View style={styles.metaCol}>
-              <Meta label="Invoice date" value={invoiceDate} />
+              <Meta label="Invoice date" value={paperInvoiceDate} />
               <Pressable onPress={() => openFocus("payment")} accessibilityRole="button" accessibilityLabel="Edit payment terms">
                 <Meta label="Terms" value={paymentDraft || "Add payment terms"} />
               </Pressable>

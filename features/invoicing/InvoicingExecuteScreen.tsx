@@ -66,6 +66,7 @@ import { buildInvoiceIssuerSnapshot } from "@/features/invoicing/services/invoic
 import {
   buildInvoiceDraftModelFromManualLines,
   formatInvoicePreviewDate,
+  indicativeDueDateFromPreview,
 } from "@/features/invoicing/services/invoicePreviewModel.service";
 import { useInvoiceDraftClientsQuery } from "@/features/invoicing/hooks/useInvoiceDraftClients";
 import {
@@ -533,6 +534,13 @@ export function InvoicingExecuteScreen({
     if (compose === "manual") setComposeMode("manual");
     if (pathname.endsWith("/manual")) setComposeMode("manual");
   }, [createParams.compose, pathname]);
+
+  // Left-pane due date follows invoice date + terms (preview uses the same rule).
+  useEffect(() => {
+    if (composeMode !== "manual") return;
+    const next = indicativeDueDateFromPreview(manualInvoiceDate, manualTerms);
+    if (next) setManualDueDate(next);
+  }, [composeMode, manualInvoiceDate, manualTerms]);
 
   useEffect(() => {
     if (composeMode !== "manual") return;

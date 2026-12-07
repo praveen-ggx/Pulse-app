@@ -3993,6 +3993,23 @@ function TripListContent({
     </>
   );
 
+  const compactTableScroll = compact && isDesktopTripTable;
+  /** Fixed canvas wider than the 50% work pane so overflow-x can reveal POD. */
+  const compactTableWidth = 1080;
+  const col = {
+    trip: compactTableScroll ? 140 : compact ? 104 : 152,
+    lr: compactTableScroll ? 84 : compact ? 56 : 80,
+    party: compactTableScroll ? 160 : compact ? 108 : 0,
+    route: compactTableScroll ? 240 : compact ? 120 : 0,
+    freight: compactTableScroll ? 72 : compact ? 58 : 80,
+    invoice: compactTableScroll ? 84 : compact ? 68 : 108,
+    pod: compactTableScroll ? 140 : compact ? 80 : 120,
+  } as const;
+  const fixedCol = (width: number): ViewStyle =>
+    compactTableScroll
+      ? { width, minWidth: width, maxWidth: width, flexGrow: 0, flexShrink: 0 }
+      : { width };
+
   return (
     <View style={styles.tripListRoot}>
       {compact ? null : (
@@ -4110,8 +4127,44 @@ function TripListContent({
         </ScrollView>
       ) : null}
 
+      {/*
+        Compact Invoice Book: real CSS overflow-x on web (RN ScrollView + stretch
+        was collapsing the canvas to the pane width, so POD stayed clipped).
+      */}
+      <View
+        style={
+          compactTableScroll
+            ? styles.tripTableScrollPort
+            : [styles.tripTablePane, styles.tripTableFill]
+        }
+        accessibilityLabel={
+          compactTableScroll ? "Trip table horizontal scroll" : undefined
+        }
+      >
+        <View
+          style={
+            compactTableScroll
+              ? [
+                  styles.tripTableCanvas,
+                  {
+                    width: compactTableWidth,
+                    minWidth: compactTableWidth,
+                  },
+                ]
+              : styles.tripTableFill
+          }
+        >
       {isDesktopTripTable ? (
-        <View style={styles.tableHeader}>
+        <View
+          style={[
+            styles.tableHeader,
+            compact && styles.tableHeaderCompact,
+            compactTableScroll && {
+              width: compactTableWidth,
+              minWidth: compactTableWidth,
+            },
+          ]}
+        >
           <Pressable style={styles.selectAllGroup} onPress={toggleVisibleTrips}>
             <View style={[styles.checkBox, visibleAllSelected && styles.checkBoxOn]}>
               {visibleAllSelected && (
@@ -4119,20 +4172,32 @@ function TripListContent({
               )}
             </View>
           </Pressable>
-          {columnHead("trip", "Trip / LR", { width: compact ? 128 : 152 })}
-          {columnHead("lr", "LR No", { width: compact ? 68 : 80 })}
-          {columnHead("party", "Supplier / Driver", {
-            flex: compact ? 1 : 1.5,
-            minWidth: 0,
-          })}
-          {columnHead("route", "Route", {
-            flex: compact ? 1.1 : 2,
-            minWidth: 0,
-          })}
+          {columnHead("trip", "Trip / LR", fixedCol(col.trip))}
+          {columnHead("lr", "LR No", fixedCol(col.lr))}
+          {columnHead(
+            "party",
+            "Supplier / Driver",
+            compactTableScroll
+              ? fixedCol(col.party)
+              : {
+                  flex: compact ? 1.45 : 1.5,
+                  minWidth: compact ? col.party : 0,
+                },
+          )}
+          {columnHead(
+            "route",
+            "Route",
+            compactTableScroll
+              ? fixedCol(col.route)
+              : {
+                  flex: compact ? 1.65 : 2,
+                  minWidth: compact ? col.route : 0,
+                },
+          )}
           {columnHead(
             "freight",
             "Freight",
-            compact ? styles.tripMoneyColCompact : styles.tripMoneyCol,
+            { ...fixedCol(col.freight), alignItems: "flex-end" },
             "right",
           )}
           {compact ? null : (
@@ -4140,8 +4205,8 @@ function TripListContent({
             <Text style={[styles.tableHeaderText, styles.tripHeadRight]}>Extras</Text>
           </View>
           )}
-          {columnHead("invoice", "Invoice", { width: compact ? 76 : 108 })}
-          {columnHead("pod", "POD", { width: compact ? 92 : 120 })}
+          {columnHead("invoice", "Invoice", fixedCol(col.invoice))}
+          {columnHead("pod", "POD", fixedCol(col.pod))}
         </View>
       ) : (
         <ScrollView
@@ -4180,12 +4245,18 @@ function TripListContent({
       <FlatList
         data={visibleTrips}
         keyExtractor={(item) => item.id}
-        style={styles.tripListScroll}
+        style={[
+          styles.tripListScroll,
+          compactTableScroll && {
+            width: compactTableWidth,
+            minWidth: compactTableWidth,
+          },
+        ]}
         {...tabBarScrollProps}
         refreshing={isRefetching}
         onRefresh={refetch}
         contentContainerStyle={{
-          padding: compact ? 8 : 16,
+          padding: compactTableScroll ? 0 : compact ? 8 : 16,
           paddingBottom: isDesktopTripTable
             ? compact
               ? 16
@@ -4304,6 +4375,12 @@ function TripListContent({
                 style={[
                   styles.tripTableRow,
                   compact && styles.tripTableRowCompact,
+                  compactTableScroll && {
+                    width: compactTableWidth,
+                    minWidth: compactTableWidth,
+                    maxWidth: compactTableWidth,
+                    flexShrink: 0,
+                  },
                   isSelected && styles.tripTableRowSelected,
                   !isSelectable && styles.tripRowDisabled,
                 ]}
@@ -4327,46 +4404,86 @@ function TripListContent({
                 </View>
               </View>
 
-              <View style={{ width: compact ? 128 : 152 }}>
-                <Text style={styles.tripId} numberOfLines={2}>
+              <View style={fixedCol(col.trip)}>
+                <Text
+                  style={[styles.tripId, compact && styles.tripIdCompact]}
+                  numberOfLines={2}
+                >
                   {displayOperationalField(trip.id)}
                 </Text>
-                <Text style={styles.tripDate} numberOfLines={1}>
-                  {tripListLrLabel(trip)}
-                </Text>
+                {compact ? null : (
+                  <Text style={styles.tripDate} numberOfLines={1}>
+                    {tripListLrLabel(trip)}
+                  </Text>
+                )}
               </View>
 
-              <View style={{ width: compact ? 68 : 80 }}>
-                <Text style={styles.tripId} numberOfLines={1}>
+              <View style={fixedCol(col.lr)}>
+                <Text
+                  style={[styles.tripId, compact && styles.tripIdCompact]}
+                  numberOfLines={2}
+                >
                   {tripListLrLabel(trip)}
                 </Text>
               </View>
-              <View style={{ flex: compact ? 1 : 1.5, minWidth: 0 }}>
-                <Text style={styles.tripSupplier} numberOfLines={1}>
+              <View
+                style={
+                  compactTableScroll
+                    ? fixedCol(col.party)
+                    : {
+                        flex: compact ? 1.45 : 1.5,
+                        minWidth: compact ? col.party : 0,
+                      }
+                }
+              >
+                <Text
+                  style={[styles.tripSupplier, compact && styles.tripCellCompact]}
+                  numberOfLines={2}
+                >
                   {displayOperationalField(trip.supplier_name)}
                 </Text>
-                <Text style={styles.tripDate} numberOfLines={1}>
+                <Text
+                  style={[styles.tripDate, compact && styles.tripCellCompact]}
+                  numberOfLines={1}
+                >
                   {displayOperationalField(trip.driver_name)}
                 </Text>
               </View>
 
-              <View style={{ flex: compact ? 1.1 : 2, minWidth: 0 }}>
-                <Text style={styles.tripRoute} numberOfLines={1}>
+              <View
+                style={
+                  compactTableScroll
+                    ? fixedCol(col.route)
+                    : {
+                        flex: compact ? 1.65 : 2,
+                        minWidth: compact ? col.route : 0,
+                      }
+                }
+              >
+                <Text
+                  style={[styles.tripRoute, compact && styles.tripCellCompact]}
+                  numberOfLines={2}
+                >
                   {trip.route}
                 </Text>
-                <Text style={styles.tripDetails} numberOfLines={1}>
+                <Text
+                  style={[styles.tripDetails, compact && styles.tripMetaCompact]}
+                  numberOfLines={2}
+                >
                   {trip.details || "Vehicle N/A"}
                 </Text>
               </View>
 
               <View
                 style={{
-                  width: compact ? 68 : 80,
+                  ...fixedCol(col.freight),
                   alignItems: "flex-end",
                   justifyContent: "center",
                 }}
               >
-                <Text style={styles.tripAmount}>
+                <Text
+                  style={[styles.tripAmount, compact && styles.tripAmountCompact]}
+                >
                   ₹{trip.amount.toLocaleString()}
                 </Text>
               </View>
@@ -4379,7 +4496,7 @@ function TripListContent({
 
               <View
                 style={{
-                  width: compact ? 76 : 108,
+                  ...fixedCol(col.invoice),
                   alignItems: "flex-start",
                   justifyContent: "center",
                 }}
@@ -4392,7 +4509,7 @@ function TripListContent({
               </View>
               <View
                 style={{
-                  width: compact ? 92 : 120,
+                  ...fixedCol(col.pod),
                   alignItems: "flex-start",
                   justifyContent: "center",
                 }}
@@ -4414,6 +4531,8 @@ function TripListContent({
           );
         }}
       />
+        </View>
+      </View>
     </View>
   );
 }
@@ -5039,12 +5158,50 @@ const styles = StyleSheet.create({
     minHeight: 0,
     minWidth: 0,
     width: "100%",
+  },
+  tripTablePane: {
+    flex: 1,
+    minHeight: 0,
+    minWidth: 0,
+  },
+  /** Scrollport: keep pane size; let a wider canvas overflow-x. */
+  tripTableScrollPort: {
+    flex: 1,
+    minHeight: 0,
+    minWidth: 0,
+    width: "100%",
     ...Platform.select({
-      web: { overflowX: "auto" as const },
-      default: {},
+      web: {
+        overflowX: "scroll",
+        overflowY: "hidden",
+      } as ViewStyle,
+      default: {
+        overflow: "scroll",
+      },
     }),
   },
-  tripListScroll: { flex: 1, minHeight: 0 },
+  tripTableFill: {
+    flex: 1,
+    minHeight: 0,
+    minWidth: 0,
+    width: "100%",
+  },
+  /**
+   * alignSelf flex-start is required: default stretch makes the canvas
+   * match the pane width and kills horizontal overflow.
+   */
+  tripTableCanvas: {
+    flexGrow: 0,
+    flexShrink: 0,
+    alignSelf: "flex-start",
+    minHeight: 0,
+    paddingRight: 16,
+    ...Platform.select({
+      web: { height: "100%" as unknown as number },
+      default: { flex: 1 },
+    }),
+  },
+  tripListScroll: { flex: 1, minHeight: 0, width: "100%" },
 
   listHeader: {
     paddingHorizontal: 16,
@@ -5391,6 +5548,11 @@ const styles = StyleSheet.create({
     backgroundColor: Theme.primary,
     gap: 12,
   },
+  tableHeaderCompact: {
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    gap: 6,
+  },
   tableHeaderText: {
     fontSize: 10,
     fontWeight: "500",
@@ -5399,7 +5561,7 @@ const styles = StyleSheet.create({
   },
   tripHeadRight: { width: "100%", textAlign: "right" },
   tripMoneyCol: { width: 80, alignItems: "flex-end" },
-  tripMoneyColCompact: { width: 68, alignItems: "flex-end" },
+  tripMoneyColCompact: { width: 58, alignItems: "flex-end" },
   tripExtraCol: { width: 60, alignItems: "flex-end" },
   sheetFilterBar: {
     flexDirection: "row",
@@ -5454,9 +5616,12 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   tripTableRowCompact: {
-    paddingVertical: 6,
-    paddingHorizontal: 16,
-    gap: 12,
+    alignItems: "flex-start",
+    minHeight: 72,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    gap: 8,
+    overflow: "visible",
   },
   tripTableRowSelected: { backgroundColor: Theme.surface },
   tripRowDisabled: { opacity: 0.6 },
@@ -5543,6 +5708,10 @@ const styles = StyleSheet.create({
     marginTop: 0,
     textTransform: "uppercase",
   },
+  tripIdCompact: { fontSize: 9 },
+  tripCellCompact: { fontSize: 9 },
+  tripMetaCompact: { fontSize: 8 },
+  tripAmountCompact: { fontSize: 10 },
   tripSupplier: {
     fontSize: 10,
     fontWeight: "400",

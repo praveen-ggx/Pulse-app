@@ -1162,7 +1162,9 @@ export function PulseInvoiceDocument({
             {onLineAction ? <View style={styles.colAction} /> : null}
           </View>
           ) : pageIndex === 0 ? (
-            <Text style={styles.empty}>Select trips for this client to fill the invoice.</Text>
+            <Text style={styles.empty}>
+              Add line items or select trips for this client to fill the invoice.
+            </Text>
           ) : null}
           {pageLines.map((line, index) => (
               <View key={`${line.id}-${numberFrom + index}`} style={[styles.tableRow, template === "statement" && index % 2 === 1 && { backgroundColor: Theme.surface }]}>

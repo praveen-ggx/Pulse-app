@@ -33,8 +33,13 @@ import {
   presentInvoiceTax,
   uniqueTripClientIds,
   uniqueTripClientNames,
+  type InvoiceDraftModel,
 } from '@/features/invoicing/services/invoicePreviewModel.service';
 import { fetchInvoiceSettlementFacts } from '@/features/invoicing/services/invoiceSettlementFacts.service';
+import {
+  clearManualInvoicePreview,
+  peekManualInvoicePreview,
+} from '@/features/invoicing/utils/manualInvoicePreviewBridge.util';
 import {
   useTripFinanceAdjustmentsMap,
 } from '@/lib/queries/useTripFinanceAdjustmentsQuery';
@@ -52,6 +57,8 @@ interface InvoicePreviewParams extends Record<string, string | undefined> {
   additionalCharges: string;
   previewDate: string;
   showSplit?: string;
+  /** Manual / external draft preview — model is stashed in-memory before navigate. */
+  previewMode?: string;
 }
 
 function canAccessInvoicing(
@@ -107,6 +114,17 @@ export default function InvoicePdfPreviewScreen() {
   const previewDate = params.previewDate
     ? formatInvoicePreviewDate(params.previewDate)
     : formatInvoicePreviewDate(new Date());
+  const isManualPreview = params.previewMode === 'manual';
+  const [manualDraft] = useState<InvoiceDraftModel | null>(() =>
+    isManualPreview ? peekManualInvoicePreview() : null,
+  );
+
+  useEffect(() => {
+    if (!isManualPreview) return;
+    return () => {
+      clearManualInvoicePreview();
+    };
+  }, [isManualPreview]);
 
   const parsedIncludeGst = params.includeGst === 'true';
   const parsedGstRate = Number.parseFloat(params.gstRate || '0') || 0;
@@ -116,7 +134,7 @@ export default function InvoicePdfPreviewScreen() {
   const parsedSelectedTripIds = safeJsonArray<string>(params.selectedTripIds);
 
   const { data: allTrips = [], isLoading: isLoadingTrips, isError: isErrorTrips, error: errorTrips } =
-    useInvoicingExecuteTripsQuery(workspaceId);
+    useInvoicingExecuteTripsQuery(isManualPreview ? null : workspaceId);
 
   const tripsById = useMemo(() => {
     const map = new Map<string, InvoicingTripView>();
@@ -212,6 +230,13 @@ export default function InvoicePdfPreviewScreen() {
   }, [activeWorkspace?.name, workspaceId]);
 
   const draftModel = useMemo(() => {
+    if (manualDraft) {
+      return {
+        ...manualDraft,
+        payment_terms: paymentTerms || manualDraft.payment_terms,
+        notes: notes || manualDraft.notes,
+      };
+    }
     if (!issuer || selectedTrips.length === 0) return null;
     return buildInvoiceDraftModel({
       issuer,
@@ -223,7 +248,17 @@ export default function InvoicePdfPreviewScreen() {
       fetchedClients,
       displayNameFallback: activeClient || null,
     });
-  }, [activeClient, fetchedClients, invoiceConfig, issuer, notes, paymentTerms, previewDate, selectedTrips]);
+  }, [
+    activeClient,
+    fetchedClients,
+    invoiceConfig,
+    issuer,
+    manualDraft,
+    notes,
+    paymentTerms,
+    previewDate,
+    selectedTrips,
+  ]);
 
   const taxView = draftModel
     ? presentInvoiceTax(draftModel.tax, params.reverseCharge === "true")
@@ -252,7 +287,7 @@ export default function InvoicePdfPreviewScreen() {
     );
   }
 
-  if (!workspaceId || isLoadingTrips) {
+  if (!workspaceId || (!isManualPreview && isLoadingTrips)) {
     return (
       <CenteredLoadingView
         message={!workspaceId ? 'Loading workspace...' : 'Loading trips...'}
@@ -260,7 +295,7 @@ export default function InvoicePdfPreviewScreen() {
     );
   }
 
-  if (isErrorTrips) {
+  if (!isManualPreview && isErrorTrips) {
     return (
       <View style={[styles.blocked, { paddingTop: insets.top + 24 }]}>
         <Text style={styles.blockedTitle}>Could not load trips</Text>
@@ -272,11 +307,17 @@ export default function InvoicePdfPreviewScreen() {
     );
   }
 
-  if (selectedTrips.length === 0 || !draftModel || !taxDisplay) {
+  if (!draftModel || !taxDisplay) {
     return (
       <View style={[styles.blocked, { paddingTop: insets.top + 24, paddingBottom: insets.bottom }]}>
-        <Text style={styles.blockedTitle}>No trips selected</Text>
-        <Text style={styles.blockedBody}>Please select at least one approved trip to generate an invoice preview.</Text>
+        <Text style={styles.blockedTitle}>
+          {isManualPreview ? 'Preview unavailable' : 'No trips selected'}
+        </Text>
+        <Text style={styles.blockedBody}>
+          {isManualPreview
+            ? 'Open Preview again from the manual invoice form.'
+            : 'Please select at least one approved trip to generate an invoice preview.'}
+        </Text>
         <Pressable style={styles.blockedBtn} onPress={() => router.back()}>
           <Text style={styles.blockedBtnText}>Go back</Text>
         </Pressable>

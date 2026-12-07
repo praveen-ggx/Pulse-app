@@ -72,8 +72,12 @@ export function buildSavedInvoicePreviewModel(input: {
   igstAmount: number;
   totalAmount: number;
   dueDate?: string | null;
+  /** Drafts reopen as draft paper; issued history stays issued. */
+  documentKind?: "draft" | "issued";
 }): InvoiceDraftModel | null {
   if (input.lines.length === 0) return null;
+  const taxCharged =
+    input.cgstAmount + input.sgstAmount + input.igstAmount > 0;
   const tax: InvoiceTaxResult = {
     status: "ok",
     block_reason: null,
@@ -84,18 +88,24 @@ export function buildSavedInvoicePreviewModel(input: {
     igst_amount: input.igstAmount,
     total_amount: input.totalAmount,
     supply_type:
-      input.igstAmount > 0 ? "inter" : input.cgstAmount + input.sgstAmount > 0 ? "intra" : null,
+      input.igstAmount > 0
+        ? "inter"
+        : input.cgstAmount + input.sgstAmount > 0
+          ? "intra"
+          : input.gstRate > 0
+            ? null
+            : "gst_off",
     snapshot: {
       supply_type: null,
       place_of_supply: input.client.state,
       hsn_sac: input.lines[0]?.hsn_sac ?? null,
       determination: "saved",
       gst_rate: input.gstRate,
-      include_gst: input.cgstAmount + input.sgstAmount + input.igstAmount > 0,
+      include_gst: taxCharged,
     },
   };
   return {
-    document_kind: "issued",
+    document_kind: input.documentKind ?? "issued",
     invoice_number_label: input.invoiceNumber.trim() || "INV",
     // Saved invoices are rebuilt from stored lines, not trips — shipment block is empty.
     shipment: buildShipmentView([]),

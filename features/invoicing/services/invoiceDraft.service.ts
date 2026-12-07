@@ -35,14 +35,19 @@ export async function saveInvoiceDraft(args: {
   createdBy?: string | null;
   /** Frozen once inserted. Later sequence edits do not update this row. */
   invoiceNumber?: string | null;
+  lineItems?: import("@/features/invoicing/services/invoiceDocumentSnapshot.service").InvoiceLineSnapshot[] | null;
 }): Promise<{ error: Error | null; draftId?: string; draftNumber?: string }> {
   try {
     guardInvoiceWrite();
     if (args.tripIds.length === 0) {
       throw new Error("Select at least one eligible trip to save a draft.");
     }
+    // Keep draft serials as DRAFT/… — preview INV samples must not be written here.
     const requested = args.invoiceNumber?.trim() ?? "";
-    const invoiceNumber = requested && !requested.startsWith("DRAFT/") ? requested : draftInvoiceNumber();
+    const invoiceNumber =
+      requested.startsWith("DRAFT/") && requested.length > "DRAFT/".length
+        ? requested
+        : draftInvoiceNumber();
     const invoiceDate = new Date().toISOString().slice(0, 10);
     const { data, error } = await supabase()
       .from("invoices")
@@ -54,6 +59,7 @@ export async function saveInvoiceDraft(args: {
         client_name: args.clientName,
         invoice_date: invoiceDate,
         trip_ids: args.tripIds,
+        invoice_source: "trip",
         subtotal: args.subtotal,
         gst_rate: args.gstRate,
         sgst_amount: args.sgstAmount,
@@ -62,6 +68,7 @@ export async function saveInvoiceDraft(args: {
         total_amount: args.totalAmount,
         notes: args.notes ?? null,
         payment_terms: args.paymentTerms ?? null,
+        line_items: args.lineItems ?? null,
         status: "draft",
         pdf_storage_path: null,
         created_by: args.createdBy ?? null,
@@ -133,6 +140,7 @@ export async function saveInvoiceDraftOnce(
         totalAmount: args.totalAmount,
         notes: args.notes,
         paymentTerms: args.paymentTerms,
+        lineItems: args.lineItems ?? null,
       });
       if (updated.error) return { error: updated.error };
       return {
@@ -160,6 +168,8 @@ export type InvoiceDraftSaveSnapshot = {
   totalAmount: number;
   tripIds: string[];
   invoiceNumber?: string;
+  /** Persisted so Drafts preview still shows lines when live trips are filtered out. */
+  lineItems?: import("@/features/invoicing/services/invoiceDocumentSnapshot.service").InvoiceLineSnapshot[];
 };
 
 export async function updateInvoiceDraft(args: {
@@ -176,6 +186,7 @@ export async function updateInvoiceDraft(args: {
   cgstAmount?: number;
   igstAmount?: number;
   totalAmount?: number;
+  lineItems?: import("@/features/invoicing/services/invoiceDocumentSnapshot.service").InvoiceLineSnapshot[] | null;
 }): Promise<{ error: Error | null }> {
   try {
     guardInvoiceWrite();
@@ -191,6 +202,7 @@ export async function updateInvoiceDraft(args: {
     if (args.cgstAmount !== undefined) patch.cgst_amount = args.cgstAmount;
     if (args.igstAmount !== undefined) patch.igst_amount = args.igstAmount;
     if (args.totalAmount !== undefined) patch.total_amount = args.totalAmount;
+    if (args.lineItems !== undefined) patch.line_items = args.lineItems;
     if (Object.keys(patch).length === 0) return { error: null };
     const { error } = await supabase()
       .from("invoices")

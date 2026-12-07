@@ -76,8 +76,13 @@ export async function saveManualInvoiceDraft(
       if (error) throw toAppError(error);
       return { error: null, draftId: args.draftId };
     }
+    // Draft rows must keep DRAFT/ numbers. INV samples from the preview collide
+    // with issued serials and make Convert look like it saved when the insert failed.
     const requested = args.invoiceNumber?.trim() ?? "";
-    const invoiceNumber = requested && !requested.startsWith("DRAFT/") ? requested : draftInvoiceNumber();
+    const invoiceNumber =
+      requested.startsWith("DRAFT/") && requested.length > "DRAFT/".length
+        ? requested
+        : draftInvoiceNumber();
     const { data, error } = await supabase()
       .from("invoices")
       .insert({

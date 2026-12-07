@@ -89,6 +89,7 @@ import {
   type IssuedInvoiceListRow,
 } from "@/features/invoicing/services/invoiceList.service";
 import { invoiceSourceLabel } from "@/features/invoicing/utils/invoiceSource.util";
+import { issuedInvoicesForClient } from "@/features/invoicing/utils/issuedInvoiceMatch.util";
 import type { InvoiceLineSnapshot } from "@/features/invoicing/services/invoiceDocumentSnapshot.service";
 import { ROUTES } from "@/lib/routes";
 import { WebOverlayPortal } from "@/lib/webOverlayPortal";
@@ -353,9 +354,11 @@ type InvoiceBillingSurface = "pending" | "drafts" | "issued" | "ar" | "receipts"
 function InvoiceBillingSurfaceTabs({
   value,
   onChange,
+  counts,
 }: {
   value: InvoiceBillingSurface;
   onChange: (next: InvoiceBillingSurface) => void;
+  counts?: Partial<Record<"pending" | "drafts" | "issued", number>>;
 }) {
   return (
     <View style={styles.billingTabs} accessibilityRole="tablist">
@@ -367,6 +370,11 @@ function InvoiceBillingSurfaceTabs({
         ] as const
       ).map((tab) => {
         const isActive = value === tab.key;
+        const count = counts?.[tab.key];
+        const label =
+          typeof count === "number" && Number.isFinite(count)
+            ? `${tab.label} (${count})`
+            : tab.label;
         return (
           <Pressable
             key={tab.key}
@@ -374,10 +382,10 @@ function InvoiceBillingSurfaceTabs({
             onPress={() => onChange(tab.key)}
             accessibilityRole="tab"
             accessibilityState={{ selected: isActive }}
-            accessibilityLabel={tab.label}
+            accessibilityLabel={label}
           >
             <Text style={[styles.billingTabLabel, isActive && styles.billingTabLabelActive]}>
-              {tab.label}
+              {label}
             </Text>
             {isActive ? <View style={styles.billingTabUnderline} /> : null}
           </Pressable>
@@ -467,13 +475,15 @@ export function InvoicingExecuteScreen({
     invoiceClientIds,
   );
   const clientPolicies = clientPoliciesQuery.data;
+  // Prefer workspace scope (same as trips). org-only keys miss drafts saved under the workspace.
+  const invoiceOrgId = tripScopeId;
   const {
     data: issuedInvoices = [],
     isRefetching: issuedRefetching,
     refetch: refetchIssued,
-  } = useIssuedInvoicesQuery(orgId);
-  const { data: draftInvoices = [] } = useDraftInvoicesQuery(orgId);
-  const issueMutation = useExecuteInvoiceMutation(orgId);
+  } = useIssuedInvoicesQuery(invoiceOrgId);
+  const { data: draftInvoices = [], refetch: refetchDrafts } = useDraftInvoicesQuery(invoiceOrgId);
+  const issueMutation = useExecuteInvoiceMutation(invoiceOrgId);
   const issueInFlight = useRef(false);
   const issueIdempotencyRef = useRef<string | null>(null);
   const [activeDraftId, setActiveDraftId] = useState<string | null>(null);
@@ -934,38 +944,75 @@ export function InvoicingExecuteScreen({
   const draftPreviewTrips = useMemo(() => {
     if (!selectedDraft) return [];
     const wanted = new Set(selectedDraft.trip_ids ?? []);
-    return scopedTrips.filter(
+    if (wanted.size === 0) return [];
+    // Use the full invoicing trip list — Drafts preview must not depend on
+    // client/date filters that hide the reserved trips.
+    const pool = tripsForInvoice.length > 0 ? tripsForInvoice : scopedTrips;
+    return pool.filter(
       (trip) => wanted.has(trip.internal_id) || wanted.has(trip.id),
     );
-  }, [scopedTrips, selectedDraft]);
+  }, [scopedTrips, selectedDraft, tripsForInvoice]);
+
+  const selectedDraftIsManual = useMemo(() => {
+    if (!selectedDraft) return false;
+    if (invoiceSourceLabel(selectedDraft.invoice_source) === "Manual") return true;
+    // Older/partial rows may omit invoice_source but still be line-only manuals.
+    return (
+      (selectedDraft.trip_ids?.length ?? 0) === 0 &&
+      (parseSavedInvoiceLines(selectedDraft.line_items).length > 0 ||
+        Number(selectedDraft.total_amount) > 0)
+    );
+  }, [selectedDraft]);
 
   const draftFallbackModel = useMemo(() => {
-    if (!selectedDraft || !issuer || draftPreviewTrips.length > 0) return null;
-    const saved = parseSavedInvoiceLines(selectedDraft.line_items);
-    const amount = selectedDraft.subtotal ?? selectedDraft.total_amount;
+    if (!selectedDraft || !issuer) return null;
+    // Trip drafts with resolved trips use the live trip preview, not this fallback.
+    if (!selectedDraftIsManual && draftPreviewTrips.length > 0) return null;
+    const saved = parseSavedInvoiceLines(selectedDraft.line_items).filter(
+      (line) =>
+        (Number(line.taxable_value) || 0) > 0 || (Number(line.rate) || 0) > 0,
+    );
+    const amount =
+      Number(selectedDraft.subtotal) ||
+      Number(selectedDraft.total_amount) ||
+      0;
     const lines =
       saved.length > 0
         ? saved
-        : [
-            {
-              trip_id: null,
-              trip_ref: null,
-              description: `Freight · ${selectedDraft.trip_ids?.length ?? 0} trips`,
-              qty: 1,
-              unit: "ea",
-              rate: amount,
-              taxable_value: amount,
-              line_type: "freight" as const,
-              hsn_sac: null,
-              tax_rate: selectedDraft.gst_rate ?? null,
-            },
-          ];
+        : amount > 0
+          ? [
+              {
+                trip_id: null,
+                trip_ref: null,
+                description:
+                  selectedDraftIsManual
+                    ? selectedDraft.client_name
+                      ? `Manual invoice · ${selectedDraft.client_name}`
+                      : "Manual invoice line"
+                    : `Freight · ${selectedDraft.trip_ids?.length ?? 0} trips`,
+                qty: 1,
+                unit: "ea",
+                rate: amount,
+                taxable_value: amount,
+                line_type: (selectedDraftIsManual ? "goods" : "freight") as
+                  | "goods"
+                  | "freight",
+                hsn_sac: null,
+                tax_rate: selectedDraft.gst_rate ?? null,
+              },
+            ]
+          : [];
+    if (lines.length === 0) return null;
+    const lineSum = lines.reduce(
+      (sum, line) => sum + (Number(line.taxable_value) || 0),
+      0,
+    );
     return buildSavedInvoicePreviewModel({
       issuer,
       invoiceNumber: selectedDraft.invoice_number?.startsWith("DRAFT/")
         ? "Draft"
         : selectedDraft.invoice_number || "Draft",
-      invoiceDate: selectedDraft.invoice_date,
+      invoiceDate: selectedDraft.invoice_date || new Date().toISOString().slice(0, 10),
       paymentTerms: selectedDraft.payment_terms ?? null,
       notes: selectedDraft.notes ?? null,
       client: {
@@ -981,14 +1028,33 @@ export function InvoicingExecuteScreen({
         phone: null,
       },
       lines,
-      subtotal: amount,
+      subtotal: amount || lineSum,
       gstRate: selectedDraft.gst_rate ?? 0,
       cgstAmount: selectedDraft.cgst_amount ?? 0,
       sgstAmount: selectedDraft.sgst_amount ?? 0,
       igstAmount: selectedDraft.igst_amount ?? 0,
-      totalAmount: selectedDraft.total_amount,
+      totalAmount: selectedDraft.total_amount || amount || lineSum,
+      documentKind: "draft",
     });
-  }, [draftPreviewTrips.length, issuer, selectedDraft]);
+  }, [draftPreviewTrips.length, issuer, selectedDraft, selectedDraftIsManual]);
+
+  const draftsManualExternalDraft = useMemo(() => {
+    if (!selectedDraft || !selectedDraftIsManual) return null;
+    if (
+      manualDraftId === selectedDraft.id &&
+      manualDraftModel &&
+      manualDraftModel.lines.length > 0
+    ) {
+      return manualDraftModel;
+    }
+    return draftFallbackModel;
+  }, [
+    draftFallbackModel,
+    manualDraftId,
+    manualDraftModel,
+    selectedDraft,
+    selectedDraftIsManual,
+  ]);
 
   const issuedPresentation = useMemo(
     () =>
@@ -1080,26 +1146,34 @@ export function InvoicingExecuteScreen({
 
   const persistManualInvoice = useCallback(
     async (mode: "draft" | "issue", options?: { openDrafts?: boolean; invoiceNumber?: string }) => {
-      if (!orgId || !selectedClientId || !manualClientName || !manualDraftModel || !activeWorkspace) {
-        Alert.alert("Manual Invoice", "Select a client and add valid lines.");
+      if (
+        !invoiceOrgId ||
+        !selectedClientId ||
+        !manualClientName ||
+        !manualDraftModel ||
+        !activeWorkspace
+      ) {
+        showAppAlert("Manual Invoice", "Select a client and add valid lines.");
         return;
       }
       if (manualBuiltLines.length === 0) {
-        Alert.alert("Manual Invoice", "Add at least one line with quantity and rate.");
+        showAppAlert("Manual Invoice", "Add at least one line with quantity and rate.");
         return;
       }
       if (mode === "issue") {
         const hsnBlock = invoiceHsnIssueBlock(manualBuiltLines);
         if (hsnBlock) {
-          Alert.alert("Manual Invoice", hsnBlock);
+          showAppAlert("Manual Invoice", hsnBlock);
           return;
         }
       }
       if (manualBusy) return;
       setManualBusy(mode);
       try {
+        const draftNumberHint =
+          options?.invoiceNumber?.startsWith("DRAFT/") ? options.invoiceNumber : undefined;
         const shared = {
-          orgId,
+          orgId: invoiceOrgId,
           clientId: selectedClientId,
           clientName: manualClientName,
           subtotal: manualDraftModel.tax.taxable_base,
@@ -1124,15 +1198,65 @@ export function InvoicingExecuteScreen({
           lineItems: manualBuiltLines,
           taxSnapshot: manualDraftModel.tax.snapshot,
           draftId: manualDraftId,
-          invoiceNumber: options?.invoiceNumber,
+          invoiceNumber: draftNumberHint,
           invoiceDate: manualInvoiceDate,
         };
         if (mode === "draft") {
           const res = await saveManualInvoiceDraft(shared);
           if (res.error) throw res.error;
-          setManualDraftId(res.draftId ?? manualDraftId);
-          if (options?.openDrafts) setInvoiceSurface("drafts");
-          Alert.alert("Manual Invoice", "Draft saved.");
+          const nextDraftId = res.draftId ?? manualDraftId;
+          if (!nextDraftId) {
+            throw new Error("Draft was not created. Try Save as draft again.");
+          }
+          setManualDraftId(nextDraftId);
+          setActiveDraftId(nextDraftId);
+          queryClient.setQueryData(
+            queryKeys.invoicing.drafts(invoiceOrgId),
+            (prev: typeof draftInvoices | undefined) => {
+              const list = Array.isArray(prev) ? prev : [];
+              const existing = list.find((row) => row.id === nextDraftId);
+              const row = {
+                id: nextDraftId,
+                invoice_number: res.draftNumber ?? existing?.invoice_number ?? "Draft",
+                invoice_date: manualInvoiceDate || existing?.invoice_date || null,
+                due_date: existing?.due_date ?? null,
+                client_id: selectedClientId,
+                client_name: manualClientName,
+                total_amount: manualDraftModel.tax.total_amount,
+                status: "draft" as const,
+                trip_ids: [] as string[],
+                created_at: existing?.created_at ?? new Date().toISOString(),
+                updated_at: new Date().toISOString(),
+                notes: manualPo || null,
+                payment_terms: manualTerms,
+                invoice_source: "manual",
+                sales_order_id: null,
+                sales_order_number: null,
+                line_items: manualBuiltLines,
+                subtotal: manualDraftModel.tax.taxable_base,
+                gst_rate: manualDraftModel.tax.gst_rate,
+                cgst_amount: manualDraftModel.tax.cgst_amount,
+                sgst_amount: manualDraftModel.tax.sgst_amount,
+                igst_amount: manualDraftModel.tax.igst_amount,
+              };
+              if (existing) {
+                return list.map((item) => (item.id === nextDraftId ? { ...item, ...row } : item));
+              }
+              return [row, ...list];
+            },
+          );
+          await queryClient.invalidateQueries({
+            queryKey: queryKeys.invoicing.drafts(invoiceOrgId),
+          });
+          await refetchDrafts();
+          if (options?.openDrafts) {
+            setFinanceBook("book");
+            setInvoiceSurface("drafts");
+            setComposeMode("manual");
+          }
+          showAppAlert("Draft saved", "Open it from Drafts to issue when ready.", {
+            tone: "success",
+          });
         } else {
           const res = await issueManualInvoice({
             ...shared,
@@ -1141,15 +1265,15 @@ export function InvoicingExecuteScreen({
           if (res.error) throw res.error;
           setComposeMode("trips");
           setInvoiceSurface("issued");
+          await queryClient.invalidateQueries({
+            queryKey: queryKeys.invoicing.issued(invoiceOrgId),
+          });
+          await queryClient.invalidateQueries({
+            queryKey: queryKeys.invoicing.drafts(invoiceOrgId),
+          });
         }
-        void queryClient.invalidateQueries({
-          queryKey: queryKeys.invoicing.drafts(orgId),
-        });
-        void queryClient.invalidateQueries({
-          queryKey: queryKeys.invoicing.issued(orgId),
-        });
       } catch (e) {
-        Alert.alert(
+        showAppAlert(
           "Manual Invoice",
           e instanceof Error ? e.message : String(e),
         );
@@ -1159,6 +1283,8 @@ export function InvoicingExecuteScreen({
     },
     [
       activeWorkspace,
+      draftInvoices,
+      invoiceOrgId,
       manualBuiltLines,
       manualBusy,
       manualClientName,
@@ -1167,9 +1293,9 @@ export function InvoicingExecuteScreen({
       manualInvoiceDate,
       manualPo,
       manualTerms,
-      orgId,
       profile?.uid,
       queryClient,
+      refetchDrafts,
       selectedClientId,
       user?.uid,
     ],
@@ -1217,6 +1343,24 @@ export function InvoicingExecuteScreen({
     }
     return { unbilled, invoiced, completed: 0, podPending: 0, draft: 0 };
   }, [clientPicture, clientTripsBase]);
+
+  const bookTabCounts = useMemo(() => {
+    const partner = {
+      clientId: selectedClientId,
+      clientName: activeClientLabel,
+    };
+    return {
+      pending: clientTripsBase.length,
+      drafts: issuedInvoicesForClient(draftInvoices, partner).length,
+      issued: issuedInvoicesForClient(issuedInvoices, partner).length,
+    };
+  }, [
+    activeClientLabel,
+    clientTripsBase.length,
+    draftInvoices,
+    issuedInvoices,
+    selectedClientId,
+  ]);
   const activeDraftTripIds = useMemo(
     () => new Set((selectedDraft?.trip_ids ?? []).filter((id) => id.length > 0)),
     [selectedDraft],
@@ -1294,6 +1438,14 @@ export function InvoicingExecuteScreen({
         0,
       ),
     [isTripInvoiceable, selectedTrips],
+  );
+  const poolInvoiceableFreight = useMemo(
+    () =>
+      invoiceableTrips.reduce(
+        (sum, trip) => sum + (Number(trip.amount) || 0),
+        0,
+      ),
+    [invoiceableTrips],
   );
 
   useEffect(() => {
@@ -1539,7 +1691,7 @@ export function InvoicingExecuteScreen({
         showAppAlert("Save draft", buildBlockedReason);
         return;
       }
-      if (!orgId) {
+      if (!invoiceOrgId) {
         showAppAlert("Save draft", "Open a workspace before saving a draft.");
         return;
       }
@@ -1565,7 +1717,10 @@ export function InvoicingExecuteScreen({
         totalAmount: snapshot.totalAmount,
         notes: snapshot.notes,
         paymentTerms: snapshot.paymentTerms,
-        invoiceNumber: snapshot.invoiceNumber,
+        invoiceNumber: snapshot.invoiceNumber?.startsWith("DRAFT/")
+          ? snapshot.invoiceNumber
+          : undefined,
+        lineItems: snapshot.lineItems ?? null,
       };
       const issued = alreadyInvoicedGuidance({
         tripIds,
@@ -1584,7 +1739,7 @@ export function InvoicingExecuteScreen({
         return;
       }
       const saved = await saveInvoiceDraftOnce({
-        orgId,
+        orgId: invoiceOrgId,
         clientId,
         clientName: activeClientLabel,
         createdBy: user?.uid ?? profile?.uid ?? null,
@@ -1595,13 +1750,55 @@ export function InvoicingExecuteScreen({
         showAppAlert("Save draft", saved.error.message);
         return;
       }
-      setActiveDraftId(saved.draftId ?? null);
+      const nextDraftId = saved.draftId ?? null;
+      setActiveDraftId(nextDraftId);
       if (saved.draftNumber && !saved.draftNumber.startsWith("DRAFT/")) {
         setHeldInvoiceNumber(saved.draftNumber);
       }
-      if (options?.openDrafts) setInvoiceSurface("drafts");
-      void queryClient.invalidateQueries({ queryKey: queryKeys.invoicing.drafts(orgId) });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.invoicing.trips(orgId) });
+      if (nextDraftId) {
+        queryClient.setQueryData(
+          queryKeys.invoicing.drafts(invoiceOrgId),
+          (prev: typeof draftInvoices | undefined) => {
+            const list = Array.isArray(prev) ? prev : [];
+            const existing = list.find((row) => row.id === nextDraftId);
+            const row = {
+              id: nextDraftId,
+              invoice_number: saved.draftNumber ?? existing?.invoice_number ?? "Draft",
+              invoice_date: existing?.invoice_date ?? new Date().toISOString().slice(0, 10),
+              due_date: existing?.due_date ?? null,
+              client_id: clientId,
+              client_name: activeClientLabel,
+              total_amount: snapshot.totalAmount,
+              status: "draft" as const,
+              trip_ids: tripIds,
+              created_at: existing?.created_at ?? new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+              notes: snapshot.notes ?? null,
+              payment_terms: snapshot.paymentTerms ?? null,
+              invoice_source: existing?.invoice_source ?? "trip",
+              sales_order_id: existing?.sales_order_id ?? null,
+              sales_order_number: existing?.sales_order_number ?? null,
+              line_items: snapshot.lineItems ?? existing?.line_items ?? null,
+              subtotal: snapshot.subtotal,
+              gst_rate: snapshot.gstRate,
+              cgst_amount: snapshot.cgst,
+              sgst_amount: snapshot.sgst,
+              igst_amount: snapshot.igst,
+            };
+            if (existing) {
+              return list.map((item) => (item.id === nextDraftId ? { ...item, ...row } : item));
+            }
+            return [row, ...list];
+          },
+        );
+      }
+      await queryClient.invalidateQueries({ queryKey: queryKeys.invoicing.drafts(invoiceOrgId) });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.invoicing.trips(invoiceOrgId) });
+      await refetchDrafts();
+      if (options?.openDrafts) {
+        setFinanceBook("book");
+        setInvoiceSurface("drafts");
+      }
       showAppAlert(
         saved.reused ? "Draft already exists" : "Draft saved",
         saved.reused
@@ -1610,7 +1807,8 @@ export function InvoicingExecuteScreen({
             : "These trips are already on a draft. That draft was updated."
           : saved.draftNumber
             ? `${saved.draftNumber} is saved for ${activeClientLabel || "this client"}.`
-            : "The draft is saved.",
+            : "The draft is saved. Open Drafts to continue.",
+        { tone: "success" },
       );
     },
     [
@@ -1618,12 +1816,14 @@ export function InvoicingExecuteScreen({
       activeClientLabel,
       activeDraftId,
       buildBlockedReason,
+      draftInvoices,
       handleCreateInvoice,
+      invoiceOrgId,
       issuedInvoices,
-      orgId,
       tripsById,
       profile?.uid,
       queryClient,
+      refetchDrafts,
       user?.uid,
     ],
   );
@@ -1659,12 +1859,12 @@ export function InvoicingExecuteScreen({
       if (issueInFlight.current || issueMutation.isPending) return;
       const blocked = invoiceBuildBlockedReason(podRequired);
       if (blocked) {
-        Alert.alert("Issue invoice", blocked);
+        showAppAlert("Issue invoice", blocked);
         return;
       }
       const pendingReason = selectedInvoiceIssueBlockedReason;
       if (pendingReason) {
-        Alert.alert("Issue invoice", pendingReason);
+        showAppAlert("Issue invoice", pendingReason);
         return;
       }
       const internalIds = args.internalIds.filter(Boolean);
@@ -1686,7 +1886,7 @@ export function InvoicingExecuteScreen({
       });
       if (blocked) {
         const trip = tripsById.get(blocked);
-        Alert.alert(
+        showAppAlert(
           "Issue invoice",
           trip
             ? tripInvoiceBlockedHint(trip)
@@ -1699,7 +1899,7 @@ export function InvoicingExecuteScreen({
         return trip != null && !tripIsDeliveredStatus(trip.tripStatus);
       });
       if (open.length > 0) {
-        Alert.alert("Issue invoice", INVOICE_TRIP_NOT_COMPLETED);
+        showAppAlert("Issue invoice", INVOICE_TRIP_NOT_COMPLETED);
         return;
       }
       issueInFlight.current = true;
@@ -1707,20 +1907,36 @@ export function InvoicingExecuteScreen({
         activeClient && !activeClient.startsWith("name:") ? activeClient : null;
       if (!clientId) {
         issueInFlight.current = false;
-        Alert.alert("Issue invoice", "Select a saved client before issuing.");
+        showAppAlert("Issue invoice", "Select a saved client before issuing.");
         return;
       }
       if (activeClientPolicy == null) {
         issueInFlight.current = false;
-        Alert.alert("Issue invoice", INVOICE_POD_POLICY_UNCONFIGURED);
+        showAppAlert("Issue invoice", INVOICE_POD_POLICY_UNCONFIGURED);
         return;
       }
+      // Only pass a draft id that actually holds these trips. A leftover Manual
+      // draft selection (or null) makes the RPC treat the trip draft as
+      // "already invoiced" and the issue silently fails on web.
       const draftsCoveringTrips = draftInvoices.filter((draft) =>
-        internalIds.some((id) => draft.trip_ids.includes(id)),
+        internalIds.some((id) => (draft.trip_ids ?? []).includes(id)),
       );
-      const draftToIssue =
-        activeDraftId ??
-        (draftsCoveringTrips.length === 1 ? draftsCoveringTrips[0].id : null);
+      const activeCoversSelection =
+        Boolean(activeDraftId) &&
+        draftsCoveringTrips.some((draft) => draft.id === activeDraftId);
+      let draftToIssue: string | null = null;
+      if (activeCoversSelection && activeDraftId) {
+        draftToIssue = activeDraftId;
+      } else if (draftsCoveringTrips.length === 1) {
+        draftToIssue = draftsCoveringTrips[0]?.id ?? null;
+      } else if (draftsCoveringTrips.length > 1) {
+        issueInFlight.current = false;
+        showAppAlert(
+          "Issue invoice",
+          "These trips sit on more than one draft. Open the matching draft from Drafts and issue from there.",
+        );
+        return;
+      }
       const issued = alreadyInvoicedGuidance({
         tripIds: internalIds,
         invoices: issuedInvoices.map((invoice) => ({
@@ -1735,7 +1951,7 @@ export function InvoicingExecuteScreen({
       });
       if (issued) {
         issueInFlight.current = false;
-        Alert.alert("Already invoiced", issued);
+        showAppAlert("Already invoiced", issued);
         return;
       }
       if (!issueIdempotencyRef.current) {
@@ -1750,6 +1966,7 @@ export function InvoicingExecuteScreen({
             draftId: draftToIssue ?? undefined,
             idempotencyKey: issueIdempotencyRef.current,
           },
+          requirePod: podRequired,
         },
         {
           onSuccess: (result) => {
@@ -1762,8 +1979,17 @@ export function InvoicingExecuteScreen({
             setPendingIssue(null);
             setSelectedTripIds([]);
             setActiveDraftId(null);
+            setManualDraftId(null);
             issueIdempotencyRef.current = null;
             setInvoiceSurface("issued");
+            setFinanceBook("book");
+            showAppAlert(
+              "Invoice issued",
+              invoiceNumber
+                ? `${invoiceNumber} is on Issued.`
+                : "The invoice is on Issued.",
+              { tone: "success" },
+            );
             void refetchIssued().then((refreshed) => {
               const next = refreshed.data?.find(
                 (invoice) => invoice.invoice_number === invoiceNumber,
@@ -1785,7 +2011,7 @@ export function InvoicingExecuteScreen({
           onError: (err) => {
             const message =
               err instanceof Error ? err.message : "Could not issue invoice.";
-            Alert.alert("Could not issue invoice", message);
+            showAppAlert("Could not issue invoice", message);
           },
           onSettled: () => {
             issueInFlight.current = false;
@@ -1802,6 +2028,7 @@ export function InvoicingExecuteScreen({
       isTripInvoiceable,
       issueMutation,
       pendingIssue,
+      podRequired,
       tripInvoiceBlockedHint,
       tripsById,
       mode,
@@ -1928,15 +2155,80 @@ export function InvoicingExecuteScreen({
       ? "No trips in the current view."
       : null;
 
+  const hydrateManualDraftLines = useCallback(
+    (draft: (typeof draftInvoices)[number]) => {
+      const parsed = parseSavedInvoiceLines(draft.line_items).filter(
+        (line) =>
+          (Number(line.taxable_value) || 0) > 0 || (Number(line.rate) || 0) > 0,
+      );
+      const amount = Number(draft.subtotal) || Number(draft.total_amount) || 0;
+      const lines =
+        parsed.length > 0
+          ? parsed
+          : amount > 0
+            ? [
+                {
+                  trip_id: null,
+                  trip_ref: null,
+                  description: draft.client_name
+                    ? `Manual invoice · ${draft.client_name}`
+                    : "Manual invoice line",
+                  qty: 1,
+                  unit: "ea",
+                  rate: amount,
+                  taxable_value: amount,
+                  line_type: "goods" as const,
+                  hsn_sac: null,
+                  tax_rate: draft.gst_rate ?? null,
+                },
+              ]
+            : [];
+      if (lines.length > 0) {
+        setManualLines(manualLinesFromSavedItems(lines));
+        setManualBuiltLines(lines);
+      }
+      return lines;
+    },
+    [],
+  );
+
   const previewDraft = useCallback(
     (draft: (typeof draftInvoices)[number]) => {
       setActiveDraftId(draft.id);
       setInspectedIssuedInvoice(null);
-      setComposeMode("trips");
       if (draft.client_id) setActiveClient(draft.client_id);
-      setSelectedTripIds([]);
+      const isManual =
+        invoiceSourceLabel(draft.invoice_source) === "Manual" ||
+        ((draft.trip_ids?.length ?? 0) === 0 &&
+          (parseSavedInvoiceLines(draft.line_items).length > 0 ||
+            Number(draft.total_amount) > 0));
+      if (isManual) {
+        setComposeMode("manual");
+        setManualDraftId(draft.id);
+        hydratedManualDraftId.current = draft.id;
+        const savedDate = manualInvoiceDateFromSaved(draft.invoice_date);
+        if (savedDate) setManualInvoiceDate(savedDate);
+        hydrateManualDraftLines(draft);
+        if (draft.payment_terms) setManualTerms(draft.payment_terms);
+        setSelectedTripIds([]);
+        return;
+      }
+      setComposeMode("trips");
+      const displayIds = (draft.trip_ids ?? [])
+        .map((id) => {
+          const hit =
+            tripsForInvoice.find(
+              (trip) => trip.internal_id === id || trip.id === id,
+            ) ??
+            scopedTrips.find(
+              (trip) => trip.internal_id === id || trip.id === id,
+            );
+          return hit?.id;
+        })
+        .filter((id): id is string => Boolean(id));
+      setSelectedTripIds(displayIds);
     },
-    [],
+    [hydrateManualDraftLines, scopedTrips, tripsForInvoice],
   );
 
   const resumeDraft = useCallback(
@@ -1946,16 +2238,13 @@ export function InvoicingExecuteScreen({
       if (draft.client_id) setActiveClient(draft.client_id);
       const source = invoiceSourceLabel(draft.invoice_source);
       if (source === "Manual") {
-        const parsed = parseSavedInvoiceLines(draft.line_items);
         setComposeMode("manual");
         setManualDraftId(draft.id);
         const savedDate = manualInvoiceDateFromSaved(draft.invoice_date);
         if (savedDate) setManualInvoiceDate(savedDate);
         hydratedManualDraftId.current = draft.id;
-        if (parsed.length > 0) {
-          setManualLines(manualLinesFromSavedItems(parsed));
-          setManualBuiltLines(parsed);
-        }
+        hydrateManualDraftLines(draft);
+        if (draft.payment_terms) setManualTerms(draft.payment_terms);
         setInvoiceSurface("pending");
         setStep(1);
         setCreationStage("select");
@@ -1975,9 +2264,13 @@ export function InvoicingExecuteScreen({
       setComposeMode("trips");
       const displayIds = (draft.trip_ids ?? [])
         .map((id) => {
-          const hit = scopedTrips.find(
-            (trip) => trip.internal_id === id || trip.id === id,
-          );
+          const hit =
+            tripsForInvoice.find(
+              (trip) => trip.internal_id === id || trip.id === id,
+            ) ??
+            scopedTrips.find(
+              (trip) => trip.internal_id === id || trip.id === id,
+            );
           return hit?.id;
         })
         .filter((id): id is string => Boolean(id));
@@ -2001,7 +2294,7 @@ export function InvoicingExecuteScreen({
         `${ROUTES.INVOICING_EXECUTE_CREATE}?${qs.toString()}` as never,
       );
     },
-    [router, scopedTrips],
+    [hydrateManualDraftLines, router, scopedTrips, tripsForInvoice],
   );
 
   const cancelDraft = useCallback(
@@ -2577,6 +2870,7 @@ export function InvoicingExecuteScreen({
               {financeBook === "book" ? (
               <FinanceInvoiceWorkspaceTabs
                 value={invoiceSurface}
+                counts={bookTabCounts}
                 onChange={(next) => {
                   setInvoiceSurface(next);
                   if (next !== "pending") setComposeMode("trips");
@@ -2704,6 +2998,8 @@ export function InvoicingExecuteScreen({
                   eligibleCount={selectionSummary.invoiceableCount}
                   blockedCount={selectionSummary.blockedCount}
                   freight={invoiceableFreight}
+                  poolEligibleCount={invoiceableTrips.length}
+                  poolFreight={poolInvoiceableFreight}
                   policyLabel={activePolicyLabel}
                   canLeaveSelect={selectionSummary.invoiceableCount > 0}
                 />
@@ -2795,6 +3091,47 @@ export function InvoicingExecuteScreen({
             >
               {invoiceSurface === "drafts" ? (
                 selectedDraft ? (
+                  selectedDraftIsManual ? (
+                  <InvoicePreviewPanel
+                    insights={invoiceInsights}
+                    onPreview={handlePreview}
+                    isFinalizing={false}
+                    isIssuing={manualBusy === "issue"}
+                    activeClient={selectedDraft.client_name ?? activeClientLabel}
+                    clientId={selectedDraft.client_id}
+                    selectedTrips={[]}
+                    isStandalone
+                    density="compact"
+                    issuer={issuer}
+                    workspaceOrgId={workspaceId}
+                    externalDraft={draftsManualExternalDraft}
+                    invoiceBuildBlockedReason={null}
+                    invoiceIssueBlockedReason={
+                      (draftsManualExternalDraft?.tax.gst_rate ??
+                        selectedDraft.gst_rate ??
+                        0) > 0
+                        ? invoiceHsnIssueBlock(
+                            draftsManualExternalDraft?.lines ??
+                              parseSavedInvoiceLines(selectedDraft.line_items),
+                          )
+                        : null
+                    }
+                    onSaveDraft={() => {
+                      void persistManualInvoice("draft");
+                    }}
+                    saveDraftLabel="Save as draft"
+                    convertFirst={false}
+                    onIssueExternal={() => {
+                      void persistManualInvoice("issue");
+                    }}
+                    assignedInvoiceNumber={
+                      selectedDraft.invoice_number &&
+                      !selectedDraft.invoice_number.startsWith("DRAFT/")
+                        ? selectedDraft.invoice_number
+                        : heldInvoiceNumber
+                    }
+                  />
+                  ) : (
                   <InvoicePreviewPanel
                     insights={invoiceInsights}
                     onPreview={handlePreview}
@@ -2824,6 +3161,7 @@ export function InvoicingExecuteScreen({
                     }
                     invoiceIssueBlockedReason={selectedInvoiceIssueBlockedReason}
                   />
+                  )
                 ) : (
                   <FinanceInvoicePreviewEmpty
                     title="Select a draft"
@@ -2843,23 +3181,19 @@ export function InvoicingExecuteScreen({
                   density="compact"
                   issuer={issuer}
                   workspaceOrgId={workspaceId}
-                  invoiceBuildBlockedReason={
-                    invoiceHsnIssueBlock(manualBuiltLines)
-                  }
+                  invoiceBuildBlockedReason={null}
                   invoiceIssueBlockedReason={invoiceHsnIssueBlock(manualBuiltLines)}
-                  onSaveDraft={(snapshot) => {
-                    void persistManualInvoice("draft", { invoiceNumber: snapshot?.invoiceNumber });
-                  }}
-                  onConvertToInvoice={(snapshot) => {
-                    void persistManualInvoice("draft", {
-                      openDrafts: true,
-                      invoiceNumber: snapshot?.invoiceNumber,
-                    });
+                  onSaveDraft={() => {
+                    void persistManualInvoice("draft");
                   }}
                   saveDraftLabel="Save as draft"
                   convertFirst
+                  convertIssues
                   externalDraft={manualDraftModel}
                   onPaymentTermsChange={setManualTerms}
+                  onConvertToInvoice={() => {
+                    void persistManualInvoice("issue");
+                  }}
                   onIssueExternal={() => {
                     void persistManualInvoice("issue");
                   }}
@@ -2955,6 +3289,7 @@ export function InvoicingExecuteScreen({
           {financeBook === "book" ? (
           <InvoiceBillingSurfaceTabs
             value={invoiceSurface}
+            counts={bookTabCounts}
             onChange={(next) => {
               setInvoiceSurface(next);
               if (next !== "pending") setComposeMode("trips");
@@ -3260,21 +3595,19 @@ export function InvoicingExecuteScreen({
                       density="compact"
                       issuer={issuer}
                       workspaceOrgId={workspaceId}
-                      invoiceBuildBlockedReason={invoiceHsnIssueBlock(manualBuiltLines)}
+                      invoiceBuildBlockedReason={null}
                       invoiceIssueBlockedReason={invoiceHsnIssueBlock(manualBuiltLines)}
-                      onSaveDraft={(snapshot) => {
-                        void persistManualInvoice("draft", { invoiceNumber: snapshot?.invoiceNumber });
-                      }}
-                      onConvertToInvoice={(snapshot) => {
-                        void persistManualInvoice("draft", {
-                          openDrafts: true,
-                          invoiceNumber: snapshot?.invoiceNumber,
-                        });
+                      onSaveDraft={() => {
+                        void persistManualInvoice("draft");
                       }}
                       saveDraftLabel="Save as draft"
                       convertFirst
+                      convertIssues
                       externalDraft={manualDraftModel}
                       onPaymentTermsChange={setManualTerms}
+                      onConvertToInvoice={() => {
+                        void persistManualInvoice("issue");
+                      }}
                       onIssueExternal={() => {
                         void persistManualInvoice("issue");
                       }}
@@ -3312,6 +3645,8 @@ export function InvoicingExecuteScreen({
                   eligibleCount={selectionSummary.invoiceableCount}
                   blockedCount={selectionSummary.blockedCount}
                   freight={invoiceableFreight}
+                  poolEligibleCount={invoiceableTrips.length}
+                  poolFreight={poolInvoiceableFreight}
                   policyLabel={activePolicyLabel}
                   canLeaveSelect={selectionSummary.invoiceableCount > 0}
                 />

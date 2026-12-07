@@ -49,6 +49,7 @@ import {
   resolveInvoicePaperDate,
   resolveInvoicePreviewItemSource,
 } from "@/features/invoicing/utils/financeInvoicePreview.util";
+import { stashManualInvoicePreview } from "@/features/invoicing/utils/manualInvoicePreviewBridge.util";
 import type { InvoiceDraftSaveSnapshot } from "@/features/invoicing/services/invoiceDraft.service";
 import type { IssuedInvoiceListRow } from "@/features/invoicing/services/invoiceList.service";
 
@@ -78,6 +79,11 @@ export interface InvoicePreviewPanelProps {
   onConvertToInvoice?: (snapshot?: InvoiceDraftSaveSnapshot) => void;
   /** Pending trips convert to a draft first. A draft uses Issue Invoice. */
   convertFirst?: boolean;
+  /**
+   * When true with convertFirst, Convert issues the invoice (manual compose)
+   * instead of only saving a draft for later issue from Drafts.
+   */
+  convertIssues?: boolean;
   saveDraftLabel?: string;
   readOnly?: boolean;
   /** Canonical draft from Manual Invoice — same InvoiceDraftModel as trip preview. */
@@ -137,6 +143,7 @@ export function InvoicePreviewPanel({
   onSaveDraft,
   onConvertToInvoice,
   convertFirst = false,
+  convertIssues = false,
   saveDraftLabel = "Save as Draft",
   readOnly = false,
   externalDraft = null,
@@ -220,8 +227,24 @@ export function InvoicePreviewPanel({
       : false
     : styleEditor.details.splitNotes !== false;
   const chosenGst = styleEditor.details.gstRate;
-  const gstRate = chosenGst === "5" || chosenGst === "12" || chosenGst === "18" ? Number(chosenGst) : 0;
-  const includeGst = gstRate > 0;
+  const styleGstRate =
+    chosenGst === "5" || chosenGst === "12" || chosenGst === "18" ? Number(chosenGst) : 0;
+  // Saved drafts/issued carry their own tax. Don't let the style editor's default
+  // 5% force a GSTIN gate when the draft itself is gst_off / zero-rated.
+  const externalGstRate =
+    externalDraft && Number.isFinite(externalDraft.tax.gst_rate)
+      ? Number(externalDraft.tax.gst_rate)
+      : null;
+  const gstRate =
+    externalDraft != null && externalGstRate != null ? externalGstRate : styleGstRate;
+  const includeGst =
+    externalDraft != null
+      ? externalDraft.tax.snapshot.include_gst === true ||
+        (externalDraft.tax.cgst_amount +
+          externalDraft.tax.sgst_amount +
+          externalDraft.tax.igst_amount >
+          0)
+      : styleGstRate > 0;
   const reverseCharge = frozen
     ? issuedLock?.reverseCharge === true
     : !readOnly && includeGst && styleEditor.details.reverseCharge;
@@ -400,11 +423,37 @@ export function InvoicePreviewPanel({
       Alert.alert("Preview", invoiceBuildBlockedReason);
       return;
     }
-    if (selectedTrips.length === 0 && !externalDraft) {
-      Alert.alert("Preview", "Select one or more trips to open the full invoice.");
+    if (selectedTrips.length === 0) {
+      if (!externalDraft) {
+        Alert.alert("Preview", "Select one or more trips to open the full invoice.");
+        return;
+      }
+      if ((externalDraft.lines?.length ?? 0) === 0) {
+        Alert.alert("Preview", "Add at least one line to preview the invoice.");
+        return;
+      }
+      stashManualInvoicePreview({
+        ...externalDraft,
+        payment_terms: paymentTerms || externalDraft.payment_terms,
+        notes: notes || externalDraft.notes,
+      });
+      onPreview({
+        activeClient: activeClient || "",
+        selectedTripIds: "[]",
+        paymentTerms,
+        notes,
+        includeGst: includeGst.toString(),
+        gstRate: gstRate.toString(),
+        reverseCharge: reverseCharge ? "true" : "false",
+        includeFuel: includeFuel.toString(),
+        fuelRate: fuelRate.toString(),
+        additionalCharges: JSON.stringify(invoiceOnlyCharges(additionalCharges)),
+        previewDate,
+        showSplit: showSplit ? "true" : "false",
+        previewMode: "manual",
+      });
       return;
     }
-    if (selectedTrips.length === 0) return;
 
     const params = {
       activeClient: activeClient || "",
@@ -425,16 +474,29 @@ export function InvoicePreviewPanel({
     onPreview(params);
   };
 
+  const issuerGstNotApplicable =
+    issuer?.gstNotApplicable === true ||
+    draft?.tax.supply_type === "not_applicable" ||
+    draft?.tax.supply_type === "gst_off";
+  const chargingGst =
+    includeGst &&
+    gstRate > 0 &&
+    !issuerGstNotApplicable &&
+    (draft?.tax.gst_rate ?? gstRate) > 0;
   const missingOrgGstin =
-    !frozen && includeGst && workspaceBilling.billing.gstin.trim().length === 0;
+    !frozen &&
+    chargingGst &&
+    workspaceBilling.billing.gstin.trim().length === 0;
   const missingOrgGstinNotice = missingOrgGstin
     ? `The organization has no GSTIN. Add it before issuing a ${gstRate}% tax invoice.`
     : null;
+  const canIssueAction = Boolean(onIssue) || Boolean(externalDraft && onIssueExternal);
   const issueBlocked =
-    !onIssue ||
+    !canIssueAction ||
     isIssuing ||
     isFinalizing ||
     (!externalDraft && selectedTrips.length === 0) ||
+    (Boolean(externalDraft) && (externalDraft?.lines.length ?? 0) === 0) ||
     Boolean(invoiceBuildBlockedReason) ||
     Boolean(invoiceIssueBlockedReason) ||
     Boolean(missingOrgGstinNotice) ||
@@ -631,7 +693,9 @@ export function InvoicePreviewPanel({
   };
   const paperLocked = frozen;
   const saveSnapshot = (): InvoiceDraftSaveSnapshot | undefined => {
-    if (!draft || draft.tax.status === "blocked") return undefined;
+    // Draft save must still work when tax is blocked (e.g. place of supply unset).
+    // Issue stays gated by issueBlocked / invoiceIssueBlockedReason.
+    if (!draft) return undefined;
     return {
       notes,
       paymentTerms,
@@ -642,12 +706,14 @@ export function InvoicePreviewPanel({
       igst: draft.tax.igst_amount,
       totalAmount: reverseCharge ? draft.tax.taxable_base : draft.tax.total_amount,
       tripIds: selectedTrips.map((trip) => trip.internal_id).filter(Boolean),
+      lineItems: draft.lines,
+      // Never pass the live INV sample into draft save — it collides and drops the row.
       invoiceNumber:
-        (assignedInvoiceNumber &&
+        assignedInvoiceNumber &&
         assignedInvoiceNumber !== "Draft" &&
-        !assignedInvoiceNumber.startsWith("DRAFT/")
+        assignedInvoiceNumber.startsWith("DRAFT/")
           ? assignedInvoiceNumber
-          : numberPlan.sample) || undefined,
+          : undefined,
     };
   };
   const billToDetail = draft
@@ -747,7 +813,14 @@ export function InvoicePreviewPanel({
         totalValue={draft ? money(payableAmount) : "₹0.00"}
         widgets={[
           { label: "Balance due", value: draft ? money(payableAmount) : "₹0.00" },
-          { label: "Trips", value: String(frozen ? draft?.shipment.trip_count ?? 0 : selectedTrips.length) },
+          {
+            label: "Trips",
+            value: String(
+              frozen
+                ? draft?.shipment.trip_count ?? 0
+                : selectedTrips.length || draft?.shipment.trip_count || 0,
+            ),
+          },
           { label: "Terms", value: paymentTerms || "—" },
         ]}
         onLineAction={
@@ -795,7 +868,9 @@ export function InvoicePreviewPanel({
           <View style={revisionStyles.card}>
             <Text style={revisionStyles.title}>Convert to invoice</Text>
             <Text style={revisionStyles.body}>
-              Save this invoice as a draft. You can issue it from Drafts.
+              {convertIssues
+                ? "This will issue the invoice now. Make sure HSN/SAC and billing details are complete."
+                : "Save this invoice as a draft. You can issue it from Drafts."}
             </Text>
             <View style={revisionStyles.row}>
               <Pressable
@@ -809,14 +884,36 @@ export function InvoicePreviewPanel({
               <Pressable
                 style={revisionStyles.primary}
                 onPress={() => {
+                  if (convertIssues) {
+                    if (issueBlocked) {
+                      Alert.alert(
+                        "Convert to invoice",
+                        invoiceIssueBlockedReason ||
+                          missingOrgGstinNotice ||
+                          (draft?.tax.status === "blocked"
+                            ? "GST cannot be calculated yet. Set place of supply / client state."
+                            : "Add valid lines and required tax details before issuing."),
+                      );
+                      return;
+                    }
+                    setConvertOpen(false);
+                    if (externalDraft && onIssueExternal) {
+                      onIssueExternal();
+                      return;
+                    }
+                    onConvertToInvoice?.(saveSnapshot());
+                    return;
+                  }
                   const snapshot = saveSnapshot();
                   setConvertOpen(false);
-                  if (snapshot) onConvertToInvoice?.(snapshot);
+                  onConvertToInvoice?.(snapshot);
                 }}
                 accessibilityRole="button"
                 accessibilityLabel="Confirm convert to invoice"
               >
-                <Text style={revisionStyles.primaryText}>Convert</Text>
+                <Text style={revisionStyles.primaryText}>
+                  {convertIssues ? "Issue invoice" : "Convert"}
+                </Text>
               </Pressable>
             </View>
           </View>

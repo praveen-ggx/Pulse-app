@@ -179,12 +179,14 @@ export function FinanceInvoiceWorkspaceTabs({
   value,
   onChange,
   actions,
+  counts,
 }: {
   value: FinanceWorkspaceTab;
   onChange: (next: FinanceWorkspaceTab) => void;
   actions?: ReactNode;
+  counts?: Partial<Record<"pending" | "drafts" | "issued", number>>;
 }) {
-  const tabs: { key: FinanceWorkspaceTab; label: string }[] = [
+  const tabs: { key: "pending" | "drafts" | "issued"; label: string }[] = [
     { key: "pending", label: "Trips" },
     { key: "drafts", label: "Drafts" },
     { key: "issued", label: "Issued" },
@@ -194,6 +196,11 @@ export function FinanceInvoiceWorkspaceTabs({
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.tabScroll} contentContainerStyle={s.tabGroup}>
       {tabs.map((tab) => {
         const active = value === tab.key;
+        const count = counts?.[tab.key];
+        const label =
+          typeof count === "number" && Number.isFinite(count)
+            ? `${tab.label} (${count})`
+            : tab.label;
         return (
           <Pressable
             key={tab.key}
@@ -201,10 +208,10 @@ export function FinanceInvoiceWorkspaceTabs({
             onPress={() => onChange(tab.key)}
             accessibilityRole="tab"
             accessibilityState={{ selected: active }}
-            accessibilityLabel={tab.label}
+            accessibilityLabel={label}
           >
             <Text style={[s.tabLabel, active && s.tabLabelActive]}>
-              {tab.label}
+              {label}
             </Text>
             {active ? <View style={s.tabUnderline} /> : null}
         </Pressable>

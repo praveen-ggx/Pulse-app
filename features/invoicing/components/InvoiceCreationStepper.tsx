@@ -1,5 +1,5 @@
 import Theme from "@/constants/Theme";
-import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { Alert, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 
 export type InvoiceCreationStage = "select" | "configure" | "review" | "issue";
 
@@ -26,34 +26,70 @@ export function InvoiceCreationStepper({
   freight,
   policyLabel,
   canLeaveSelect,
+  poolEligibleCount,
+  poolFreight,
 }: {
   stage: InvoiceCreationStage;
   onStage: (next: InvoiceCreationStage) => void;
+  /** Invoiceable trips in the current selection. */
   eligibleCount: number;
+  /** Selected trips that cannot be invoiced. */
   blockedCount: number;
+  /** Freight for the current selection (0 when nothing selected). */
   freight: number;
   policyLabel: string;
   canLeaveSelect: boolean;
+  /** Invoiceable trips lined up for this client (pool), before selection. */
+  poolEligibleCount?: number;
+  /** Freight for the lined-up eligible pool. */
+  poolFreight?: number;
 }) {
+  const poolEligible = poolEligibleCount ?? eligibleCount;
+  const linedUpFreight =
+    typeof poolFreight === "number" && Number.isFinite(poolFreight)
+      ? poolFreight
+      : freight;
+  const hasSelection = eligibleCount > 0 || blockedCount > 0;
+  const summary = hasSelection
+    ? `${eligibleCount} selected · ${blockedCount} blocked · ${inr(freight)} freight  ·  ${policyLabel}`
+    : `${poolEligible} eligible lined up · select trips to continue · ${inr(linedUpFreight)} freight  ·  ${policyLabel}`;
+
   return (
     <View style={styles.wrap}>
       <View style={styles.steps} accessibilityRole="tablist">
         {STAGES.map((item) => {
           const active = item.key === stage;
-          const blocked =
-            item.key !== "select" && !canLeaveSelect;
+          const needsSelection = item.key !== "select" && !canLeaveSelect;
           return (
             <Pressable
               key={item.key}
-              style={[styles.step, active && styles.stepActive]}
-              disabled={blocked}
-              onPress={() => onStage(item.key)}
+              style={[
+                styles.step,
+                active && styles.stepActive,
+                needsSelection && styles.stepMuted,
+              ]}
+              onPress={() => {
+                if (needsSelection) {
+                  Alert.alert(
+                    "Select trips first",
+                    poolEligible > 0
+                      ? `Check at least one of the ${poolEligible} eligible trip${poolEligible === 1 ? "" : "s"}, then open ${item.label}.`
+                      : "No eligible trips for this client right now.",
+                  );
+                  return;
+                }
+                onStage(item.key);
+              }}
               accessibilityRole="tab"
-              accessibilityState={{ selected: active, disabled: blocked }}
+              accessibilityState={{ selected: active, disabled: needsSelection }}
               accessibilityLabel={item.a11y}
             >
               <Text
-                style={[styles.stepText, active && styles.stepTextActive]}
+                style={[
+                  styles.stepText,
+                  active && styles.stepTextActive,
+                  needsSelection && styles.stepTextMuted,
+                ]}
                 numberOfLines={1}
               >
                 {item.label}
@@ -62,10 +98,8 @@ export function InvoiceCreationStepper({
           );
         })}
       </View>
-      <Text style={styles.summary} numberOfLines={1}>
-        {eligibleCount} eligible · {blockedCount} blocked · {inr(freight)} freight
-        {"  ·  "}
-        {policyLabel}
+      <Text style={styles.summary} numberOfLines={2}>
+        {summary}
       </Text>
     </View>
   );
@@ -195,6 +229,9 @@ const styles = StyleSheet.create({
     borderColor: Theme.brandBlue,
     backgroundColor: Theme.brandBlueWashSubtle,
   },
+  stepMuted: {
+    opacity: 0.72,
+  },
   stepText: {
     fontSize: 10,
     fontWeight: "600",
@@ -202,6 +239,9 @@ const styles = StyleSheet.create({
   },
   stepTextActive: {
     color: Theme.textPrimaryDark,
+  },
+  stepTextMuted: {
+    color: Theme.textMuted,
   },
   summary: {
     fontSize: 10,

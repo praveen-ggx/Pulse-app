@@ -2859,6 +2859,7 @@ export function InvoicingExecuteScreen({
                   saveDraftLabel="Save as draft"
                   convertFirst
                   externalDraft={manualDraftModel}
+                  onPaymentTermsChange={setManualTerms}
                   onIssueExternal={() => {
                     void persistManualInvoice("issue");
                   }}
@@ -3273,6 +3274,7 @@ export function InvoicingExecuteScreen({
                       saveDraftLabel="Save as draft"
                       convertFirst
                       externalDraft={manualDraftModel}
+                      onPaymentTermsChange={setManualTerms}
                       onIssueExternal={() => {
                         void persistManualInvoice("issue");
                       }}

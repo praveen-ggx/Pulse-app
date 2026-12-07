@@ -1133,7 +1133,7 @@ export function PulseInvoiceDocument({
           {onPaymentTerms && paymentOptions.length > 0 ? (
             <View style={styles.chips}>
               {paymentOptions.map((option) => {
-                const on = option === paymentTerms;
+                const on = option === paymentDraft;
                 return (
                   <Pressable
                     key={option}

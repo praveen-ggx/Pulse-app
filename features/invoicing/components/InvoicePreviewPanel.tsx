@@ -82,6 +82,11 @@ export interface InvoicePreviewPanelProps {
   readOnly?: boolean;
   /** Canonical draft from Manual Invoice — same InvoiceDraftModel as trip preview. */
   externalDraft?: InvoiceDraftModel | null;
+  /**
+   * When the left pane owns payment terms (manual compose), preview chip/meta edits
+   * must write back here so Terms, due date, and the Payment terms field stay one value.
+   */
+  onPaymentTermsChange?: (terms: string) => void;
   /** Number already stored on this invoice. Sequence edits never replace it. */
   assignedInvoiceNumber?: string | null;
   onIssueExternal?: () => void;
@@ -108,6 +113,7 @@ const PAYMENT_TERMS_OPTIONS = [
   "Net 30",
   "Net 45",
   "Net 60",
+  "Net 90",
 ];
 
 export function InvoicePreviewPanel({
@@ -134,6 +140,7 @@ export function InvoicePreviewPanel({
   saveDraftLabel = "Save as Draft",
   readOnly = false,
   externalDraft = null,
+  onPaymentTermsChange,
   assignedInvoiceNumber = null,
   onIssueExternal,
   insights: _insights = [],
@@ -143,7 +150,17 @@ export function InvoicePreviewPanel({
   payableTrips: _payableTrips = [],
   onPaymentRecorded: _onPaymentRecorded,
 }: InvoicePreviewPanelProps) {
-  const [paymentTerms, setPaymentTerms] = useState("Net 30");
+  const [paymentTerms, setPaymentTermsState] = useState("Net 30");
+  const setPaymentTerms = useCallback(
+    (next: string | ((current: string) => string)) => {
+      setPaymentTermsState((current) => {
+        const value = typeof next === "function" ? next(current) : next;
+        if (value !== current) onPaymentTermsChange?.(value);
+        return value;
+      });
+    },
+    [onPaymentTermsChange],
+  );
   const [notes, setNotes] = useState("");
   const [revising, setRevising] = useState(false);
   const [reasonOpen, setReasonOpen] = useState(false);

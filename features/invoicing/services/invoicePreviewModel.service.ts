@@ -126,7 +126,14 @@ export function freightLineDetail(
   if (line.line_type === 'freight') {
     return trips.find((trip) => trip.trip_id === line.trip_ref)?.lr_number || '—';
   }
-  return [line.trip_ref, line.unit !== 'trip' ? line.unit : ''].filter(Boolean).join(' · ');
+  // Manual goods default to unit "ea". Alone under the description it reads like a bug;
+  // only show the unit when there is also a SKU/ref (or a non-default unit).
+  const unit = (line.unit ?? "").trim();
+  const showUnit =
+    unit.length > 0 &&
+    unit !== "trip" &&
+    !(unit.toLowerCase() === "ea" && !(line.trip_ref ?? "").trim());
+  return [line.trip_ref, showUnit ? unit : ""].filter(Boolean).join(" · ");
 }
 
 export function buildFreightLineDescription(

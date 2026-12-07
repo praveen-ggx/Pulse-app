@@ -5,8 +5,20 @@ import {
   emptyManualInvoiceLine,
   type ManualInvoiceLineDraft,
 } from "@/features/invoicing/utils/manualInvoice.util";
-import { useEffect } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import FontAwesome from "@expo/vector-icons/FontAwesome";
+import DateTimePicker from "@react-native-community/datetimepicker";
+import { useEffect, useState } from "react";
+import { Calendar } from "react-native-calendars";
+import {
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 
 export function FinanceManualInvoicePanel({
   clientName,
@@ -78,10 +90,10 @@ export function FinanceManualInvoicePanel({
 
           <View style={styles.grid}>
             <View style={styles.gridCell}>
-              <Field label="Invoice date" value={invoiceDate} onChange={onInvoiceDate} />
+              <DateField label="Invoice date" value={invoiceDate} onChange={onInvoiceDate} />
             </View>
             <View style={styles.gridCell}>
-              <Field label="Due date" value={dueDate} onChange={onDueDate} placeholder="Due date" />
+              <DateField label="Due date" value={dueDate} onChange={onDueDate} />
             </View>
             <View style={styles.gridCell}>
               <Field label="PO / Reference" value={poReference} onChange={onPoReference} placeholder="PO / Reference" />
@@ -227,6 +239,138 @@ function Field({
   );
 }
 
+function isIsoDate(value: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
+
+function formatDateDisplay(iso: string): string {
+  if (!isIsoDate(iso)) return iso || "YYYY-MM-DD";
+  const [y, m, d] = iso.split("-");
+  return `${d}/${m}/${y}`;
+}
+
+function dateFromIso(iso: string): Date {
+  if (!isIsoDate(iso)) return new Date();
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y, (m ?? 1) - 1, d ?? 1, 12, 0, 0, 0);
+}
+
+function isoFromDate(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function DateField({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const iso = isIsoDate(value) ? value : "";
+  const close = () => setOpen(false);
+
+  return (
+    <View style={styles.field}>
+      <Text style={styles.label}>{label}</Text>
+      <Pressable
+        style={styles.dateInput}
+        onPress={() => setOpen(true)}
+        accessibilityRole="button"
+        accessibilityLabel={`${label}, open date picker`}
+      >
+        <Text style={[styles.dateInputText, !iso && styles.dateInputPlaceholder]} numberOfLines={1}>
+          {formatDateDisplay(iso)}
+        </Text>
+        <FontAwesome name="calendar" size={12} color={Theme.textMuted} />
+      </Pressable>
+
+      {Platform.OS === "web" ? (
+        <Modal visible={open} transparent animationType="fade" onRequestClose={close}>
+          <View style={styles.datePickerBackdrop}>
+            <Pressable style={StyleSheet.absoluteFillObject} onPress={close} accessibilityLabel="Close date picker" />
+            <View style={styles.datePickerPopover}>
+              <Text style={styles.datePickerTitle}>{label}</Text>
+              <Calendar
+                current={iso || undefined}
+                onDayPress={(day: { dateString: string }) => {
+                  onChange(day.dateString);
+                  close();
+                }}
+                markedDates={
+                  iso
+                    ? {
+                        [iso]: {
+                          selected: true,
+                          selectedColor: Theme.primary,
+                          selectedTextColor: Theme.textOnPrimary,
+                        },
+                      }
+                    : undefined
+                }
+                theme={{
+                  backgroundColor: Theme.cardWhite,
+                  calendarBackground: Theme.cardWhite,
+                  textSectionTitleColor: Theme.textMuted,
+                  monthTextColor: Theme.textPrimaryDark,
+                  dayTextColor: Theme.textPrimaryDark,
+                  todayTextColor: Theme.primary,
+                  arrowColor: Theme.primary,
+                  selectedDayBackgroundColor: Theme.primary,
+                  selectedDayTextColor: Theme.textOnPrimary,
+                  textDayFontWeight: "500",
+                  textMonthFontWeight: "700",
+                  textDayHeaderFontWeight: "600",
+                }}
+              />
+            </View>
+          </View>
+        </Modal>
+      ) : null}
+
+      {open && Platform.OS === "android" ? (
+        <DateTimePicker
+          value={dateFromIso(iso)}
+          mode="date"
+          display="default"
+          onChange={(event, date) => {
+            setOpen(false);
+            if (event.type === "set" && date) onChange(isoFromDate(date));
+          }}
+        />
+      ) : null}
+
+      {Platform.OS === "ios" ? (
+        <Modal visible={open} transparent animationType="slide" onRequestClose={close}>
+          <Pressable style={styles.datePickerSheetBackdrop} onPress={close}>
+            <View style={styles.datePickerSheet}>
+              <View style={styles.datePickerSheetHeader}>
+                <Text style={styles.datePickerTitle}>{label}</Text>
+                <Pressable onPress={close} hitSlop={10} accessibilityRole="button" accessibilityLabel="Done">
+                  <Text style={styles.datePickerDone}>Done</Text>
+                </Pressable>
+              </View>
+              <DateTimePicker
+                value={dateFromIso(iso)}
+                mode="date"
+                display="spinner"
+                onChange={(_, date) => {
+                  if (date) onChange(isoFromDate(date));
+                }}
+              />
+            </View>
+          </Pressable>
+        </Modal>
+      ) : null}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: Theme.screenBackground },
   topBar: {
@@ -311,6 +455,68 @@ const styles = StyleSheet.create({
     fontWeight: "400",
     backgroundColor: Theme.cardWhite,
   },
+  dateInput: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.border,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    minHeight: 40,
+    backgroundColor: Theme.cardWhite,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  dateInputText: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 13,
+    fontWeight: "400",
+    color: Theme.textPrimaryDark,
+  },
+  dateInputPlaceholder: { color: Theme.textMuted },
+  datePickerBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.45)",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 16,
+  },
+  datePickerPopover: {
+    width: "100%",
+    maxWidth: 360,
+    backgroundColor: Theme.cardWhite,
+    borderRadius: 12,
+    padding: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.border,
+  },
+  datePickerTitle: {
+    fontSize: 13,
+    fontWeight: "500",
+    color: Theme.textPrimaryDark,
+    marginBottom: 8,
+  },
+  datePickerSheetBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.4)",
+    justifyContent: "flex-end",
+  },
+  datePickerSheet: {
+    backgroundColor: Theme.cardWhite,
+    borderTopLeftRadius: 14,
+    borderTopRightRadius: 14,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 24,
+  },
+  datePickerSheetHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 4,
+  },
+  datePickerDone: { fontSize: 14, fontWeight: "600", color: Theme.primary },
   row: { flexDirection: "row", gap: 8 },
   flex: { flex: 1, minWidth: 0 },
   add: {

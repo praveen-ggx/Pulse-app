@@ -3,7 +3,9 @@
  * Reconciliation, Reports). Same tokens and patterns as the invoice workspace:
  * brown active states, hairline tables with a brown header, 44pt targets.
  */
+import { DateRangePickerModal } from "@/components/DateRangePickerModal";
 import Theme from "@/constants/Theme";
+import FontAwesome from "@expo/vector-icons/FontAwesome";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
@@ -468,11 +470,10 @@ export function dateRangePresets(): { key: string; label: string; range: DateRan
   ];
 }
 
-const ISO = /^\d{4}-\d{2}-\d{2}$/;
-
 export function DateRangeFields({ value, onChange }: { value: DateRange; onChange: (next: DateRange) => void }) {
   const presets = dateRangePresets();
   const active = presets.find((preset) => preset.range.from === value.from && preset.range.to === value.to)?.key ?? null;
+  const [pickerOpen, setPickerOpen] = useState(false);
   return (
     <View style={ui.rangeWrap}>
       <Row>
@@ -481,94 +482,150 @@ export function DateRangeFields({ value, onChange }: { value: DateRange; onChang
         ))}
       </Row>
       <Row>
-        <RangeInput label="From" value={value.from} onCommit={(from) => onChange({ ...value, from })} />
-        <RangeInput label="To" value={value.to} onCommit={(to) => onChange({ ...value, to })} />
+        <RangeInput label="From" value={value.from} onPress={() => setPickerOpen(true)} />
+        <RangeInput label="To" value={value.to} onPress={() => setPickerOpen(true)} />
       </Row>
-    </View>
-  );
-}
-
-function RangeInput({ label, value, onCommit }: { label: string; value: string | null; onCommit: (next: string | null) => void }) {
-  return (
-    <View style={[ui.field, { width: 150 }]}>
-      <Text style={ui.fieldLabel}>{label}</Text>
-      <TextInput
-        key={value ?? "none"}
-        style={ui.input}
-        defaultValue={value ?? ""}
-        placeholder="YYYY-MM-DD"
-        placeholderTextColor={Theme.textMuted}
-        onEndEditing={(event) => {
-          const next = event.nativeEvent.text.trim();
-          if (!next) onCommit(null);
-          else if (ISO.test(next)) onCommit(next);
+      <DateRangePickerModal
+        visible={pickerOpen}
+        initialFrom={value.from}
+        initialTo={value.to}
+        title="DATE RANGE"
+        subtitle="Pick from and to dates"
+        applyLabel="APPLY"
+        onDismiss={() => setPickerOpen(false)}
+        onApply={(from, to) => {
+          onChange({ from, to });
+          setPickerOpen(false);
         }}
-        onBlur={(event) => {
-          const next = ((event as unknown as { nativeEvent?: { text?: string } }).nativeEvent?.text ?? "").trim();
-          if (next && ISO.test(next) && next !== value) onCommit(next);
+        onClear={() => {
+          onChange({ from: null, to: null });
+          setPickerOpen(false);
         }}
-        accessibilityLabel={`${label} date`}
       />
     </View>
   );
 }
 
+function formatRangeDisplay(iso: string | null): string {
+  if (!iso) return "YYYY-MM-DD";
+  const [y, m, d] = iso.split("-");
+  if (!y || !m || !d) return iso;
+  return `${d}/${m}/${y}`;
+}
+
+function RangeInput({
+  label,
+  value,
+  onPress,
+}: {
+  label: string;
+  value: string | null;
+  onPress: () => void;
+}) {
+  return (
+    <View style={[ui.field, { width: 150 }]}>
+      <Text style={ui.fieldLabel}>{label}</Text>
+      <Pressable
+        style={ui.dateInput}
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={`${label} date, open date picker`}
+      >
+        <Text style={[ui.dateInputText, !value && ui.dateInputPlaceholder]} numberOfLines={1}>
+          {formatRangeDisplay(value)}
+        </Text>
+        <FontAwesome name="calendar" size={12} color={Theme.textMuted} />
+      </Pressable>
+    </View>
+  );
+}
+
 export const ui = StyleSheet.create({
-  page: { flex: 1, backgroundColor: Theme.surface },
-  pageContent: { padding: 16, paddingBottom: 32, gap: 14 },
+  page: { flex: 1, width: "100%", alignSelf: "stretch", backgroundColor: Theme.surface },
+  pageContent: {
+    width: "100%",
+    alignSelf: "stretch",
+    flexGrow: 1,
+    paddingHorizontal: 12,
+    paddingTop: 12,
+    paddingBottom: 28,
+    gap: 12,
+  },
   flex: { flex: 1, minWidth: 0 },
   right: { textAlign: "right" },
-  titleRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 12, flexWrap: "wrap" },
+  titleRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 12, flexWrap: "wrap", width: "100%" },
   titleCopy: { flex: 1, minWidth: 200, gap: 2 },
-  titleActions: { flexDirection: "row", gap: 8, flexWrap: "wrap" },
+  titleActions: { flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" },
   title: { fontSize: 15, fontWeight: "500", color: Theme.textPrimaryDark },
   hint: { fontSize: 12, fontWeight: "400", color: Theme.textMuted, lineHeight: 17 },
-  row: { flexDirection: "row", alignItems: "center", gap: 8 },
+  row: { flexDirection: "row", alignItems: "center", gap: 8, width: "100%" },
   rowWrap: { flexWrap: "wrap" },
   chip: {
-    minHeight: 36,
-    paddingHorizontal: 12,
-    borderRadius: 18,
-    borderWidth: 1,
+    minHeight: 28,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: Theme.border,
     backgroundColor: Theme.cardWhite,
     alignItems: "center",
     justifyContent: "center",
   },
   chipOn: { backgroundColor: Theme.primary, borderColor: Theme.primary },
-  chipText: { fontSize: 12, fontWeight: "500", color: Theme.textPrimaryDark },
+  chipText: { fontSize: 11, fontWeight: "500", color: Theme.textPrimaryDark },
   chipTextOn: { color: Theme.buttonDarkText },
   button: {
-    minHeight: 44,
-    minWidth: 44,
+    minHeight: 28,
+    minWidth: 28,
     borderRadius: 8,
     backgroundColor: Theme.primary,
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 14,
+    paddingHorizontal: 10,
   },
-  buttonSecondary: { backgroundColor: Theme.cardWhite, borderWidth: 1, borderColor: Theme.primary },
+  buttonSecondary: {
+    backgroundColor: Theme.cardWhite,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.primary,
+  },
   buttonDanger: { backgroundColor: Theme.teslaRed },
-  buttonText: { color: Theme.buttonDarkText, fontSize: 13, fontWeight: "500" },
+  buttonText: { color: Theme.buttonDarkText, fontSize: 11, fontWeight: "500" },
   buttonTextSecondary: { color: Theme.primary },
   disabled: { opacity: 0.45 },
   field: { gap: 4, minWidth: 120 },
   fieldGrow: { flexGrow: 1, flexBasis: 180 },
   fieldLabel: { fontSize: 11, fontWeight: "500", color: Theme.textSecondary },
   input: {
-    minHeight: 44,
-    borderWidth: 1,
+    minHeight: 28,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: Theme.border,
     borderRadius: 8,
     paddingHorizontal: 10,
+    paddingVertical: 4,
     color: Theme.textPrimaryDark,
     backgroundColor: Theme.cardWhite,
-    fontSize: 13,
+    fontSize: 12,
   },
+  dateInput: {
+    minHeight: 28,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.border,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    backgroundColor: Theme.cardWhite,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  dateInputText: { flex: 1, minWidth: 0, fontSize: 12, fontWeight: "500", color: Theme.textPrimaryDark },
+  dateInputPlaceholder: { fontWeight: "400", color: Theme.textMuted },
   inputArea: { minHeight: 110, paddingTop: 10, textAlignVertical: "top" },
   inputError: { borderColor: Theme.teslaRed },
   fieldError: { fontSize: 11, color: Theme.teslaRed },
   card: {
+    width: "100%",
+    alignSelf: "stretch",
     padding: 14,
     borderRadius: 10,
     borderWidth: StyleSheet.hairlineWidth,
@@ -582,10 +639,18 @@ export const ui = StyleSheet.create({
   noteError: { color: Theme.teslaRed },
   noteSuccess: { color: Theme.success },
   noteWarning: { color: Theme.warning },
-  metricRow: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  metricRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "stretch",
+    gap: 8,
+    width: "100%",
+  },
   metric: {
     flexGrow: 1,
-    flexBasis: 130,
+    flexShrink: 1,
+    flexBasis: 0,
+    minWidth: 140,
     padding: 12,
     borderRadius: 10,
     borderWidth: StyleSheet.hairlineWidth,

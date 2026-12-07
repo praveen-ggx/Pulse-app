@@ -2566,7 +2566,13 @@ export function InvoicingExecuteScreen({
               />
               <FinanceBookNav value={financeBook} onChange={setFinanceBook} />
               <View style={financeInvoiceWorkspaceStyles.stageBody}>
-              <View style={financeInvoiceWorkspaceStyles.workPane}>
+              <View
+                style={[
+                  financeInvoiceWorkspaceStyles.workPane,
+                  (financeBook !== "book" || !previewOpen) &&
+                    financeInvoiceWorkspaceStyles.workPaneSolo,
+                ]}
+              >
               {/* Tabs stay in the work pane so the preview column starts on this same row. */}
               {financeBook === "book" ? (
               <FinanceInvoiceWorkspaceTabs

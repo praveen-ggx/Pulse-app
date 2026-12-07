@@ -1,13 +1,17 @@
 import Theme from "@/constants/Theme";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 
 export type InvoiceCreationStage = "select" | "configure" | "review" | "issue";
 
-const STAGES: { key: InvoiceCreationStage; label: string }[] = [
-  { key: "select", label: "1  Select trips" },
-  { key: "configure", label: "2  Configure" },
-  { key: "review", label: "3  Review" },
-  { key: "issue", label: "4  Issue" },
+const STAGES: {
+  key: InvoiceCreationStage;
+  label: string;
+  a11y: string;
+}[] = [
+  { key: "select", label: "1 Select", a11y: "1 Select trips" },
+  { key: "configure", label: "2 Configure", a11y: "2 Configure" },
+  { key: "review", label: "3 Review", a11y: "3 Review" },
+  { key: "issue", label: "4 Issue", a11y: "4 Issue" },
 ];
 
 function inr(amount: number): string {
@@ -46,16 +50,19 @@ export function InvoiceCreationStepper({
               onPress={() => onStage(item.key)}
               accessibilityRole="tab"
               accessibilityState={{ selected: active, disabled: blocked }}
-              accessibilityLabel={item.label}
+              accessibilityLabel={item.a11y}
             >
-              <Text style={[styles.stepText, active && styles.stepTextActive]}>
+              <Text
+                style={[styles.stepText, active && styles.stepTextActive]}
+                numberOfLines={1}
+              >
                 {item.label}
               </Text>
             </Pressable>
           );
         })}
       </View>
-      <Text style={styles.summary}>
+      <Text style={styles.summary} numberOfLines={1}>
         {eligibleCount} eligible · {blockedCount} blocked · {inr(freight)} freight
         {"  ·  "}
         {policyLabel}
@@ -148,31 +155,48 @@ export function InvoiceCreationStageBody({
 
 const styles = StyleSheet.create({
   wrap: {
-    paddingHorizontal: 12,
-    paddingTop: 8,
-    paddingBottom: 4,
-    gap: 6,
+    paddingHorizontal: 10,
+    paddingTop: 6,
+    paddingBottom: 2,
+    gap: 4,
+    alignSelf: "stretch",
   },
   steps: {
     flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 6,
+    flexWrap: "nowrap",
+    alignItems: "center",
+    alignSelf: "flex-start",
+    gap: 4,
+    maxWidth: "100%",
+    ...Platform.select({
+      web: { width: "fit-content" as unknown as number },
+      default: {},
+    }),
   },
   step: {
-    minHeight: 44,
-    paddingHorizontal: 10,
+    flexGrow: 0,
+    flexShrink: 0,
+    flexBasis: "auto",
+    alignSelf: "flex-start",
+    minHeight: 28,
+    paddingHorizontal: 7,
+    paddingVertical: 4,
     justifyContent: "center",
-    borderRadius: 6,
+    borderRadius: 5,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: Theme.surfaceBorder,
     backgroundColor: Theme.surface,
+    ...Platform.select({
+      web: { width: "max-content" as unknown as number },
+      default: {},
+    }),
   },
   stepActive: {
     borderColor: Theme.brandBlue,
     backgroundColor: Theme.brandBlueWashSubtle,
   },
   stepText: {
-    fontSize: 12,
+    fontSize: 10,
     fontWeight: "600",
     color: Theme.textSecondary,
   },
@@ -180,7 +204,7 @@ const styles = StyleSheet.create({
     color: Theme.textPrimaryDark,
   },
   summary: {
-    fontSize: 12,
+    fontSize: 10,
     color: Theme.textSecondary,
   },
   card: {

@@ -3,10 +3,14 @@ import Theme from "@/constants/Theme";
 import type { TripCompletionListFilter } from "@/features/trips/services/tripDocumentLrPod.service";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
-const OPTIONS: { id: TripCompletionListFilter; label: string }[] = [
-  { id: "all", label: "All" },
-  { id: "completed", label: "Completed" },
-  { id: "not_completed", label: "Not completed" },
+const OPTIONS: {
+  id: TripCompletionListFilter;
+  label: string;
+  compactLabel: string;
+}[] = [
+  { id: "all", label: "All", compactLabel: "All" },
+  { id: "completed", label: "Completed", compactLabel: "Done" },
+  { id: "not_completed", label: "Not completed", compactLabel: "Open" },
 ];
 
 export function TripCompletionFilterBar({
@@ -38,6 +42,7 @@ export function TripCompletionFilterBar({
       {OPTIONS.map((opt) => {
         const active = value === opt.id;
         const count = countFor(opt.id);
+        const label = compact ? opt.compactLabel : opt.label;
         return (
           <Pressable
             key={opt.id}
@@ -62,7 +67,7 @@ export function TripCompletionFilterBar({
               ]}
               numberOfLines={1}
             >
-              {opt.label}
+              {label}
             </Text>
             {count != null ? (
               <View
@@ -116,10 +121,10 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   chipCompact: {
-    minHeight: 28,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    gap: 4,
+    minHeight: 26,
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+    gap: 3,
   },
   chipOn: {
     backgroundColor: Theme.primary,

@@ -156,7 +156,7 @@ export const financeInvoiceWorkspaceStyles = StyleSheet.create({
     minHeight: 0,
   },
   workPane: {
-    // ~42% — trip table keeps horizontal scroll; give the preview the spare width.
+    // ~42% when preview is open — trip table keeps horizontal scroll.
     flexGrow: 0.85,
     flexShrink: 1,
     flexBasis: 0,
@@ -166,6 +166,15 @@ export const financeInvoiceWorkspaceStyles = StyleSheet.create({
     borderRightWidth: StyleSheet.hairlineWidth,
     borderRightColor: Theme.surfaceBorder,
     backgroundColor: Theme.screenBackground,
+  },
+  /** Receivables / ledger / credits / etc. — use the full stage (no preview gutter). */
+  workPaneSolo: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: "100%",
+    width: "100%",
+    maxWidth: "100%",
+    borderRightWidth: 0,
   },
   previewCol: {
     // ~58% — larger Tax Invoice paper, less gray gutter beside the document.
@@ -271,8 +280,10 @@ export const financeInvoiceWorkspaceStyles = StyleSheet.create({
     marginTop: 4,
   },
   metricsSlot: {
-    paddingHorizontal: 16,
-    marginTop: 10,
+    paddingHorizontal: 12,
+    marginTop: 8,
+    width: "100%",
+    alignSelf: "stretch",
   },
   metrics: {
     flexDirection: "row",

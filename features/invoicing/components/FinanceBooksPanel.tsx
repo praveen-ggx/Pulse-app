@@ -11,9 +11,10 @@ import type { InvoicingTripView } from "@/features/invoicing/services/invoicing.
 import { FinanceReceivablesSection } from "@/features/invoicing/components/finance/FinanceReceivablesSection";
 import { FinanceReconciliationSection } from "@/features/invoicing/components/finance/FinanceReconciliationSection";
 import { FinanceReportsSection } from "@/features/invoicing/components/finance/FinanceReportsSection";
-import { ActionButton, Card, Field, Note, Row, SectionTitle } from "@/features/invoicing/components/finance/FinanceUi";
+import { ActionButton, Card, Field, Note, SectionTitle } from "@/features/invoicing/components/finance/FinanceUi";
 import { recordInvoiceEmailRequest, saveReminderRule } from "@/features/invoicing/services/financeControls.service";
 import { useState } from "react";
+import { StyleSheet, View } from "react-native";
 
 export type FinanceBookSection = "book" | "receivables" | "ledger" | "credits" | "reconcile" | "reports" | "details";
 
@@ -104,50 +105,78 @@ function InvoiceDeliveryActions({ orgId, canRecord, invoices }: { orgId: string;
   const [email, setEmail] = useState("");
   return (
     <Card>
-      <SectionTitle title="Invoice delivery" hint="Records an email request for the latest issued invoice. Mail delivery is not connected on this workspace, so nothing is sent." />
-      <Row>
-        <Field label="Billing email" value={email} onChangeText={setEmail} autoCapitalize="none" />
-        <ActionButton
-          label="Record invoice email"
-          kind="secondary"
-          disabled={!canRecord || invoices.length === 0}
-          onPress={() => {
-            const invoice = invoices[0];
-            if (!invoice || !email.includes("@")) {
-              setMessage("Enter a billing email. The first issued invoice is the one recorded.");
-              return;
-            }
-            void recordInvoiceEmailRequest({
-              orgId,
-              invoiceId: invoice.id,
-              recipients: [email.trim()],
-              subject: `Invoice ${invoice.invoiceNumber}`,
-              idempotencyKey: `${invoice.id}:${email.trim().toLowerCase()}`,
-            }).then((result) => {
-              if (result.error) {
-                setMessage(result.error);
+      <SectionTitle
+        title="Invoice delivery"
+        hint="Records an email request for the latest issued invoice. Mail delivery is not connected on this workspace, so nothing is sent."
+      />
+      <View style={styles.deliveryRow}>
+        <View style={styles.deliveryField}>
+          <Field label="Billing email" value={email} onChangeText={setEmail} autoCapitalize="none" />
+        </View>
+        <View style={styles.deliveryActions}>
+          <ActionButton
+            label="Record invoice email"
+            kind="secondary"
+            disabled={!canRecord || invoices.length === 0}
+            onPress={() => {
+              const invoice = invoices[0];
+              if (!invoice || !email.includes("@")) {
+                setMessage("Enter a billing email. The first issued invoice is the one recorded.");
                 return;
               }
-              setMessage(
-                result.result?.duplicate
-                  ? "This invoice email was already recorded for that address."
-                  : "Email request recorded. Mail delivery is not connected on this workspace, so nothing was sent.",
-              );
-            });
-          }}
-        />
-        <ActionButton
-          label="Turn on reminders"
-          kind="secondary"
-          disabled={!canRecord}
-          onPress={() => {
-            void saveReminderRule(orgId, true).then((result) => {
-              setMessage(result.error ?? "Reminders are on: 3 days before the due date, then 7 days after. One rule per organization.");
-            });
-          }}
-        />
-      </Row>
+              void recordInvoiceEmailRequest({
+                orgId,
+                invoiceId: invoice.id,
+                recipients: [email.trim()],
+                subject: `Invoice ${invoice.invoiceNumber}`,
+                idempotencyKey: `${invoice.id}:${email.trim().toLowerCase()}`,
+              }).then((result) => {
+                if (result.error) {
+                  setMessage(result.error);
+                  return;
+                }
+                setMessage(
+                  result.result?.duplicate
+                    ? "This invoice email was already recorded for that address."
+                    : "Email request recorded. Mail delivery is not connected on this workspace, so nothing was sent.",
+                );
+              });
+            }}
+          />
+          <ActionButton
+            label="Turn on reminders"
+            kind="secondary"
+            disabled={!canRecord}
+            onPress={() => {
+              void saveReminderRule(orgId, true).then((result) => {
+                setMessage(
+                  result.error ??
+                    "Reminders are on: 3 days before the due date, then 7 days after. One rule per organization.",
+                );
+              });
+            }}
+          />
+        </View>
+      </View>
       {message ? <Note>{message}</Note> : null}
     </Card>
   );
 }
+
+const styles = StyleSheet.create({
+  deliveryRow: {
+    width: "100%",
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "flex-end",
+    gap: 10,
+  },
+  deliveryField: { flexGrow: 1, flexShrink: 1, flexBasis: 220, minWidth: 0 },
+  deliveryActions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: 8,
+    flexShrink: 0,
+  },
+});

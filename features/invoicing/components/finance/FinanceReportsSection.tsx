@@ -2,6 +2,7 @@
  * Finance reports. Every table is a paged database read; every export re-reads
  * the full range from the database (bounded), never the visible page only.
  */
+import Theme from "@/constants/Theme";
 import {
   ActionButton,
   Chip,
@@ -42,7 +43,8 @@ import type { InvoicingTripView } from "@/features/invoicing/services/invoicing.
 import { formatDocDate, formatInr, ledgerCsv, statementFileName, toCsv } from "@/features/invoicing/utils/financeDocuments.util";
 import { exportFinanceCsv } from "@/features/invoicing/utils/financeDocumentOutput.util";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { StyleSheet, Text, View } from "react-native";
 
 type ReportKey = "aging" | "outstanding" | "invoices" | "payments" | "collections" | "ledger";
 
@@ -95,6 +97,7 @@ export function FinanceReportsSection({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; tone: "error" | "success" | "warning" } | null>(null);
   const [receiptId, setReceiptId] = useState<string | null>(null);
+  const collectionsExportRef = useRef<(() => void) | null>(null);
   const scopedClient = onlyClient ? clientId : null;
   const probe = useQuery({
     queryKey: ["finance-books-probe", orgId],
@@ -142,15 +145,103 @@ export function FinanceReportsSection({
     setBusy(false);
   };
 
+  const exportActiveReport = () => {
+    if (report === "aging" || report === "outstanding") {
+      void run(report === "aging" ? "Aging report" : "Outstanding receivables", async () => {
+        const all = await collectPages((at, limit) => fetchOrgAging(orgId, at, limit));
+        if (all.error) return all.error;
+        return {
+          truncated: all.truncated,
+          name: report === "aging" ? "receivables-aging.csv" : "outstanding-receivables.csv",
+          csv: toCsv(
+            ["Customer", "Invoices", "Invoiced", "Received", "Credited", "Current", "1-30", "31-60", "61-90", "Over 90", "Outstanding", "Oldest due"],
+            all.rows.map((row) => [
+              row.clientName, row.invoiceCount, row.invoiceTotal, row.received, row.credited, row.current,
+              row.days1To30, row.days31To60, row.days61To90, row.daysOver90, row.outstanding, row.oldestDue ?? "",
+            ]),
+          ),
+        };
+      });
+      return;
+    }
+    if (report === "invoices") {
+      void run("Invoice register", async () => {
+        const all = await collectPages((at, limit) =>
+          fetchInvoiceRegister({ orgId, clientId: scopedClient, from: range.from, to: range.to, offset: at, limit }),
+        );
+        if (all.error) return all.error;
+        return {
+          truncated: all.truncated,
+          name: `invoice-register-${range.from ?? "start"}-${range.to ?? "today"}.csv`,
+          csv: toCsv(
+            ["Invoice", "Date", "Due", "Customer", "Status", "Total", "Received", "Credited", "Outstanding"],
+            all.rows.map((row) => [
+              row.invoiceNumber, row.invoiceDate ?? "", row.dueDate ?? "", row.clientName ?? "", row.status,
+              row.total, row.received, row.credited, row.outstanding,
+            ]),
+          ),
+        };
+      });
+      return;
+    }
+    if (report === "payments") {
+      void run("Payment register", async () => {
+        const all = await collectPages((at, limit) =>
+          fetchPaymentRegister({ orgId, clientId: scopedClient, from: range.from, to: range.to, offset: at, limit }),
+        );
+        if (all.error) return all.error;
+        return {
+          truncated: all.truncated,
+          name: `payment-register-${range.from ?? "start"}-${range.to ?? "today"}.csv`,
+          csv: toCsv(
+            ["Receipt", "Date", "Customer", "Mode", "Reference", "Bank amount", "TDS", "Settled", "Applied", "On account", "Status", "Bank matched"],
+            all.rows.map((row) => [
+              row.receiptNumber, row.paymentDate, row.clientName ?? "", paymentModeLabel(row.paymentMode), row.reference ?? "",
+              row.bankAmount, row.tdsAmount, row.amount, row.allocated, row.unallocated, row.status, row.bankLineId ? "yes" : "no",
+            ]),
+          ),
+        };
+      });
+      return;
+    }
+    if (report === "collections") {
+      collectionsExportRef.current?.();
+      return;
+    }
+    if (report === "ledger") {
+      if (!clientId) {
+        setMessage({ text: "Select a client in the list to export their ledger.", tone: "warning" });
+        return;
+      }
+      void run("Customer ledger", async () => {
+        const result = await fetchCustomerStatement({ orgId, clientId, from: range.from, to: range.to });
+        if (result.error) return result.error;
+        return {
+          truncated: result.data.truncated,
+          name: `${statementFileName(clientName, range.from, range.to)}.csv`,
+          csv: ledgerCsv(result.data),
+        };
+      });
+    }
+  };
+
   return (
     <FinancePage>
-      <SectionTitle title="Reports" hint="Figures come from issued invoices, recorded receipts and credit notes. Exports read the full range from the database." />
+      <SectionTitle
+        title="Reports"
+        hint="Figures come from issued invoices, recorded receipts and credit notes. Exports read the full range from the database."
+      />
       <FinanceDashboardPanel orgId={orgId} />
-      <Row>
-        {REPORTS.map((item) => (
-          <Chip key={item.key} label={item.label} active={report === item.key} onPress={() => choose(item.key)} />
-        ))}
-      </Row>
+
+      <View style={styles.toolbar}>
+        <View style={styles.toolbarTabs}>
+          {REPORTS.map((item) => (
+            <Chip key={item.key} label={item.label} active={report === item.key} onPress={() => choose(item.key)} />
+          ))}
+        </View>
+        <ActionButton label="Export CSV" kind="secondary" busy={busy} onPress={exportActiveReport} />
+      </View>
+
       {report === "invoices" || report === "payments" || report === "collections" || report === "ledger" ? (
         <DateRangeFields
           value={range}
@@ -173,24 +264,6 @@ export function FinanceReportsSection({
           outstandingOnly={report === "outstanding"}
           offset={offset}
           onOffset={setOffset}
-          busy={busy}
-          onExport={() =>
-            void run(report === "aging" ? "Aging report" : "Outstanding receivables", async () => {
-              const all = await collectPages((at, limit) => fetchOrgAging(orgId, at, limit));
-              if (all.error) return all.error;
-              return {
-                truncated: all.truncated,
-                name: report === "aging" ? "receivables-aging.csv" : "outstanding-receivables.csv",
-                csv: toCsv(
-                  ["Customer", "Invoices", "Invoiced", "Received", "Credited", "Current", "1-30", "31-60", "61-90", "Over 90", "Outstanding", "Oldest due"],
-                  all.rows.map((row) => [
-                    row.clientName, row.invoiceCount, row.invoiceTotal, row.received, row.credited, row.current,
-                    row.days1To30, row.days31To60, row.days61To90, row.daysOver90, row.outstanding, row.oldestDue ?? "",
-                  ]),
-                ),
-              };
-            })
-          }
         />
       ) : null}
 
@@ -201,21 +274,6 @@ export function FinanceReportsSection({
           range={range}
           offset={offset}
           onOffset={setOffset}
-          busy={busy}
-          onExport={() =>
-            void run("Invoice register", async () => {
-              const all = await collectPages((at, limit) => fetchInvoiceRegister({ orgId, clientId: scopedClient, from: range.from, to: range.to, offset: at, limit }));
-              if (all.error) return all.error;
-              return {
-                truncated: all.truncated,
-                name: `invoice-register-${range.from ?? "start"}-${range.to ?? "today"}.csv`,
-                csv: toCsv(
-                  ["Invoice", "Date", "Due", "Customer", "Status", "Total", "Received", "Credited", "Outstanding"],
-                  all.rows.map((row) => [row.invoiceNumber, row.invoiceDate ?? "", row.dueDate ?? "", row.clientName ?? "", row.status, row.total, row.received, row.credited, row.outstanding]),
-                ),
-              };
-            })
-          }
         />
       ) : null}
 
@@ -227,24 +285,6 @@ export function FinanceReportsSection({
           offset={offset}
           onOffset={setOffset}
           onOpen={setReceiptId}
-          busy={busy}
-          onExport={() =>
-            void run("Payment register", async () => {
-              const all = await collectPages((at, limit) => fetchPaymentRegister({ orgId, clientId: scopedClient, from: range.from, to: range.to, offset: at, limit }));
-              if (all.error) return all.error;
-              return {
-                truncated: all.truncated,
-                name: `payment-register-${range.from ?? "start"}-${range.to ?? "today"}.csv`,
-                csv: toCsv(
-                  ["Receipt", "Date", "Customer", "Mode", "Reference", "Bank amount", "TDS", "Settled", "Applied", "On account", "Status", "Bank matched"],
-                  all.rows.map((row) => [
-                    row.receiptNumber, row.paymentDate, row.clientName ?? "", paymentModeLabel(row.paymentMode), row.reference ?? "",
-                    row.bankAmount, row.tdsAmount, row.amount, row.allocated, row.unallocated, row.status, row.bankLineId ? "yes" : "no",
-                  ]),
-                ),
-              };
-            })
-          }
         />
       ) : null}
 
@@ -252,14 +292,23 @@ export function FinanceReportsSection({
         <CollectionsReport
           orgId={orgId}
           range={range}
-          busy={busy}
+          registerExport={(fn) => {
+            collectionsExportRef.current = fn;
+          }}
           onExport={(rows) =>
             void run("Collections", async () => ({
               truncated: false,
               name: `collections-${range.from}-${range.to}.csv`,
               csv: toCsv(
                 ["Month", "Mode", "Receipts", "Bank amount", "TDS", "Settled"],
-                rows.map((row) => [row.month.slice(0, 7), paymentModeLabel(row.paymentMode), row.receiptCount, row.bankAmount, row.tdsAmount, row.settledAmount]),
+                rows.map((row) => [
+                  row.month.slice(0, 7),
+                  paymentModeLabel(row.paymentMode),
+                  row.receiptCount,
+                  row.bankAmount,
+                  row.tdsAmount,
+                  row.settledAmount,
+                ]),
               ),
             }))
           }
@@ -268,20 +317,10 @@ export function FinanceReportsSection({
 
       {report === "ledger" ? (
         clientId ? (
-          <>
-            <Note>Exports {clientName ?? "this customer"}'s ledger for the period with opening balance, every entry, the running balance and the closing balance.</Note>
-            <ActionButton
-              label="Export customer ledger (CSV)"
-              busy={busy}
-              onPress={() =>
-                void run("Customer ledger", async () => {
-                  const result = await fetchCustomerStatement({ orgId, clientId, from: range.from, to: range.to });
-                  if (result.error) return result.error;
-                  return { truncated: result.data.truncated, name: `${statementFileName(clientName, range.from, range.to)}.csv`, csv: ledgerCsv(result.data) };
-                })
-              }
-            />
-          </>
+          <Note>
+            Exports {clientName ?? "this customer"}'s ledger for the period with opening balance, every entry, the running
+            balance and the closing balance. Use Export CSV in the toolbar above.
+          </Note>
         ) : (
           <Note>Select a client in the list to export their ledger.</Note>
         )
@@ -294,8 +333,14 @@ export function FinanceReportsSection({
   );
 }
 
-function ExportButton({ busy, onPress }: { busy: boolean; onPress: () => void }) {
-  return <ActionButton label="Export CSV" kind="secondary" busy={busy} onPress={onPress} />;
+function AgingAmount({ amount, highlight }: { amount: number; highlight?: boolean }) {
+  return (
+    <View style={[styles.agingCell, highlight && amount > 0 && styles.agingCellHot]}>
+      <Text style={[styles.agingCellText, highlight && amount > 0 && styles.agingCellTextHot]} numberOfLines={1}>
+        {formatInr(amount)}
+      </Text>
+    </View>
+  );
 }
 
 function AgingReport({
@@ -303,15 +348,11 @@ function AgingReport({
   outstandingOnly,
   offset,
   onOffset,
-  busy,
-  onExport,
 }: {
   orgId: string;
   outstandingOnly: boolean;
   offset: number;
   onOffset: (next: number) => void;
-  busy: boolean;
-  onExport: () => void;
 }) {
   const query = useQuery({
     queryKey: financeBooksKeys.aging(orgId, offset),
@@ -321,6 +362,14 @@ function AgingReport({
   });
   const rows = query.data?.data.rows ?? [];
   const sum = (pick: (row: AgingRow) => number) => rows.reduce((total, row) => total + pick(row), 0);
+  const bucketMetrics = [
+    { label: "Outstanding", value: sum((row) => row.outstanding), hot: false },
+    { label: "Current", value: sum((row) => row.current), hot: false },
+    { label: "1–30", value: sum((row) => row.days1To30), hot: true },
+    { label: "31–60", value: sum((row) => row.days31To60), hot: true },
+    { label: "61–90", value: sum((row) => row.days61To90), hot: true },
+    { label: "Over 90", value: sum((row) => row.daysOver90), hot: true },
+  ] as const;
   const columns = outstandingOnly
     ? [
         { key: "client", label: "Customer", render: (row: AgingRow) => row.clientName },
@@ -333,29 +382,78 @@ function AgingReport({
       ]
     : [
         { key: "client", label: "Customer", render: (row: AgingRow) => row.clientName },
-        { key: "current", label: "Current", width: 110, align: "right" as const, render: (row: AgingRow) => formatInr(row.current) },
-        { key: "b1", label: "1–30", width: 105, align: "right" as const, render: (row: AgingRow) => formatInr(row.days1To30) },
-        { key: "b2", label: "31–60", width: 105, align: "right" as const, render: (row: AgingRow) => formatInr(row.days31To60) },
-        { key: "b3", label: "61–90", width: 105, align: "right" as const, render: (row: AgingRow) => formatInr(row.days61To90) },
-        { key: "b4", label: "90+", width: 105, align: "right" as const, render: (row: AgingRow) => formatInr(row.daysOver90) },
-        { key: "out", label: "Total", width: 125, align: "right" as const, render: (row: AgingRow) => formatInr(row.outstanding) },
+        {
+          key: "current",
+          label: "Current",
+          width: 110,
+          align: "right" as const,
+          render: (row: AgingRow) => <AgingAmount amount={row.current} />,
+        },
+        {
+          key: "b1",
+          label: "1–30",
+          width: 105,
+          align: "right" as const,
+          render: (row: AgingRow) => <AgingAmount amount={row.days1To30} highlight />,
+        },
+        {
+          key: "b2",
+          label: "31–60",
+          width: 105,
+          align: "right" as const,
+          render: (row: AgingRow) => <AgingAmount amount={row.days31To60} highlight />,
+        },
+        {
+          key: "b3",
+          label: "61–90",
+          width: 105,
+          align: "right" as const,
+          render: (row: AgingRow) => <AgingAmount amount={row.days61To90} highlight />,
+        },
+        {
+          key: "b4",
+          label: "90+",
+          width: 105,
+          align: "right" as const,
+          render: (row: AgingRow) => <AgingAmount amount={row.daysOver90} highlight />,
+        },
+        {
+          key: "out",
+          label: "Total",
+          width: 125,
+          align: "right" as const,
+          render: (row: AgingRow) => formatInr(row.outstanding),
+        },
       ];
   return (
-    <>
-      <Row>
-        <ExportButton busy={busy} onPress={onExport} />
-      </Row>
+    <View style={styles.reportBlock}>
       {rows.length ? (
-        <MetricRow>
-          <Metric label="Outstanding" value={formatInr(sum((row) => row.outstanding))} />
-          <Metric label="Current" value={formatInr(sum((row) => row.current))} />
-          <Metric label="1–30" value={formatInr(sum((row) => row.days1To30))} />
-          <Metric label="31–60" value={formatInr(sum((row) => row.days31To60))} />
-          <Metric label="61–90" value={formatInr(sum((row) => row.days61To90))} />
-          <Metric label="Over 90" value={formatInr(sum((row) => row.daysOver90))} tone={sum((row) => row.daysOver90) > 0 ? "danger" : undefined} />
-        </MetricRow>
+        <View style={styles.agingMetrics}>
+          {bucketMetrics.map((metric) => (
+            <View
+              key={metric.label}
+              style={[
+                styles.agingMetric,
+                metric.hot && metric.value > 0 && styles.agingMetricHot,
+              ]}
+            >
+              <Text style={styles.agingMetricLabel}>{metric.label}</Text>
+              <Text
+                style={[
+                  styles.agingMetricValue,
+                  metric.label === "Over 90" && metric.value > 0 && styles.agingMetricDanger,
+                ]}
+                numberOfLines={1}
+              >
+                {formatInr(metric.value)}
+              </Text>
+            </View>
+          ))}
+        </View>
       ) : null}
-      {(query.data?.data.total ?? 0) > 100 ? <Note>Totals cover this page of customers. The export covers all of them.</Note> : null}
+      {(query.data?.data.total ?? 0) > 100 ? (
+        <Note>Totals cover this page of customers. The export covers all of them.</Note>
+      ) : null}
       <QueryState
         loading={query.isLoading}
         error={query.data?.error}
@@ -366,7 +464,7 @@ function AgingReport({
       />
       <DataTable columns={columns} rows={rows} rowKey={(row) => row.clientId} />
       <Pager offset={offset} pageSize={100} total={query.data?.data.total ?? 0} onChange={onOffset} />
-    </>
+    </View>
   );
 }
 
@@ -376,16 +474,12 @@ function InvoiceRegisterReport({
   range,
   offset,
   onOffset,
-  busy,
-  onExport,
 }: {
   orgId: string;
   clientId: string | null;
   range: DateRange;
   offset: number;
   onOffset: (next: number) => void;
-  busy: boolean;
-  onExport: () => void;
 }) {
   const query = useQuery({
     queryKey: financeBooksKeys.invoiceRegister(orgId, clientId, range.from, range.to, offset),
@@ -405,10 +499,7 @@ function InvoiceRegisterReport({
     { key: "status", label: "Status", width: 140, render: (row: InvoiceRegisterRow) => invoiceStatusPill(row) },
   ];
   return (
-    <>
-      <Row>
-        <ExportButton busy={busy} onPress={onExport} />
-      </Row>
+    <View style={styles.reportBlock}>
       <QueryState
         loading={query.isLoading}
         error={query.data?.error}
@@ -419,7 +510,7 @@ function InvoiceRegisterReport({
       />
       <DataTable columns={columns} rows={rows} rowKey={(row) => row.invoiceId} rowTone={(row) => (row.status === "cancelled" ? "muted" : null)} />
       <Pager offset={offset} pageSize={REGISTER_PAGE_SIZE} total={query.data?.data.total ?? 0} onChange={onOffset} fetching={query.isFetching && !query.isLoading} />
-    </>
+    </View>
   );
 }
 
@@ -430,8 +521,6 @@ function PaymentRegisterReport({
   offset,
   onOffset,
   onOpen,
-  busy,
-  onExport,
 }: {
   orgId: string;
   clientId: string | null;
@@ -439,8 +528,6 @@ function PaymentRegisterReport({
   offset: number;
   onOffset: (next: number) => void;
   onOpen: (paymentId: string) => void;
-  busy: boolean;
-  onExport: () => void;
 }) {
   const query = useQuery({
     queryKey: financeBooksKeys.paymentRegister(orgId, clientId, range.from, range.to, "", offset),
@@ -465,10 +552,7 @@ function PaymentRegisterReport({
     },
   ];
   return (
-    <>
-      <Row>
-        <ExportButton busy={busy} onPress={onExport} />
-      </Row>
+    <View style={styles.reportBlock}>
       <QueryState
         loading={query.isLoading}
         error={query.data?.error}
@@ -486,20 +570,20 @@ function PaymentRegisterReport({
         rowTone={(row) => (row.status === "reversed" ? "muted" : null)}
       />
       <Pager offset={offset} pageSize={REGISTER_PAGE_SIZE} total={query.data?.data.total ?? 0} onChange={onOffset} fetching={query.isFetching && !query.isLoading} />
-    </>
+    </View>
   );
 }
 
 function CollectionsReport({
   orgId,
   range,
-  busy,
   onExport,
+  registerExport,
 }: {
   orgId: string;
   range: DateRange;
-  busy: boolean;
   onExport: (rows: CollectionsRow[]) => void;
+  registerExport: (fn: (() => void) | null) => void;
 }) {
   const valid = Boolean(range.from && range.to);
   const query = useQuery({
@@ -509,6 +593,10 @@ function CollectionsReport({
     staleTime: 30_000,
   });
   const rows = query.data?.data ?? [];
+  useEffect(() => {
+    registerExport(() => onExport(rows));
+    return () => registerExport(null);
+  }, [onExport, registerExport, rows]);
   const total = rows.reduce(
     (sum, row) => ({ bank: sum.bank + row.bankAmount, tds: sum.tds + row.tdsAmount, count: sum.count + row.receiptCount }),
     { bank: 0, tds: 0, count: 0 },
@@ -523,10 +611,7 @@ function CollectionsReport({
   ];
   if (!valid) return <Note>Choose a start and end date (up to three years) for collections.</Note>;
   return (
-    <>
-      <Row>
-        <ExportButton busy={busy} onPress={() => onExport(rows)} />
-      </Row>
+    <View style={styles.reportBlock}>
       {rows.length ? (
         <MetricRow>
           <Metric label="Collected in bank" value={formatInr(total.bank)} />
@@ -543,6 +628,76 @@ function CollectionsReport({
         onRetry={() => void query.refetch()}
       />
       <DataTable columns={columns} rows={rows} rowKey={(row) => `${row.month}-${row.paymentMode}`} />
-    </>
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  toolbar: {
+    width: "100%",
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+    paddingTop: 4,
+  },
+  toolbarTabs: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: 8,
+  },
+  reportBlock: { width: "100%", gap: 12 },
+  agingMetrics: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    width: "100%",
+  },
+  agingMetric: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 110,
+    minWidth: 0,
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.networkHubListCardBorder,
+    backgroundColor: Theme.cardWhite,
+    gap: 4,
+  },
+  agingMetricHot: {
+    borderColor: Theme.accentBrownBorder,
+    backgroundColor: Theme.accentBrownWash,
+  },
+  agingMetricLabel: { fontSize: 11, fontWeight: "500", color: Theme.textSecondary },
+  agingMetricValue: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: Theme.textPrimaryDark,
+    fontVariant: ["tabular-nums"],
+  },
+  agingMetricDanger: { color: Theme.complianceStageDocsFg },
+  agingCell: {
+    alignSelf: "stretch",
+    alignItems: "flex-end",
+    justifyContent: "center",
+    paddingVertical: 2,
+    paddingHorizontal: 4,
+    borderRadius: 6,
+  },
+  agingCellHot: {
+    backgroundColor: Theme.accentBrownWash,
+  },
+  agingCellText: {
+    fontSize: 12,
+    fontWeight: "400",
+    color: Theme.textPrimaryDark,
+    fontVariant: ["tabular-nums"],
+    textAlign: "right",
+  },
+  agingCellTextHot: { fontWeight: "600" },
+});

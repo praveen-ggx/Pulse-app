@@ -156,8 +156,8 @@ export const financeInvoiceWorkspaceStyles = StyleSheet.create({
     minHeight: 0,
   },
   workPane: {
-    // Equal half with the preview — denser trip columns keep the table usable at 50%.
-    flexGrow: 1,
+    // ~42% — trip table keeps horizontal scroll; give the preview the spare width.
+    flexGrow: 0.85,
     flexShrink: 1,
     flexBasis: 0,
     minWidth: 0,
@@ -168,8 +168,8 @@ export const financeInvoiceWorkspaceStyles = StyleSheet.create({
     backgroundColor: Theme.screenBackground,
   },
   previewCol: {
-    // Equal half with the trip list (replaces fixed 680–820 width that crushed the table).
-    flexGrow: 1,
+    // ~58% — larger Tax Invoice paper, less gray gutter beside the document.
+    flexGrow: 1.15,
     flexShrink: 1,
     flexBasis: 0,
     minWidth: 0,

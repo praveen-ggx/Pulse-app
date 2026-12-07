@@ -2565,6 +2565,9 @@ export function InvoicingExecuteScreen({
                 }
               />
               <FinanceBookNav value={financeBook} onChange={setFinanceBook} />
+              <View style={financeInvoiceWorkspaceStyles.stageBody}>
+              <View style={financeInvoiceWorkspaceStyles.workPane}>
+              {/* Tabs stay in the work pane so the preview column starts on this same row. */}
               {financeBook === "book" ? (
               <FinanceInvoiceWorkspaceTabs
                 value={invoiceSurface}
@@ -2575,8 +2578,6 @@ export function InvoicingExecuteScreen({
                 }}
               />
               ) : null}
-              <View style={financeInvoiceWorkspaceStyles.stageBody}>
-              <View style={financeInvoiceWorkspaceStyles.workPane}>
               {financeBook === "receivables" ? (
                 <InvoiceArPanel
                   orgId={orgId}
@@ -4072,11 +4073,21 @@ function TripListContent({
       )}
       {isDesktopTripTable ? (
         <View style={[styles.tripToolbar, compact && styles.tripToolbarCompact]}>
-          <View style={[styles.tripSearchRow, styles.tripSearchInToolbar]}>
+          <View
+            style={[
+              styles.tripSearchRow,
+              styles.tripSearchInToolbar,
+              compact && styles.tripSearchInToolbarCompact,
+            ]}
+          >
             <FontAwesome name="search" size={12} color={Theme.textMuted} />
             <TextInput
               style={styles.tripSearchInput}
-              placeholder="Search trip, date, LR, supplier, driver, route, freight, invoice, POD"
+              placeholder={
+                compact
+                  ? "Search trip, LR, supplier, route…"
+                  : "Search trip, date, LR, supplier, driver, route, freight, invoice, POD"
+              }
               placeholderTextColor={Theme.textMuted}
               value={searchQuery}
               onChangeText={setSearchQuery}
@@ -4102,6 +4113,7 @@ function TripListContent({
             onChange={onCompletionFilterChange}
             completedCount={completedTripCount}
             notCompletedCount={notCompletedTripCount}
+            compact={compact}
           />
         </View>
       ) : (
@@ -5234,12 +5246,20 @@ const styles = StyleSheet.create({
     backgroundColor: Theme.cardWhite,
   },
   tripToolbarCompact: {
-    flexWrap: "wrap",
+    flexWrap: "nowrap",
+    gap: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
   },
   tripSearchInToolbar: {
     flex: 1,
     marginHorizontal: 0,
     marginTop: 0,
+  },
+  tripSearchInToolbarCompact: {
+    flexGrow: 1,
+    flexShrink: 1,
+    minWidth: 160,
   },
   tripSearchRow: {
     flexDirection: "row",

@@ -269,7 +269,7 @@ const A4_PAGE_WIDTH = 794;
 const A4_PAGE_HEIGHT = 1123;
 
 function A4Frame({ scale, children }: { scale: number; children: ReactNode }) {
-  if (scale >= 0.999) return <>{children}</>;
+  if (Math.abs(scale - 1) < 0.001) return <>{children}</>;
   const width = A4_PAGE_WIDTH * scale;
   const height = A4_PAGE_HEIGHT * scale;
   return (
@@ -926,7 +926,11 @@ export function PulseInvoiceDocument({
     setSettingsOpen(true);
   };
   const settingsUnderBack = a4Pages && !settingsHidden && !settingsInline;
-  const pageScale = a4Pages && paperWidth > 0 ? Math.min(1, paperWidth / 794) : 1;
+  // Fit the A4 page inside the preview pane — never wider than measured width.
+  const pageScale =
+    a4Pages && paperWidth > 0
+      ? Math.min(1, Math.max(0.55, paperWidth / A4_PAGE_WIDTH))
+      : 1;
 
   return (
     <View style={styles.root}>
@@ -1014,7 +1018,7 @@ export function PulseInvoiceDocument({
         ]}
         showsVerticalScrollIndicator={false}
         onLayout={(event) => {
-          const next = event.nativeEvent.layout.width - (compact ? 24 : 32);
+          const next = event.nativeEvent.layout.width - (compact ? 16 : 32);
           if (next > 0 && Math.abs(next - paperWidth) > 1) setPaperWidth(next);
         }}
       >
@@ -2213,7 +2217,7 @@ const styles = StyleSheet.create({
   signImage: { width: 168, height: 56, alignSelf: "flex-end" },
   signName: { marginTop: 2, fontSize: 13, fontWeight: "500", color: Theme.textPrimaryDark },
   content: { padding: 16, paddingBottom: 28, alignItems: "center", gap: 20 },
-  contentCompact: { padding: 12 },
+  contentCompact: { paddingVertical: 8, paddingHorizontal: 8, gap: 12 },
   contentBesideSettings: {
     alignItems: "flex-end",
     paddingLeft: 72,

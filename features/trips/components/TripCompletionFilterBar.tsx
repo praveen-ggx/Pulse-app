@@ -14,11 +14,14 @@ export function TripCompletionFilterBar({
   onChange,
   completedCount,
   notCompletedCount,
+  compact = false,
 }: {
   value: TripCompletionListFilter;
   onChange: (next: TripCompletionListFilter) => void;
   completedCount: number;
   notCompletedCount: number;
+  /** Denser chips so a sibling search field keeps readable width. */
+  compact?: boolean;
 }) {
   const countFor = (id: TripCompletionListFilter): number | null => {
     if (id === "completed") return completedCount;
@@ -28,7 +31,7 @@ export function TripCompletionFilterBar({
 
   return (
     <View
-      style={styles.row}
+      style={[styles.row, compact && styles.rowCompact]}
       accessibilityRole="tablist"
       accessibilityLabel="Filter by trip completion"
     >
@@ -39,7 +42,11 @@ export function TripCompletionFilterBar({
           <Pressable
             key={opt.id}
             onPress={() => onChange(opt.id)}
-            style={[styles.chip, active && styles.chipOn]}
+            style={[
+              styles.chip,
+              compact && styles.chipCompact,
+              active && styles.chipOn,
+            ]}
             accessibilityRole="tab"
             accessibilityState={{ selected: active }}
             accessibilityLabel={
@@ -47,12 +54,31 @@ export function TripCompletionFilterBar({
             }
             hitSlop={Layout.touchTargetHitSlop}
           >
-            <Text style={[styles.chipText, active && styles.chipTextOn]}>
+            <Text
+              style={[
+                styles.chipText,
+                compact && styles.chipTextCompact,
+                active && styles.chipTextOn,
+              ]}
+              numberOfLines={1}
+            >
               {opt.label}
             </Text>
             {count != null ? (
-              <View style={[styles.countPill, active && styles.countPillOn]}>
-                <Text style={[styles.count, active && styles.countOn]}>
+              <View
+                style={[
+                  styles.countPill,
+                  compact && styles.countPillCompact,
+                  active && styles.countPillOn,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.count,
+                    compact && styles.countCompact,
+                    active && styles.countOn,
+                  ]}
+                >
                   {count}
                 </Text>
               </View>
@@ -71,6 +97,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 8,
   },
+  rowCompact: {
+    flexGrow: 0,
+    flexShrink: 0,
+    flexWrap: "nowrap",
+    gap: 6,
+  },
   chip: {
     minHeight: 36,
     paddingHorizontal: 14,
@@ -83,6 +115,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 8,
   },
+  chipCompact: {
+    minHeight: 28,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    gap: 4,
+  },
   chipOn: {
     backgroundColor: Theme.primary,
     borderColor: Theme.primary,
@@ -91,6 +129,10 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "600",
     color: Theme.textRouteCard,
+  },
+  chipTextCompact: {
+    fontSize: 11,
+    fontWeight: "600",
   },
   chipTextOn: {
     color: Theme.cardWhite,
@@ -103,6 +145,11 @@ const styles = StyleSheet.create({
     backgroundColor: Theme.surfaceGray,
     alignItems: "center",
   },
+  countPillCompact: {
+    minWidth: 18,
+    paddingHorizontal: 4,
+    paddingVertical: 1,
+  },
   countPillOn: {
     backgroundColor: "rgba(255,255,255,0.22)",
   },
@@ -111,6 +158,9 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: Theme.textMuted,
     fontVariant: ["tabular-nums"],
+  },
+  countCompact: {
+    fontSize: 10,
   },
   countOn: {
     color: Theme.cardWhite,

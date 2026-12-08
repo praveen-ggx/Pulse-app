@@ -152,3 +152,10 @@ V1 PR #217. No migrations.
 - **Workspace party pages on mobile** (V1 PR #222). Customer and supplier already used the new layout. The driver page's tabs rendered as half-screen boxes and the vehicle page used different "Explore" pills. Both now use the same slim tab bar as customer / supplier on phones. Desktop unchanged.
 - **No migrations. Rollback:** publish the previous Netlify deploy (`0aeccf596`).
 - **Open:** the audit log records a refused delete as "deleted" (separate fix).
+
+## 13. App: Compliance page freeze + POD refresh + supplier names on Hold cards (2026-12-08)
+
+- **Compliance list stops reloading everything on realtime updates** (V1 PR #220). Each live update restarted the full pipeline load (all pages), so on busy days the page kept reloading and froze. Now only one full load runs at a time; updates during it reuse what's on screen and refresh once it finishes. A failed load no longer loops.
+- **POD changes refresh only the affected trip** (V1 PR #221). A hard-copy POD update used to refresh the whole Compliance list. It now refreshes just that trip, and skips it when nothing POD-related changed.
+- **Supplier name on Hold / Declined by finance cards** (V1 PR #225). Those cards showed no supplier because the names were loaded only for the visible tab. Now loaded for these cards too.
+- **No migrations. Rollback:** publish the previous Netlify deploy (`bcd88fba3`).

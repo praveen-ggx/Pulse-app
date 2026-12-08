@@ -21,6 +21,7 @@ import {
   tripPodIsReceived,
 } from "@/features/trips/services/tripDocumentLrPod.service";
 import {
+  invoiceTripVehicleLabel,
   resolveInvoiceTripDriverName,
   resolveInvoiceTripLrNumber,
   resolveInvoiceTripSupplierName,
@@ -80,7 +81,7 @@ export interface InvoicingTripView {
   date: string;
   amount: number;
   status: TripStatus;
-  /** Trip notes only — never used as truck / LR stand-in. */
+  /** Vehicle / load subtitle for list + PDF — never trip.notes / BISIM. */
   details: string;
   /** Vehicle registration / display number from trips (read-only). */
   vehicle_number: string | null;
@@ -137,7 +138,7 @@ export interface PodReconciliationSummary {
 }
 
 const LIVE_TRIP_SELECT =
-  "id, organization_id, trip_operational_code, trip_code, display_trip_id, trip_number, booking_ref, supplier_id, driver_id, driver_display_name, client_id, client_name, client_price, status, pickup_date, pickup_area, drop_location, notes, created_at, pod_received_at, vehicle_id, vehicle_display_number, load_type" as const;
+  "id, organization_id, trip_operational_code, trip_code, display_trip_id, trip_number, booking_ref, supplier_id, driver_id, driver_display_name, client_id, client_name, client_price, status, pickup_date, pickup_area, drop_location, created_at, pod_received_at, vehicle_id, vehicle_display_number, load_type" as const;
 
 const POD_IN_CHUNK = 40;
 const UUID_RE =
@@ -158,7 +159,6 @@ type TripRecord = Pick<
   | "pickup_date"
   | "pickup_area"
   | "drop_location"
-  | "notes"
   | "created_at"
   | "booking_ref"
 > & {
@@ -557,7 +557,10 @@ function mapRowToView(
       num((row as { client_price?: unknown }).client_price) ||
       0,
     status: hasPod ? "approved" : physicalPodReceived ? "received" : "pending",
-    details: str((row as { notes?: string | null }).notes),
+    details: invoiceTripVehicleLabel({
+      vehicle_number: vehicleNumber || null,
+      load_type: loadType || null,
+    }),
     vehicle_number: vehicleNumber || null,
     load_type: loadType || null,
     lr_number:
@@ -1002,7 +1005,7 @@ export async function executeInvoiceCreation(
     const { data: candidates, error: candidateError } = await supabase()
       .from("trips")
       .select(
-        "id, organization_id, trip_number, display_trip_id, booking_ref, trip_operational_code, trip_code, client_id, client_name, client_price, pickup_date, pickup_area, drop_location, notes, pod_received_at, status",
+        "id, organization_id, trip_number, display_trip_id, booking_ref, trip_operational_code, trip_code, client_id, client_name, client_price, pickup_date, pickup_area, drop_location, pod_received_at, status",
       )
       .in("id", sanitizedIds);
 

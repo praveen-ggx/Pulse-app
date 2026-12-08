@@ -16,6 +16,8 @@ import {
 import type { AdditionalCharge, InvoiceConfig, InvoicingTripView } from '@/features/invoicing/services/invoicing.service';
 import type { InvoiceDraftClientRow } from '@/features/invoicing/services/invoicePreviewClients.service';
 import { formatInvoiceAmountInWords } from '@/features/invoicing/utils/invoiceAmountInWords.util';
+import { normalizeHsnSac } from '@/features/invoicing/utils/invoiceLineHsn.util';
+import { resolveInvoiceLineParties } from '@/features/invoicing/utils/invoiceLineParties.util';
 import { parsePaymentTermDays } from '@/features/invoicing/utils/paymentTermDays.util';
 
 export { parsePaymentTermDays };
@@ -98,6 +100,8 @@ export type InvoiceDraftShipmentView = {
     trip_date: string;
     route: string;
     amount: number;
+    pickup: string;
+    delivery: string;
     truck_no: string | null;
     load_type: string | null;
     lr_number: string | null;
@@ -120,20 +124,31 @@ export function splitInvoiceRoute(route: string | null | undefined): {
 }
 
 export function freightLineDetail(
-  line: { line_type: string; trip_ref: string | null; unit: string },
+  line: {
+    line_type: string;
+    trip_ref: string | null;
+    unit: string;
+    hsn_sac?: string | null;
+  },
   trips: readonly { trip_id: string; lr_number: string | null }[],
 ): string {
+  const hsn = normalizeHsnSac(line.hsn_sac);
+  const hsnLabel = hsn ? `HSN ${hsn}` : '';
   if (line.line_type === 'freight') {
-    return trips.find((trip) => trip.trip_id === line.trip_ref)?.lr_number || '—';
+    const lr =
+      trips.find((trip) => trip.trip_id === line.trip_ref)?.lr_number || '—';
+    return [lr, hsnLabel].filter(Boolean).join(' · ');
   }
-  // Manual goods default to unit "ea". Alone under the description it reads like a bug;
-  // only show the unit when there is also a SKU/ref (or a non-default unit).
+  // Default unit "ea" (each) confuses users under trip/SKU lines — never show it.
+  // Only surface a real non-default unit (e.g. kg, bag) next to the ref.
   const unit = (line.unit ?? "").trim();
   const showUnit =
     unit.length > 0 &&
-    unit !== "trip" &&
-    !(unit.toLowerCase() === "ea" && !(line.trip_ref ?? "").trim());
-  return [line.trip_ref, showUnit ? unit : ""].filter(Boolean).join(" · ");
+    unit.toLowerCase() !== "ea" &&
+    unit.toLowerCase() !== "trip";
+  return [line.trip_ref, showUnit ? unit : "", hsnLabel]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 export function buildFreightLineDescription(
@@ -211,6 +226,8 @@ export function buildShipmentView(trips: InvoicingTripView[]): InvoiceDraftShipm
           trip_date: only.trip_date,
           route: only.route,
           amount: only.amount,
+          pickup: only.pickup,
+          delivery: only.delivery,
           truck_no: only.truck_no,
           load_type: only.load_type,
           lr_number: only.lr_number,
@@ -234,6 +251,8 @@ export function buildShipmentView(trips: InvoicingTripView[]): InvoiceDraftShipm
       trip_date: r.trip_date,
       route: r.route,
       amount: r.amount,
+      pickup: r.pickup,
+      delivery: r.delivery,
       truck_no: r.truck_no,
       load_type: r.load_type,
       lr_number: r.lr_number,
@@ -664,6 +683,13 @@ export function buildInvoiceDraftModel(input: {
       ? tax.gst_rate
       : null;
 
+  const shipment = buildShipmentView(input.trips);
+  const lines = withInvoiceLineParties(
+    buildDraftLines(input.trips, input.config, gstRateForLines),
+    client,
+    shipment,
+  );
+
   return {
     document_kind: 'draft',
     invoice_number_label: INVOICE_DRAFT_NUMBER_LABEL,
@@ -671,12 +697,33 @@ export function buildInvoiceDraftModel(input: {
     indicative_due_date: indicativeDueDateFromPreview(preview_date, payment_terms),
     payment_terms,
     notes,
-    shipment: buildShipmentView(input.trips),
+    shipment,
     issuer: input.issuer,
     client,
-    lines: buildDraftLines(input.trips, input.config, gstRateForLines),
+    lines,
     tax,
   };
+}
+
+function withInvoiceLineParties(
+  lines: InvoiceLineSnapshot[],
+  client: InvoiceDraftClientView,
+  shipment: InvoiceDraftShipmentView,
+): InvoiceLineSnapshot[] {
+  return lines.map((line) => {
+    const parties = resolveInvoiceLineParties(line, {
+      client,
+      trips: shipment.trips,
+      shipmentPickup: shipment.pickup,
+      shipmentDelivery: shipment.delivery,
+    });
+    if (!parties.consignor && !parties.consignee) return line;
+    return {
+      ...line,
+      consignor: parties.consignor || null,
+      consignee: parties.consignee || null,
+    };
+  });
 }
 
 export function buildInvoiceDraftModelFromManualLines(input: {
@@ -791,6 +838,12 @@ export function mapInvoiceDraftModelToPdfData(
       line.line_type === 'freight' && tripRef
         ? routeByTripRef.get(tripRef) || desc
         : desc;
+    const parties = resolveInvoiceLineParties(line, {
+      client: model.client,
+      trips: model.shipment.trips,
+      shipmentPickup: model.shipment.pickup,
+      shipmentDelivery: model.shipment.delivery,
+    });
     return {
       key: `${line.line_type}-${line.trip_id ?? line.trip_ref ?? index}-${index}`,
       tripId: tripRef || line.description,
@@ -819,6 +872,8 @@ export function mapInvoiceDraftModelToPdfData(
       nested,
       splitKind,
       hsnSac: line.hsn_sac,
+      consignor: parties.consignor || null,
+      consignee: parties.consignee || null,
     };
   });
 

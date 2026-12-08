@@ -35,6 +35,8 @@ export function FinanceManualInvoicePanel({
   onPaymentTerms,
   onLines,
   onLinesBuilt,
+  rcmInvoice = false,
+  onRcmInvoice,
 }: {
   clientName: string;
   invoiceDate: string;
@@ -50,6 +52,9 @@ export function FinanceManualInvoicePanel({
   onPaymentTerms: (v: string) => void;
   onLines: (next: ManualInvoiceLineDraft[]) => void;
   onLinesBuilt: (lines: InvoiceLineSnapshot[]) => void;
+  /** Reverse-charge (RCM) invoice — prints notes + RCM INVOICE on the paper. */
+  rcmInvoice?: boolean;
+  onRcmInvoice?: (value: boolean) => void;
 }) {
   useEffect(() => {
     onLinesBuilt(buildManualInvoiceLines(lines));
@@ -108,6 +113,28 @@ export function FinanceManualInvoicePanel({
             <Text style={styles.supplyValue}>{placeOfSupply || "Not set"}</Text>
           </View>
 
+          {onRcmInvoice ? (
+            <View style={styles.rcmBlock}>
+              <Pressable
+                style={[styles.rcmToggle, rcmInvoice && styles.rcmToggleOn]}
+                onPress={() => onRcmInvoice(!rcmInvoice)}
+                accessibilityRole="button"
+                accessibilityLabel="RCM invoice"
+                accessibilityState={{ selected: rcmInvoice }}
+              >
+                <View style={[styles.rcmDot, rcmInvoice && styles.rcmDotOn]} />
+                <Text style={[styles.rcmToggleText, rcmInvoice && styles.rcmToggleTextOn]}>
+                  RCM invoice
+                </Text>
+              </Pressable>
+              <Text style={styles.rcmCaption}>
+                {rcmInvoice
+                  ? "Prints reverse-charge note + RCM INVOICE on the tax invoice"
+                  : "Mark when GST is payable by the recipient"}
+              </Text>
+            </View>
+          ) : null}
+
           <View style={styles.sectionRow}>
             <Text style={styles.section}>Line items</Text>
             <Text style={styles.sectionMeta}>{lines.length}</Text>
@@ -130,9 +157,21 @@ export function FinanceManualInvoicePanel({
                     <Field
                       label="HSN/SAC"
                       value={line.hsnSac}
-                      onChange={(hsnSac) => patch(line.id, { hsnSac })}
+                      onChange={(hsnSac) =>
+                        patch(line.id, {
+                          // India HSN/SAC is digits only (4–8). Strip letters so the
+                          // preview/invoice never silently drop a junk value.
+                          hsnSac: hsnSac.replace(/\D/g, "").slice(0, 8),
+                        })
+                      }
                       keyboard="number-pad"
-                      placeholder="HSN/SAC"
+                      placeholder="e.g. 996511"
+                      hint={
+                        line.hsnSac.length > 0 &&
+                        (line.hsnSac.length < 4 || line.hsnSac.length > 8)
+                          ? "Enter 4–8 digits"
+                          : undefined
+                      }
                     />
                   </View>
                 </View>
@@ -216,12 +255,14 @@ function Field({
   onChange,
   keyboard,
   placeholder,
+  hint,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
   keyboard?: "number-pad" | "decimal-pad";
   placeholder?: string;
+  hint?: string;
 }) {
   return (
     <View style={styles.field}>
@@ -235,6 +276,7 @@ function Field({
         keyboardType={keyboard}
         accessibilityLabel={label}
       />
+      {hint ? <Text style={styles.fieldHint}>{hint}</Text> : null}
     </View>
   );
 }
@@ -417,6 +459,50 @@ const styles = StyleSheet.create({
   },
   supplyLabel: { fontSize: 12, fontWeight: "400", color: Theme.textMuted },
   supplyValue: { fontSize: 12, fontWeight: "500", color: Theme.textPrimaryDark },
+  rcmBlock: {
+    marginTop: 10,
+    gap: 4,
+  },
+  rcmToggle: {
+    alignSelf: "flex-start",
+    minHeight: 28,
+    paddingHorizontal: 10,
+    borderRadius: 6,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.border,
+    backgroundColor: Theme.cardWhite,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  rcmToggleOn: {
+    borderColor: Theme.primary,
+    backgroundColor: Theme.surface,
+  },
+  rcmDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: Theme.border,
+  },
+  rcmDotOn: {
+    backgroundColor: Theme.primary,
+  },
+  rcmToggleText: {
+    fontSize: 11,
+    fontWeight: "600",
+    letterSpacing: 0.2,
+    color: Theme.textSecondary,
+    textTransform: "uppercase",
+  },
+  rcmToggleTextOn: {
+    color: Theme.primary,
+  },
+  rcmCaption: {
+    fontSize: 11,
+    fontWeight: "400",
+    color: Theme.textMuted,
+  },
   sectionRow: {
     marginTop: 16,
     marginBottom: 8,
@@ -444,6 +530,12 @@ const styles = StyleSheet.create({
   lineAmount: { fontSize: 13, fontWeight: "500", color: Theme.primary },
   field: { marginBottom: 8 },
   label: { fontSize: 11, fontWeight: "400", color: Theme.textMuted, marginBottom: 4 },
+  fieldHint: {
+    marginTop: 4,
+    fontSize: 11,
+    fontWeight: "400",
+    color: Theme.warning ?? Theme.textMuted,
+  },
   input: {
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: Theme.border,

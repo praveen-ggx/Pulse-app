@@ -13,6 +13,7 @@ import {
   displayOperationalField,
   fillMissingInvoiceTripLrNumbers,
   invoiceTripOperationalSeedFromView,
+  invoiceTripVehicleLabel,
   resolveInvoiceTripDriverName,
   resolveInvoiceTripLrNumber,
   resolveInvoiceTripSupplierName,
@@ -22,16 +23,16 @@ import {
 } from "../invoiceTripOperational.util";
 
 describe("invoiceTripOperational.util", () => {
-  it("formats trip list LR labels without inventing ids", () => {
+  it("formats trip list LR labels without inventing ids or LR# prefix", () => {
     expect(
       tripListLrLabel({ id: "uuid-1", lr_number: "1015", trip_number: "T-9" }),
-    ).toBe("LR# 1015");
+    ).toBe("1015");
     expect(
       tripListLrLabel({ id: "uuid-1", lr_number: null, trip_number: "T-9" }),
-    ).toBe("LR# T-9");
+    ).toBe("T-9");
     expect(
       tripListLrLabel({ id: "uuid-1", lr_number: "uuid-1", trip_number: null }),
-    ).toBe("LR# uuid-1");
+    ).toBe("uuid-1");
     expect(tripListLrLabel({ id: "uuid-1", lr_number: null, trip_number: null })).toBe(
       "—",
     );
@@ -149,6 +150,24 @@ describe("invoiceTripOperational.util", () => {
     expect(displayOperationalField(null)).toBe("—");
     expect(displayOperationalField("  ")).toBe("—");
     expect(displayOperationalField("LR23134")).toBe("LR23134");
+  });
+
+  it("builds vehicle subtitle without trip notes or BISIM", () => {
+    expect(
+      invoiceTripVehicleLabel({
+        vehicle_number: "TN29AW6349",
+        load_type: "24 Ton Open Body",
+      }),
+    ).toBe("TN29AW6349 · 24 Ton Open Body");
+    expect(
+      invoiceTripVehicleLabel({ vehicle_number: "TN29AW6349", load_type: null }),
+    ).toBe("TN29AW6349");
+    expect(
+      invoiceTripVehicleLabel({ vehicle_number: null, load_type: "Open" }),
+    ).toBe("Open");
+    expect(
+      invoiceTripVehicleLabel({ vehicle_number: null, load_type: null }),
+    ).toBe("");
   });
 
   it("fills missing LR with one batched document read, not the POD list", async () => {

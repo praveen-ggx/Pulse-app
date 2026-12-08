@@ -37,6 +37,7 @@ import {
   useInvalidateTripFinanceAdjustments,
   useTripFinanceAdjustmentsMap,
 } from "@/lib/queries/useTripFinanceAdjustmentsQuery";
+import Layout from "@/constants/Layout";
 import Theme from "@/constants/Theme";
 import type { IssuedInvoicePresentation } from "@/features/invoicing/utils/savedInvoicePreview.util";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -50,6 +51,8 @@ import {
   resolveInvoicePreviewItemSource,
 } from "@/features/invoicing/utils/financeInvoicePreview.util";
 import { stashManualInvoicePreview } from "@/features/invoicing/utils/manualInvoicePreviewBridge.util";
+import { resolveInvoiceLineParties } from "@/features/invoicing/utils/invoiceLineParties.util";
+import { PAYMENT_TERM_PRESETS } from "@/features/invoicing/utils/paymentTermDays.util";
 import type { InvoiceDraftSaveSnapshot } from "@/features/invoicing/services/invoiceDraft.service";
 import type { IssuedInvoiceListRow } from "@/features/invoicing/services/invoiceList.service";
 
@@ -93,6 +96,12 @@ export interface InvoicePreviewPanelProps {
    * must write back here so Terms, due date, and the Payment terms field stay one value.
    */
   onPaymentTermsChange?: (terms: string) => void;
+  /**
+   * Manual compose can mark RCM from the left form. Keep style details in sync
+   * so Notes / Terms print reverse-charge marks on the Tax Invoice paper.
+   */
+  preferReverseCharge?: boolean;
+  onPreferReverseChargeChange?: (value: boolean) => void;
   /** Number already stored on this invoice. Sequence edits never replace it. */
   assignedInvoiceNumber?: string | null;
   onIssueExternal?: () => void;
@@ -113,17 +122,10 @@ export interface InvoicePreviewPanelProps {
 
 const EMPTY_CHARGES: AdditionalCharge[] = [];
 
-const PAYMENT_TERMS_OPTIONS = [
-  "Due on Receipt",
-  "Net 15",
-  "Net 30",
-  "Net 45",
-  "Net 60",
-  "Net 90",
-];
+const PAYMENT_TERMS_OPTIONS = [...PAYMENT_TERM_PRESETS];
 
 export function InvoicePreviewPanel({
-  onClose: _onClose,
+  onClose,
   onPreview,
   onIssue,
   isFinalizing,
@@ -148,6 +150,8 @@ export function InvoicePreviewPanel({
   readOnly = false,
   externalDraft = null,
   onPaymentTermsChange,
+  preferReverseCharge,
+  onPreferReverseChargeChange,
   assignedInvoiceNumber = null,
   onIssueExternal,
   insights: _insights = [],
@@ -169,6 +173,9 @@ export function InvoicePreviewPanel({
     [onPaymentTermsChange],
   );
   const [notes, setNotes] = useState("");
+  const [partyEdits, setPartyEdits] = useState<
+    Record<string, { consignor: string; consignee: string }>
+  >({});
   const [revising, setRevising] = useState(false);
   const [reasonOpen, setReasonOpen] = useState(false);
   const [convertOpen, setConvertOpen] = useState(false);
@@ -220,6 +227,23 @@ export function InvoicePreviewPanel({
     clientName: activeClient,
   });
   const frozen = issuedLock != null && externalDraft?.document_kind === "issued";
+  // Manual form → style details (paper RCM chip / printed marks).
+  useEffect(() => {
+    if (preferReverseCharge == null || readOnly || frozen) return;
+    if (styleEditor.details.reverseCharge === preferReverseCharge) return;
+    styleEditor.onDetail("reverseCharge", preferReverseCharge);
+    if (preferReverseCharge && (!styleEditor.details.gstRate || styleEditor.details.gstRate === "0")) {
+      styleEditor.onDetail("gstRate", "18");
+    }
+  }, [
+    frozen,
+    preferReverseCharge,
+    readOnly,
+    styleEditor,
+    styleEditor.details.gstRate,
+    styleEditor.details.reverseCharge,
+    styleEditor.onDetail,
+  ]);
   const revisingIssued = frozen && revising;
   const showSplit = frozen
     ? issuedLock?.details != null
@@ -245,9 +269,14 @@ export function InvoicePreviewPanel({
           externalDraft.tax.igst_amount >
           0)
       : styleGstRate > 0;
-  const reverseCharge = frozen
+  // Mark can be set even when GST is currently N/A (missing GSTIN) so the paper
+  // still prints RCM INVOICE / reverse-charge notes like ops invoices.
+  const reverseChargeMarked = frozen
     ? issuedLock?.reverseCharge === true
-    : !readOnly && includeGst && styleEditor.details.reverseCharge;
+    : styleEditor.details.reverseCharge === true;
+  const reverseCharge = frozen
+    ? reverseChargeMarked
+    : !readOnly && includeGst && reverseChargeMarked;
 
   const invoiceConfig = useMemo(
     () => ({
@@ -436,6 +465,8 @@ export function InvoicePreviewPanel({
         ...externalDraft,
         payment_terms: paymentTerms || externalDraft.payment_terms,
         notes: notes || externalDraft.notes,
+        lines:
+          linesWithPartyEdits.length > 0 ? linesWithPartyEdits : externalDraft.lines,
       });
       onPreview({
         activeClient: activeClient || "",
@@ -444,7 +475,7 @@ export function InvoicePreviewPanel({
         notes,
         includeGst: includeGst.toString(),
         gstRate: gstRate.toString(),
-        reverseCharge: reverseCharge ? "true" : "false",
+        reverseCharge: reverseChargeMarked ? "true" : "false",
         includeFuel: includeFuel.toString(),
         fuelRate: fuelRate.toString(),
         additionalCharges: JSON.stringify(invoiceOnlyCharges(additionalCharges)),
@@ -455,6 +486,16 @@ export function InvoicePreviewPanel({
       return;
     }
 
+    // Stash live draft (incl. consignor/consignee edits) so pdf-preview does not
+    // rebuild from trips alone and drop typed party columns.
+    if (draft) {
+      stashManualInvoicePreview({
+        ...draft,
+        payment_terms: paymentTerms || draft.payment_terms,
+        notes: notes || draft.notes,
+        lines: linesWithPartyEdits.length > 0 ? linesWithPartyEdits : draft.lines,
+      });
+    }
     const params = {
       activeClient: activeClient || "",
       selectedTripIds: JSON.stringify(
@@ -464,12 +505,13 @@ export function InvoicePreviewPanel({
       notes,
       includeGst: includeGst.toString(),
       gstRate: gstRate.toString(),
-      reverseCharge: reverseCharge ? "true" : "false",
+      reverseCharge: reverseChargeMarked ? "true" : "false",
       includeFuel: includeFuel.toString(),
       fuelRate: fuelRate.toString(),
       additionalCharges: JSON.stringify(invoiceOnlyCharges(additionalCharges)),
       previewDate,
       showSplit: showSplit ? "true" : "false",
+      previewMode: "manual",
     };
     onPreview(params);
   };
@@ -537,7 +579,7 @@ export function InvoicePreviewPanel({
       payload: {
         ...payload,
         document: {
-          lines: draft.lines,
+          lines: linesWithPartyEdits.length > 0 ? linesWithPartyEdits : draft.lines,
           issuer: {
             legal_name: workspaceBilling.billing.legalName || draft.issuer.businessName,
             detail: workspaceBilling.issuerLines,
@@ -552,7 +594,7 @@ export function InvoicePreviewPanel({
               format: styleEditor.format,
               accent: styleEditor.accent,
               splitNotes: styleEditor.details.splitNotes !== false,
-              reverseCharge,
+              reverseCharge: reverseChargeMarked,
               logoUrl: styleEditor.displayLogo,
               details: styleEditor.details,
             },
@@ -596,18 +638,68 @@ export function InvoicePreviewPanel({
     frozen && issuedLock?.details == null
       ? draft?.lines ?? []
       : invoiceLinesForNoteSplit(draft?.lines ?? [], showSplit);
-  const documentLines = sourceLines.map((line, index) => ({
-    id:
-      line.line_type === "freight"
-        ? line.trip_id || line.trip_ref || `freight-${index}`
-        : `${line.line_type}-${index}`,
-    description: line.description,
-    detail: freightLineDetail(line, draft?.shipment.trips ?? []),
-    qty: String(line.qty),
-    rate: money(line.rate),
-    amount: money(line.taxable_value),
-    actionLabel: !readOnly && line.line_type === "freight" ? "CN/DN" : undefined,
-  }));
+  const documentLineIds = useMemo(
+    () =>
+      sourceLines.map((line, index) =>
+        line.line_type === "freight"
+          ? line.trip_id || line.trip_ref || `freight-${index}`
+          : `${line.line_type}-${index}`,
+      ),
+    [sourceLines],
+  );
+  useEffect(() => {
+    setPartyEdits({});
+  }, [documentLineIds.join("|"), draft?.client.client_id, draft?.preview_date]);
+  const documentLines = sourceLines.map((line, index) => {
+    const id = documentLineIds[index]!;
+    const parties = draft
+      ? resolveInvoiceLineParties(line, {
+          client: draft.client,
+          trips: draft.shipment.trips,
+          shipmentPickup: draft.shipment.pickup,
+          shipmentDelivery: draft.shipment.delivery,
+        })
+      : { consignor: "", consignee: "" };
+    const edited = partyEdits[id];
+    return {
+      id,
+      description: line.description,
+      detail: freightLineDetail(line, draft?.shipment.trips ?? []),
+      consignor: edited?.consignor ?? parties.consignor,
+      consignee: edited?.consignee ?? parties.consignee,
+      qty: String(line.qty),
+      rate: money(line.rate),
+      amount: money(line.taxable_value),
+      actionLabel: !readOnly && line.line_type === "freight" ? "CN/DN" : undefined,
+    };
+  });
+  const linesWithPartyEdits = useMemo(() => {
+    if (!draft) return [];
+    // Persist what the paper shows (resolved + typed edits), not only partyEdits keys.
+    return draft.lines.map((line, index) => {
+      const id = documentLineIds[index];
+      const edited = id ? partyEdits[id] : undefined;
+      const resolved = resolveInvoiceLineParties(line, {
+        client: draft.client,
+        trips: draft.shipment.trips,
+        shipmentPickup: draft.shipment.pickup,
+        shipmentDelivery: draft.shipment.delivery,
+      });
+      const consignor = (edited?.consignor ?? resolved.consignor).trim() || null;
+      const consignee = (edited?.consignee ?? resolved.consignee).trim() || null;
+      if (
+        (line.consignor ?? null) === consignor &&
+        (line.consignee ?? null) === consignee
+      ) {
+        return line;
+      }
+      return {
+        ...line,
+        consignor,
+        consignee,
+      };
+    });
+  }, [documentLineIds, draft, partyEdits]);
   const storedIssuerLines =
     issuedLock?.issuerLines.length
       ? issuedLock.issuerLines
@@ -664,7 +756,7 @@ export function InvoicePreviewPanel({
       notes,
       paymentTerms,
       document: {
-        lines: draft.lines,
+        lines: linesWithPartyEdits.length > 0 ? linesWithPartyEdits : draft.lines,
         issuer: {
           legal_name: draft.issuer.businessName,
           detail: issuedLock?.issuerLines ?? [],
@@ -706,7 +798,7 @@ export function InvoicePreviewPanel({
       igst: draft.tax.igst_amount,
       totalAmount: reverseCharge ? draft.tax.taxable_base : draft.tax.total_amount,
       tripIds: selectedTrips.map((trip) => trip.internal_id).filter(Boolean),
-      lineItems: draft.lines,
+      lineItems: linesWithPartyEdits.length > 0 ? linesWithPartyEdits : draft.lines,
       // Never pass the live INV sample into draft save — it collides and drops the row.
       invoiceNumber:
         assignedInvoiceNumber &&
@@ -749,6 +841,19 @@ export function InvoicePreviewPanel({
       <PulseInvoiceDocument
         a4Pages
         compact={density === "compact"}
+        leading={
+          onClose ? (
+            <Pressable
+              onPress={onClose}
+              style={panelStyles.backBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Back"
+              hitSlop={Layout.touchTargetHitSlop}
+            >
+              <Text style={panelStyles.backText}>← Back</Text>
+            </Pressable>
+          ) : undefined
+        }
         invoiceNumber={invoiceNumberLabel}
         invoiceDate={invoiceDateLabel}
         invoiceDateIso={paperLocked ? undefined : invoiceDateIso}
@@ -773,6 +878,9 @@ export function InvoicePreviewPanel({
         frozenDetails={paperLocked ? issuedLock?.details ?? null : null}
         settingsHidden={paperLocked}
         settingsInline={false}
+        onReverseChargeChange={
+          paperLocked || readOnly ? undefined : onPreferReverseChargeChange
+        }
         numbering={
           paperLocked
             ? null
@@ -807,6 +915,13 @@ export function InvoicePreviewPanel({
         lines={documentLines}
         notes={notes}
         onNotes={paperLocked || readOnly ? undefined : setNotes}
+        onLinePartiesChange={
+          paperLocked || readOnly
+            ? undefined
+            : (lineId, parties) => {
+                setPartyEdits((prev) => ({ ...prev, [lineId]: parties }));
+              }
+        }
         readOnly={readOnly}
         totals={taxDisplay?.rows ?? []}
         notice={missingOrgGstinNotice ?? taxDisplay?.warning}
@@ -997,6 +1112,19 @@ export function InvoicePreviewPanel({
     </>
   );
 }
+
+const panelStyles = StyleSheet.create({
+  backBtn: {
+    minHeight: 36,
+    justifyContent: "center",
+    paddingRight: 12,
+  },
+  backText: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: Theme.accentBrownDeep,
+  },
+});
 
 const revisionStyles = StyleSheet.create({
   backdrop: {

@@ -8,6 +8,12 @@ import {
   parsePaymentTermDays,
 } from "@/features/invoicing/services/invoicePreviewModel.service";
 import {
+  CUSTOM_PAYMENT_TERM_LABEL,
+  formatNetPaymentTerm,
+  isCustomPaymentTerm,
+  isPresetPaymentTerm,
+} from "@/features/invoicing/utils/paymentTermDays.util";
+import {
   EMPTY_INVOICE_STYLE_DETAILS,
   isInvoiceStyleAccent,
   isInvoiceStyleFormat,
@@ -16,9 +22,15 @@ import {
   type InvoiceStyleDetails,
   type InvoiceStyleFormat,
 } from "@/features/invoicing/services/invoiceStyleTemplate.service";
+import {
+  composeRcmNotes,
+  composeRcmTerms,
+  stripRcmNotes,
+  stripRcmTerms,
+} from "@/features/invoicing/utils/invoiceRcmPrint.util";
 import FontAwesome from "@expo/vector-icons/FontAwesome";
 import * as ImagePicker from "expo-image-picker";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Image,
   Modal,
@@ -35,6 +47,8 @@ export type PulseInvoiceLine = {
   id: string;
   description: string;
   detail: string;
+  consignor?: string;
+  consignee?: string;
   qty: string;
   rate: string;
   amount: string;
@@ -211,6 +225,11 @@ type Props = {
   lines: PulseInvoiceLine[];
   notes: string;
   onNotes?: (value: string) => void;
+  /** Inline edit Consignor / Consignee on freight (and other) lines before issue. */
+  onLinePartiesChange?: (
+    lineId: string,
+    parties: { consignor: string; consignee: string },
+  ) => void;
   readOnly?: boolean;
   totals: PulseInvoiceTotal[];
   notice?: string | null;
@@ -263,6 +282,8 @@ type Props = {
   onRevise?: () => void;
   /** Sits on the right of the action row. Used for capture payment on an issued invoice. */
   footerEnd?: ReactNode;
+  /** Keeps Manual Invoice form RCM toggle in sync when the paper chip is used. */
+  onReverseChargeChange?: (value: boolean) => void;
 };
 
 const A4_PAGE_WIDTH = 794;
@@ -289,9 +310,14 @@ function A4Frame({ scale, children }: { scale: number; children: ReactNode }) {
 }
 
 function invoiceLineHeight(line: PulseInvoiceLine): number {
-  const wraps = Math.max(1, Math.ceil(line.description.length / 72));
-  const detail = line.detail ? Math.max(1, Math.ceil(line.detail.length / 80)) * 14 : 0;
-  return 20 + wraps * 16 + detail;
+  const wraps = Math.max(1, Math.ceil(line.description.length / 48));
+  const detail = line.detail ? Math.max(1, Math.ceil(line.detail.length / 56)) * 14 : 0;
+  const party = Math.max(
+    line.consignor ? Math.ceil(line.consignor.length / 18) : 1,
+    line.consignee ? Math.ceil(line.consignee.length / 18) : 1,
+  );
+  const partyExtra = party > 1 ? (party - 1) * 14 : 0;
+  return 20 + wraps * 16 + detail + partyExtra;
 }
 
 function printedBlockHeight(value: string): number {
@@ -341,6 +367,7 @@ export function PulseInvoiceDocument({
   lines,
   notes,
   onNotes,
+  onLinePartiesChange,
   readOnly = false,
   totals,
   notice,
@@ -367,6 +394,7 @@ export function PulseInvoiceDocument({
   leading,
   onRevise,
   footerEnd = null,
+  onReverseChargeChange,
 }: Props) {
   const [localTemplate, setLocalTemplate] = useState<InvoiceStyleFormat>("classic");
   const [localAccentId, setLocalAccentId] = useState<InvoiceStyleAccent>("brown");
@@ -380,6 +408,15 @@ export function PulseInvoiceDocument({
   const [localDetails, setLocalDetails] = useState<InvoiceStyleDetails>(EMPTY_INVOICE_STYLE_DETAILS);
   const [notesDraft, setNotesDraft] = useState(notes);
   const [paymentDraft, setPaymentDraft] = useState(paymentTerms);
+  const [customTermEditing, setCustomTermEditing] = useState(() =>
+    isCustomPaymentTerm(paymentTerms),
+  );
+  const [customDaysDraft, setCustomDaysDraft] = useState(() => {
+    const days = parsePaymentTermDays(paymentTerms);
+    return days != null && days > 0 && !isPresetPaymentTerm(paymentTerms)
+      ? String(days)
+      : "21";
+  });
   const [logoOverride, setLogoOverride] = useState<string | null>(null);
   const lockedTemplate =
     presentationLock?.format && isInvoiceStyleFormat(presentationLock.format)
@@ -398,9 +435,22 @@ export function PulseInvoiceDocument({
   const accent = ACCENTS.find((item) => item.id === accentId)?.color ?? Theme.primary;
   const logo = styleEditor ? styleEditor.displayLogo || logoUrl : logoOverride || logoUrl;
   const mark = (issuerName.trim()[0] || "P").toUpperCase();
-  const invoiceStatus = toolbarLabel === "Revision" ? "Revision" : readOnly ? "Issued" : "Draft";
+  const invoiceStatus =
+    toolbarLabel === "Revision"
+      ? "Revision"
+      : toolbarLabel === "Preview"
+        ? "Preview"
+        : readOnly
+          ? "Issued"
+          : "Draft";
   const statusTone =
-    invoiceStatus === "Issued" ? Theme.success : invoiceStatus === "Revision" ? Theme.primary : Theme.warning;
+    invoiceStatus === "Issued"
+      ? Theme.success
+      : invoiceStatus === "Revision"
+        ? Theme.primary
+        : invoiceStatus === "Preview"
+          ? Theme.textSecondary
+          : Theme.warning;
   const inkOnAccent = Theme.buttonDarkText;
   const filledHeader =
     template === "classic" || template === "band" || template === "folio" || template === "statement";
@@ -413,6 +463,13 @@ export function PulseInvoiceDocument({
   }, [notes]);
   useEffect(() => {
     setPaymentDraft(paymentTerms);
+    if (isCustomPaymentTerm(paymentTerms)) {
+      setCustomTermEditing(true);
+      const days = parsePaymentTermDays(paymentTerms);
+      if (days != null && days > 0) setCustomDaysDraft(String(days));
+    } else if (isPresetPaymentTerm(paymentTerms)) {
+      setCustomTermEditing(false);
+    }
   }, [paymentTerms]);
 
   const closeSettings = () => {
@@ -451,6 +508,64 @@ export function PulseInvoiceDocument({
     setPaymentDraft(value);
     onPaymentTerms?.(value);
   };
+  const selectPresetPayment = (value: string) => {
+    setCustomTermEditing(false);
+    changePayment(value);
+  };
+  const selectCustomPayment = () => {
+    setCustomTermEditing(true);
+    const parsed = Number.parseInt(customDaysDraft, 10);
+    const days = Number.isFinite(parsed) && parsed > 0 ? parsed : 21;
+    setCustomDaysDraft(String(days));
+    changePayment(formatNetPaymentTerm(days));
+  };
+  const changeCustomDays = (raw: string) => {
+    const digits = raw.replace(/\D/g, "").slice(0, 3);
+    setCustomDaysDraft(digits);
+    setCustomTermEditing(true);
+    if (!digits) return;
+    const days = Number.parseInt(digits, 10);
+    if (!Number.isFinite(days) || days <= 0) return;
+    changePayment(formatNetPaymentTerm(days));
+  };
+  const customPaymentSelected =
+    customTermEditing || isCustomPaymentTerm(paymentDraft);
+  const applyReverseCharge = (value: boolean) => {
+    if (readOnly || settingsHidden) return;
+    if (value && (!details.gstRate || details.gstRate === "0")) {
+      setDetail("gstRate", "18");
+    }
+    setDetail("reverseCharge", value);
+    onReverseChargeChange?.(value);
+  };
+  const toggleReverseCharge = () => {
+    applyReverseCharge(!details.reverseCharge);
+  };
+  // Seed / clear editable Notes + Terms when RCM flips (including Manual form sync).
+  const prevReverseCharge = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (readOnly || settingsHidden) return;
+    if (prevReverseCharge.current === details.reverseCharge) return;
+    const turningOn = details.reverseCharge && prevReverseCharge.current !== true;
+    const turningOff = !details.reverseCharge && prevReverseCharge.current === true;
+    prevReverseCharge.current = details.reverseCharge;
+    if (turningOn) {
+      const nextTerms = composeRcmTerms(details.terms, true);
+      if (nextTerms !== (details.terms ?? "").trim()) setDetail("terms", nextTerms);
+      const nextNotes = composeRcmNotes(notesDraft, true);
+      if (nextNotes !== notesDraft.trim()) changeNotes(nextNotes);
+      return;
+    }
+    if (turningOff) {
+      const strippedTerms = stripRcmTerms(details.terms);
+      if (strippedTerms !== (details.terms ?? "").trim()) setDetail("terms", strippedTerms);
+      const strippedNotes = stripRcmNotes(notesDraft);
+      if (strippedNotes !== notesDraft.trim()) changeNotes(strippedNotes);
+    }
+  }, [details.reverseCharge, details.terms, notesDraft, readOnly, settingsHidden]);
+  // Real stored text — user can edit via Terms / Notes editors.
+  const printedNotes = notesDraft;
+  const printedTerms = details.terms;
   // Prefer ISO so the paper Invoice date cannot drift from the due-date calculation.
   const paperInvoiceDate = invoiceDateIso
     ? displayInvoicePreviewDate(invoiceDateIso)
@@ -463,17 +578,20 @@ export function PulseInvoiceDocument({
 
   const invoicePages = a4Pages
     ? paginateInvoiceLines(lines, {
-    firstChrome: 280 + (onPaymentTerms && paymentOptions.length > 0 ? 40 : 0),
+    firstChrome:
+      280 +
+      (onPaymentTerms && paymentOptions.length > 0 ? 40 : 0) +
+      (!readOnly && !settingsHidden ? 28 : 0),
     nextChrome: 88,
     tail:
       108 +
-      printedBlockHeight(notesDraft) +
+      printedBlockHeight(printedNotes) +
       printedBlockHeight(
         [details.bankName, details.accountNumber, details.ifsc, details.branch, details.upi]
           .filter(Boolean)
           .join("\n"),
       ) +
-      printedBlockHeight(details.terms) +
+      printedBlockHeight(printedTerms) +
       (details.signatory.trim() || details.signatureUrl.trim() ? (details.signatureUrl.trim() ? 132 : 76) : 0),
   })
     : [lines];
@@ -839,7 +957,7 @@ export function PulseInvoiceDocument({
               gstin={billing?.gstin}
               pan={billing?.pan}
               onRate={(rate) => setDetail("gstRate", rate)}
-              onReverseCharge={(value) => setDetail("reverseCharge", value)}
+              onReverseCharge={(value) => applyReverseCharge(value)}
             />
           ) : null}
           <Text style={styles.sectionTitle}>On this invoice</Text>
@@ -1133,12 +1251,12 @@ export function PulseInvoiceDocument({
           {onPaymentTerms && paymentOptions.length > 0 ? (
             <View style={styles.chips}>
               {paymentOptions.map((option) => {
-                const on = option === paymentDraft;
+                const on = !customPaymentSelected && option === paymentDraft;
                 return (
                   <Pressable
                     key={option}
                     style={[styles.chip, on && { backgroundColor: accent, borderColor: accent }]}
-                    onPress={() => changePayment(option)}
+                    onPress={() => selectPresetPayment(option)}
                     disabled={readOnly}
                     accessibilityRole="button"
                     accessibilityState={{ selected: on }}
@@ -1147,6 +1265,71 @@ export function PulseInvoiceDocument({
                   </Pressable>
                 );
               })}
+              <Pressable
+                style={[
+                  styles.chip,
+                  customPaymentSelected && { backgroundColor: accent, borderColor: accent },
+                ]}
+                onPress={selectCustomPayment}
+                disabled={readOnly}
+                accessibilityRole="button"
+                accessibilityLabel="Custom payment terms"
+                accessibilityState={{ selected: customPaymentSelected }}
+              >
+                <Text
+                  style={[
+                    styles.chipText,
+                    customPaymentSelected && { color: inkOnAccent },
+                  ]}
+                >
+                  {CUSTOM_PAYMENT_TERM_LABEL}
+                </Text>
+              </Pressable>
+              {customPaymentSelected ? (
+                <View style={styles.customDaysRow}>
+                  <Text style={styles.customDaysLabel}>Days</Text>
+                  <TextInput
+                    style={styles.customDaysInput}
+                    value={customDaysDraft}
+                    onChangeText={changeCustomDays}
+                    keyboardType="number-pad"
+                    editable={!readOnly}
+                    placeholder="21"
+                    placeholderTextColor={Theme.textMuted}
+                    accessibilityLabel="Custom payment term days"
+                  />
+                </View>
+              ) : null}
+            </View>
+          ) : null}
+          {!readOnly && !settingsHidden ? (
+            <View style={styles.rcmRow}>
+              <Pressable
+                style={[
+                  styles.rcmChip,
+                  details.reverseCharge && { backgroundColor: accent, borderColor: accent },
+                ]}
+                onPress={toggleReverseCharge}
+                accessibilityRole="button"
+                accessibilityLabel="RCM invoice"
+                accessibilityState={{ selected: details.reverseCharge }}
+              >
+                <Text
+                  style={[
+                    styles.rcmChipText,
+                    details.reverseCharge && { color: inkOnAccent },
+                  ]}
+                >
+                  RCM invoice
+                </Text>
+              </Pressable>
+              {details.reverseCharge ? (
+                <Text style={styles.rcmHint}>Reverse charge — recipient pays GST</Text>
+              ) : null}
+            </View>
+          ) : details.reverseCharge ? (
+            <View style={styles.rcmRow}>
+              <Text style={styles.rcmBadge}>RCM</Text>
             </View>
           ) : null}
           </>
@@ -1156,6 +1339,8 @@ export function PulseInvoiceDocument({
           <View style={[styles.tableHead, filledHeader ? { backgroundColor: accent } : styles.tableHeadPlain, !filledHeader && { borderBottomColor: accent }]}>
             <View style={styles.colNum}><Text style={[styles.th, !filledHeader && styles.thInk]}>#</Text></View>
             <View style={styles.colDesc}><Text style={[styles.th, !filledHeader && styles.thInk]}>Item description</Text></View>
+            <View style={styles.colParty}><Text style={[styles.th, !filledHeader && styles.thInk]}>Consignor</Text></View>
+            <View style={styles.colParty}><Text style={[styles.th, !filledHeader && styles.thInk]}>Consignee</Text></View>
             <View style={styles.colQty}><Text style={[styles.th, styles.thRight, !filledHeader && styles.thInk]}>Qty</Text></View>
             <View style={styles.colRate}><Text style={[styles.th, styles.thRight, !filledHeader && styles.thInk]}>Rate</Text></View>
             <View style={styles.colAmt}><Text style={[styles.th, styles.thRight, !filledHeader && styles.thInk]}>Amount</Text></View>
@@ -1172,6 +1357,32 @@ export function PulseInvoiceDocument({
                 <View style={styles.colDesc}>
                   <Text style={styles.td}>{line.description}</Text>
                   {line.detail ? <Text style={styles.detail}>{line.detail}</Text> : null}
+                </View>
+                <View style={styles.colParty}>
+                  <PartyField
+                    label="Consignor"
+                    value={line.consignor ?? ""}
+                    editable={!readOnly && !settingsHidden && onLinePartiesChange != null}
+                    onChange={(consignor) =>
+                      onLinePartiesChange?.(line.id, {
+                        consignor,
+                        consignee: line.consignee ?? "",
+                      })
+                    }
+                  />
+                </View>
+                <View style={styles.colParty}>
+                  <PartyField
+                    label="Consignee"
+                    value={line.consignee ?? ""}
+                    editable={!readOnly && !settingsHidden && onLinePartiesChange != null}
+                    onChange={(consignee) =>
+                      onLinePartiesChange?.(line.id, {
+                        consignor: line.consignor ?? "",
+                        consignee,
+                      })
+                    }
+                  />
                 </View>
                 <View style={styles.colQty}><Text style={[styles.td, styles.tdRight]}>{line.qty}</Text></View>
                 <View style={styles.colRate}><Text style={[styles.td, styles.tdRight]}>{line.rate}</Text></View>
@@ -1209,14 +1420,26 @@ export function PulseInvoiceDocument({
             </View>
           </View>
 
-          <PrintedNote label="Notes" value={notesDraft} />
+          <PrintedNote
+            label="Notes"
+            value={printedNotes}
+            placeholder={readOnly || settingsHidden ? undefined : "Add a note"}
+            onPress={readOnly || settingsHidden ? undefined : () => openFocus("notes")}
+          />
           <PrintedNote
             label="Bank account"
             value={[details.bankName, details.accountNumber, details.ifsc, details.branch, details.upi]
               .filter(Boolean)
               .join("\n")}
+            placeholder={readOnly || settingsHidden ? undefined : "Add bank details"}
+            onPress={readOnly || settingsHidden ? undefined : () => openFocus("bank")}
           />
-          <PrintedNote label="Terms & conditions" value={details.terms} />
+          <PrintedNote
+            label="Terms & conditions"
+            value={printedTerms}
+            placeholder={readOnly || settingsHidden ? undefined : "Add terms"}
+            onPress={readOnly || settingsHidden ? undefined : () => openFocus("terms")}
+          />
           {details.signatory.trim() || details.signatureUrl.trim() ? (
             <SignBlock
               issuerName={issuerName}
@@ -1423,6 +1646,13 @@ function InvoiceDetailPopup({
   const [bank, setBank] = useState({ bankName, accountNumber, ifsc, branch, upi });
   const [termText, setTermText] = useState(terms);
   const [pay, setPay] = useState(paymentTerms);
+  const [customPay, setCustomPay] = useState(() => isCustomPaymentTerm(paymentTerms));
+  const [customDays, setCustomDays] = useState(() => {
+    const days = parsePaymentTermDays(paymentTerms);
+    return days != null && days > 0 && !isPresetPaymentTerm(paymentTerms)
+      ? String(days)
+      : "21";
+  });
   const previewDue = invoiceDateIso ? indicativeDueDateFromPreview(invoiceDateIso, pay) : null;
   const [name, setName] = useState(signatory);
   const [note, setNote] = useState(notes);
@@ -1431,15 +1661,16 @@ function InvoiceDetailPopup({
     setBank((current) => ({ ...current, [key]: value }));
     onBank(key, value);
   };
+  const applyPay = (value: string) => {
+    setPay(value);
+    onPayment(value);
+  };
   return (
     <Modal visible={open} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.detailBackdrop}>
         <View style={styles.detailDialog}>
           <View style={styles.detailDialogHead}>
             <Text style={styles.modalTitle}>{title}</Text>
-            <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close detail editor">
-              <Text style={styles.clearText}>Done</Text>
-            </Pressable>
           </View>
           <ScrollView style={styles.detailDialogScroll} contentContainerStyle={styles.detailDialogBody} keyboardShouldPersistTaps="handled">
           {tab === "bank" ? (
@@ -1488,20 +1719,20 @@ function InvoiceDetailPopup({
                 placeholder="Net 60 or 45 days"
                 value={pay}
                 onChange={(value) => {
-                  setPay(value);
-                  onPayment(value);
+                  setCustomPay(isCustomPaymentTerm(value) || !isPresetPaymentTerm(value));
+                  applyPay(value);
                 }}
               />
               <View style={styles.payRow}>
                 {paymentOptions.map((option) => {
-                  const on = option === pay;
+                  const on = !customPay && option === pay;
                   return (
                     <Pressable
                       key={option}
                       style={[styles.payChip, on && { borderColor: accent, backgroundColor: accent }]}
                       onPress={() => {
-                        setPay(option);
-                        onPayment(option);
+                        setCustomPay(false);
+                        applyPay(option);
                       }}
                       accessibilityRole="button"
                       accessibilityState={{ selected: on }}
@@ -1510,7 +1741,43 @@ function InvoiceDetailPopup({
                     </Pressable>
                   );
                 })}
+                <Pressable
+                  style={[
+                    styles.payChip,
+                    customPay && { borderColor: accent, backgroundColor: accent },
+                  ]}
+                  onPress={() => {
+                    setCustomPay(true);
+                    const parsed = Number.parseInt(customDays, 10);
+                    const days = Number.isFinite(parsed) && parsed > 0 ? parsed : 21;
+                    setCustomDays(String(days));
+                    applyPay(formatNetPaymentTerm(days));
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Custom payment terms"
+                  accessibilityState={{ selected: customPay }}
+                >
+                  <Text style={[styles.choiceName, customPay && { color: Theme.buttonDarkText }]}>
+                    {CUSTOM_PAYMENT_TERM_LABEL}
+                  </Text>
+                </Pressable>
               </View>
+              {customPay ? (
+                <Field
+                  label="Custom days"
+                  placeholder="e.g. 21"
+                  value={customDays}
+                  onChange={(value) => {
+                    const digits = value.replace(/\D/g, "").slice(0, 3);
+                    setCustomDays(digits);
+                    setCustomPay(true);
+                    if (!digits) return;
+                    const days = Number.parseInt(digits, 10);
+                    if (!Number.isFinite(days) || days <= 0) return;
+                    applyPay(formatNetPaymentTerm(days));
+                  }}
+                />
+              ) : null}
               <Field
                 label="Conditions"
                 placeholder="Late payment, detention, or other conditions"
@@ -1760,7 +2027,7 @@ function Field({
 
 function dueHint(term: string): string {
   const days = parsePaymentTermDays(term);
-  if (days == null) return "Type Net 60, 45 days, or Due on Receipt.";
+  if (days == null) return "Pick a preset, or Custom for any day count.";
   if (days === 0) return "Payable when the invoice is received.";
   return `Payable ${days} days after the invoice date.`;
 }
@@ -1771,14 +2038,67 @@ function maskedAccount(account: string): string {
   return `···· ${digits.slice(-4)}`;
 }
 
-function PrintedNote({ label, value }: { label: string; value: string }) {
-  const text = value.trim();
-  if (!text) return null;
+function PartyField({
+  label,
+  value,
+  editable,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  editable: boolean;
+  onChange: (value: string) => void;
+}) {
+  if (!editable) {
+    return (
+      <Text style={styles.partyCell} numberOfLines={3}>
+        {value.trim() ? value : "—"}
+      </Text>
+    );
+  }
   return (
+    <TextInput
+      value={value}
+      onChangeText={onChange}
+      placeholder={label}
+      placeholderTextColor={Theme.textMuted}
+      multiline
+      style={styles.partyInput}
+      accessibilityLabel={label}
+    />
+  );
+}
+
+function PrintedNote({
+  label,
+  value,
+  onPress,
+  placeholder,
+}: {
+  label: string;
+  value: string;
+  onPress?: () => void;
+  placeholder?: string;
+}) {
+  const text = value.trim();
+  if (!text && !onPress) return null;
+  const body = (
     <View style={styles.printBlock}>
       <Text style={styles.kickerFlat}>{label}</Text>
-      <Text style={styles.muted}>{text}</Text>
+      <Text style={[styles.muted, !text && styles.printPlaceholder]}>
+        {text || placeholder || ""}
+      </Text>
     </View>
+  );
+  if (!onPress) return body;
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`Edit ${label}`}
+    >
+      {body}
+    </Pressable>
   );
 }
 
@@ -2302,6 +2622,7 @@ const styles = StyleSheet.create({
   fieldMultiline: { minHeight: 72, textAlignVertical: "top" },
   billName: { fontSize: 15, fontWeight: "500", color: Theme.textPrimaryDark, marginBottom: 2 },
   muted: { fontSize: 12, fontWeight: "400", color: Theme.textSecondary, lineHeight: 16 },
+  printPlaceholder: { color: Theme.textMuted, fontStyle: "italic" },
   metaRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, minHeight: 20 },
   metaLabel: { fontSize: 12, fontWeight: "400", color: Theme.textMuted },
   metaValue: { flex: 1, textAlign: "right", fontSize: 12, fontWeight: "500", color: Theme.textPrimaryDark },
@@ -2317,6 +2638,68 @@ const styles = StyleSheet.create({
     backgroundColor: Theme.cardWhite,
   },
   chipText: { fontSize: 11, fontWeight: "400", color: Theme.textSecondary },
+  customDaysRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    minHeight: 28,
+    paddingHorizontal: 8,
+    borderRadius: 6,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.border,
+    backgroundColor: Theme.cardWhite,
+  },
+  customDaysLabel: {
+    fontSize: 11,
+    fontWeight: "400",
+    color: Theme.textMuted,
+  },
+  customDaysInput: {
+    minWidth: 40,
+    minHeight: 24,
+    paddingVertical: 0,
+    paddingHorizontal: 4,
+    fontSize: 12,
+    fontWeight: "600",
+    color: Theme.textPrimaryDark,
+  },
+  rcmRow: {
+    marginTop: 8,
+    paddingHorizontal: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  rcmChip: {
+    minHeight: 24,
+    paddingHorizontal: 8,
+    borderRadius: 4,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.border,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: Theme.cardWhite,
+  },
+  rcmChipText: {
+    fontSize: 10,
+    fontWeight: "600",
+    letterSpacing: 0.3,
+    color: Theme.textSecondary,
+    textTransform: "uppercase",
+  },
+  rcmHint: {
+    fontSize: 10,
+    fontWeight: "400",
+    color: Theme.textMuted,
+  },
+  rcmBadge: {
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 0.6,
+    color: Theme.textSecondary,
+    textTransform: "uppercase",
+  },
   tableHead: {
     marginTop: 16,
     marginHorizontal: 16,
@@ -2348,11 +2731,33 @@ const styles = StyleSheet.create({
   td: { fontSize: 12, lineHeight: 16, fontWeight: "400", color: Theme.textPrimaryDark },
   tdRight: { width: "100%", textAlign: "right", fontVariant: ["tabular-nums"] },
   detail: { marginTop: 2, fontSize: 11, lineHeight: 14, fontWeight: "400", color: Theme.textMuted },
-  colNum: { width: 28 },
-  colDesc: { flex: 1, minWidth: 0 },
-  colQty: { width: 48, alignItems: "flex-end" },
-  colRate: { width: 84, alignItems: "flex-end" },
-  colAmt: { width: 96, alignItems: "flex-end" },
+  colNum: { width: 24 },
+  colDesc: { flex: 1.15, minWidth: 0 },
+  colParty: { flex: 0.85, minWidth: 72, maxWidth: 118 },
+  colQty: { width: 40, alignItems: "flex-end" },
+  colRate: { width: 76, alignItems: "flex-end" },
+  colAmt: { width: 88, alignItems: "flex-end" },
+  partyCell: {
+    fontSize: 11,
+    fontWeight: "400",
+    lineHeight: 14,
+    color: Theme.textPrimaryDark,
+  },
+  partyInput: {
+    minHeight: 32,
+    maxHeight: 56,
+    margin: 0,
+    paddingVertical: 2,
+    paddingHorizontal: 4,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.border,
+    borderRadius: 4,
+    fontSize: 11,
+    fontWeight: "400",
+    lineHeight: 14,
+    color: Theme.textPrimaryDark,
+    backgroundColor: Theme.cardWhite,
+  },
   colAction: { width: 64, alignItems: "flex-end", justifyContent: "center" },
   statusPill: {
     borderRadius: 999,

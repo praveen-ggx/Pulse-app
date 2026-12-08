@@ -17,7 +17,24 @@ export function displayOperationalField(value: string | null | undefined): strin
   return trimmed || "—";
 }
 
-/** Trip list secondary line: prefer LR, else serial trip number, never the internal id alone. */
+/**
+ * Invoice Book / PDF subtitle under the route: truck + load only.
+ * Never trip.notes (BISIM / lat-lng audit lines).
+ */
+export function invoiceTripVehicleLabel(trip: {
+  vehicle_number?: string | null;
+  load_type?: string | null;
+}): string {
+  const vehicle = (trip.vehicle_number ?? "").trim();
+  const load = (trip.load_type ?? "").trim();
+  if (vehicle && load) return `${vehicle} · ${load}`;
+  return vehicle || load;
+}
+
+/**
+ * LR No column value: prefer LR, else serial trip number, never the internal id alone.
+ * No "LR#" prefix — the column header already says LR No.
+ */
 export function tripListLrLabel(trip: {
   id?: string | null;
   lr_number?: string | null;
@@ -31,7 +48,7 @@ export function tripListLrLabel(trip: {
     (serial && serial !== id ? serial : "") ||
     lr ||
     serial;
-  return number ? `LR# ${number}` : "—";
+  return number || "—";
 }
 
 /** The row shows the serial trip number when no LR is stored. Search must find that label. */
@@ -39,10 +56,17 @@ export function invoiceTripSearchIncludesDisplayedNumber(
   trip: { id?: string | null; lr_number?: string | null; trip_number?: string | null },
   query: string,
 ): boolean {
-  const q = query.trim().toLowerCase();
-  if (!q) return false;
+  const raw = query.trim().toLowerCase();
+  if (!raw) return false;
+  // Users may still type "LR#" / "LR " even though the column no longer shows that prefix.
+  const q = raw.replace(/^lr[#:\s-]*/i, "").trim() || raw;
+  const label = tripListLrLabel(trip).toLowerCase();
   const serial = (trip.trip_number ?? "").trim().toLowerCase();
-  return tripListLrLabel(trip).toLowerCase().includes(q) || (serial.length > 0 && serial.includes(q));
+  return (
+    label.includes(q) ||
+    label.includes(raw) ||
+    (serial.length > 0 && (serial.includes(q) || serial.includes(raw)))
+  );
 }
 
 function compactSearchToken(value: string): string {

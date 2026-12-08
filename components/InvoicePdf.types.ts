@@ -16,6 +16,8 @@ export interface InvoicePdfItem {
   nested?: boolean;
   splitKind?: 'cn' | 'dn' | null;
   hsnSac?: string | null;
+  consignor?: string | null;
+  consignee?: string | null;
 }
 
 export interface InvoicePdfShipment {

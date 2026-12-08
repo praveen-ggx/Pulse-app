@@ -633,11 +633,13 @@ export default function InvoicePdfWeb({
             }}
           >
             <colgroup>
-              <col style={{ width: 40 }} />
+              <col style={{ width: 36 }} />
               <col />
-              <col style={{ width: 72 }} />
-              <col style={{ width: 104 }} />
-              <col style={{ width: 112 }} />
+              <col style={{ width: 96 }} />
+              <col style={{ width: 96 }} />
+              <col style={{ width: 64 }} />
+              <col style={{ width: 92 }} />
+              <col style={{ width: 100 }} />
             </colgroup>
             <thead>
               <tr>
@@ -645,6 +647,8 @@ export default function InvoicePdfWeb({
                   [
                     { label: '#', align: 'center' as const },
                     { label: 'Item & Description', align: 'left' as const },
+                    { label: 'Consignor', align: 'left' as const },
+                    { label: 'Consignee', align: 'left' as const },
                     { label: 'HSN/SAC', align: 'center' as const },
                     { label: 'Rate', align: 'right' as const },
                     { label: 'Amount', align: 'right' as const },
@@ -722,6 +726,32 @@ export default function InvoicePdfWeb({
                           {item.subtitle}
                         </div>
                       ) : null}
+                    </td>
+                    <td
+                      style={{
+                        fontSize: 11,
+                        padding: '12px 8px',
+                        borderBottom: rowBorder,
+                        color: ink,
+                        verticalAlign: 'top',
+                        lineHeight: 1.35,
+                        wordBreak: 'break-word',
+                      }}
+                    >
+                      {!isSplit && !isRevised ? item.consignor || '—' : ''}
+                    </td>
+                    <td
+                      style={{
+                        fontSize: 11,
+                        padding: '12px 8px',
+                        borderBottom: rowBorder,
+                        color: ink,
+                        verticalAlign: 'top',
+                        lineHeight: 1.35,
+                        wordBreak: 'break-word',
+                      }}
+                    >
+                      {!isSplit && !isRevised ? item.consignee || '—' : ''}
                     </td>
                     <td
                       style={{

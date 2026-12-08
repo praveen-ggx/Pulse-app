@@ -131,6 +131,8 @@ export async function saveInvoiceDraftOnce(
       const updated = await updateInvoiceDraft({
         orgId: args.orgId,
         draftId: plan.draftId,
+        clientId: args.clientId,
+        clientName: args.clientName,
         tripIds: args.tripIds,
         subtotal: args.subtotal,
         gstRate: args.gstRate,
@@ -141,6 +143,7 @@ export async function saveInvoiceDraftOnce(
         notes: args.notes,
         paymentTerms: args.paymentTerms,
         lineItems: args.lineItems ?? null,
+        invoiceSource: "trip",
       });
       if (updated.error) return { error: updated.error };
       return {
@@ -175,6 +178,8 @@ export type InvoiceDraftSaveSnapshot = {
 export async function updateInvoiceDraft(args: {
   orgId: string;
   draftId: string;
+  clientId?: string | null;
+  clientName?: string | null;
   invoiceDate?: string | null;
   dueDate?: string | null;
   paymentTerms?: string | null;
@@ -187,10 +192,13 @@ export async function updateInvoiceDraft(args: {
   igstAmount?: number;
   totalAmount?: number;
   lineItems?: import("@/features/invoicing/services/invoiceDocumentSnapshot.service").InvoiceLineSnapshot[] | null;
+  invoiceSource?: string | null;
 }): Promise<{ error: Error | null }> {
   try {
     guardInvoiceWrite();
     const patch: Record<string, unknown> = {};
+    if (args.clientId !== undefined) patch.client_id = args.clientId;
+    if (args.clientName !== undefined) patch.client_name = args.clientName;
     if (args.invoiceDate !== undefined) patch.invoice_date = args.invoiceDate;
     if (args.dueDate !== undefined) patch.due_date = args.dueDate;
     if (args.paymentTerms !== undefined) patch.payment_terms = args.paymentTerms;
@@ -203,14 +211,22 @@ export async function updateInvoiceDraft(args: {
     if (args.igstAmount !== undefined) patch.igst_amount = args.igstAmount;
     if (args.totalAmount !== undefined) patch.total_amount = args.totalAmount;
     if (args.lineItems !== undefined) patch.line_items = args.lineItems;
+    if (args.invoiceSource !== undefined) patch.invoice_source = args.invoiceSource;
     if (Object.keys(patch).length === 0) return { error: null };
-    const { error } = await supabase()
+    const { data, error } = await supabase()
       .from("invoices")
       .update(patch as never)
       .eq("org_id", args.orgId)
       .eq("id", args.draftId)
-      .eq("status", "draft");
+      .eq("status", "draft")
+      .select("id")
+      .maybeSingle();
     if (error) throw toAppError(error);
+    if (!data?.id) {
+      throw new Error(
+        "Draft was not updated. It may have been issued or cancelled — open Drafts and try again.",
+      );
+    }
     return { error: null };
   } catch (e) {
     return { error: toAppError(e) };

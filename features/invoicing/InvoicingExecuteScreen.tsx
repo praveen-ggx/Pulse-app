@@ -530,6 +530,7 @@ export function InvoicingExecuteScreen({
   const [manualDueDate, setManualDueDate] = useState("");
   const [manualPo, setManualPo] = useState("");
   const [manualTerms, setManualTerms] = useState("Net 30");
+  const [manualRcmInvoice, setManualRcmInvoice] = useState(false);
   const [manualDraftId, setManualDraftId] = useState<string | null>(null);
   const [manualBusy, setManualBusy] = useState<"draft" | "issue" | null>(null);
   const manualIssueKey = useRef(
@@ -652,7 +653,24 @@ export function InvoicingExecuteScreen({
   const [draftRestored, setDraftRestored] = useState(false);
   const [draftSavedAt, setDraftSavedAt] = useState<string | null>(null);
   const [editingClientId, setEditingClientId] = useState<string | null>(null);
+  const previousActiveClientRef = useRef<string | null>(null);
   const queryClient = useQueryClient();
+
+  // Trip search / leftover draft id must not stick when switching any client → client.
+  // First null→client assignment keeps draft-restored search; client→client clears it.
+  useEffect(() => {
+    const previous = previousActiveClientRef.current;
+    previousActiveClientRef.current = activeClient;
+    if (previous == null || previous === activeClient) return;
+    setSearchQuery("");
+    setAppliedSearch("");
+    setStartDate("");
+    setEndDate("");
+    setCompletionFilter("all");
+    setActiveDraftId(null);
+    setHeldInvoiceNumber(null);
+    setComposeMode("trips");
+  }, [activeClient]);
 
   const { width } = useWindowDimensions();
   /** Below this width: stacked mobile wizard (matches POD / preview column split). */
@@ -1796,6 +1814,7 @@ export function InvoicingExecuteScreen({
       await queryClient.invalidateQueries({ queryKey: queryKeys.invoicing.trips(invoiceOrgId) });
       await refetchDrafts();
       if (options?.openDrafts) {
+        setComposeMode("trips");
         setFinanceBook("book");
         setInvoiceSurface("drafts");
       }
@@ -1803,11 +1822,11 @@ export function InvoicingExecuteScreen({
         saved.reused ? "Draft already exists" : "Draft saved",
         saved.reused
           ? saved.draftNumber
-            ? `These trips stay on ${saved.draftNumber}. That draft was updated.`
-            : "These trips are already on a draft. That draft was updated."
+            ? `These trips stay on ${saved.draftNumber}. Open Drafts to issue.`
+            : "These trips are already on a draft. That draft was updated — open Drafts to issue."
           : saved.draftNumber
-            ? `${saved.draftNumber} is saved for ${activeClientLabel || "this client"}.`
-            : "The draft is saved. Open Drafts to continue.",
+            ? `${saved.draftNumber} is saved for ${activeClientLabel || "this client"}. Open it from Drafts to issue.`
+            : "The draft is saved. Open Drafts to issue.",
         { tone: "success" },
       );
     },
@@ -1829,6 +1848,16 @@ export function InvoicingExecuteScreen({
   );
 
   const selectClient = (clientKey: string) => {
+    if (clientKey !== activeClient) {
+      setSearchQuery("");
+      setAppliedSearch("");
+      setStartDate("");
+      setEndDate("");
+      setCompletionFilter("all");
+      setActiveDraftId(null);
+      setHeldInvoiceNumber(null);
+      setComposeMode("trips");
+    }
     setActiveClient(clientKey);
     setSelectedTripIds([]);
     setCreationStage("select");
@@ -2571,18 +2600,27 @@ export function InvoicingExecuteScreen({
   );
 
   if (mode === "create") {
+    const backToPendingBilling = () => {
+      router.replace(ROUTES.INVOICING_EXECUTE as never);
+    };
     return (
       <View
         style={[
           styles.root,
           styles.createPageRoot,
-          !inProductShell && { paddingTop: insets.top },
+          // Same top reserve as browse mode — without this, the desktop shell
+          // top nav covers "← Pending Billing" and the draft looks stuck.
+          inProductShell && layout.isDesktopWeb
+            ? { paddingTop: Layout.desktopTopNavOffset }
+            : !inProductShell
+              ? { paddingTop: insets.top }
+              : null,
         ]}
       >
         <View style={styles.createPageHeader}>
           <Pressable
             style={styles.createBackBtn}
-            onPress={() => router.replace(ROUTES.INVOICING_EXECUTE as never)}
+            onPress={backToPendingBilling}
             accessibilityRole="button"
             accessibilityLabel="Back to pending billing"
             hitSlop={Layout.touchTargetHitSlop}
@@ -2609,7 +2647,7 @@ export function InvoicingExecuteScreen({
             </Text>
             <Pressable
               style={styles.createEmptyBtn}
-              onPress={() => router.replace(ROUTES.INVOICING_EXECUTE as never)}
+              onPress={backToPendingBilling}
               accessibilityRole="button"
               accessibilityLabel="Back to pending billing"
             >
@@ -2624,6 +2662,7 @@ export function InvoicingExecuteScreen({
               }
             >
               <InvoicePreviewPanel
+                onClose={backToPendingBilling}
                 onPreview={handlePreview}
                 onIssue={handleIssueInvoice}
                 convertFirst
@@ -2989,6 +3028,8 @@ export function InvoicingExecuteScreen({
                   onPaymentTerms={setManualTerms}
                   onLines={setManualLines}
                   onLinesBuilt={setManualBuiltLines}
+                  rcmInvoice={manualRcmInvoice}
+                  onRcmInvoice={setManualRcmInvoice}
                 />
               ) : (
                 <View style={styles.tripSelectPane}>
@@ -3191,6 +3232,8 @@ export function InvoicingExecuteScreen({
                   convertIssues
                   externalDraft={manualDraftModel}
                   onPaymentTermsChange={setManualTerms}
+                  preferReverseCharge={manualRcmInvoice}
+                  onPreferReverseChargeChange={setManualRcmInvoice}
                   onConvertToInvoice={() => {
                     void persistManualInvoice("issue");
                   }}
@@ -3580,6 +3623,8 @@ export function InvoicingExecuteScreen({
                   onPaymentTerms={setManualTerms}
                   onLines={setManualLines}
                   onLinesBuilt={setManualBuiltLines}
+                  rcmInvoice={manualRcmInvoice}
+                  onRcmInvoice={setManualRcmInvoice}
                 />
                 <View style={{ flex: 1, minHeight: 360 }}>
                   <Suspense fallback={<CenteredLoadingView message="Opening invoice..." />}>
@@ -3605,6 +3650,8 @@ export function InvoicingExecuteScreen({
                       convertIssues
                       externalDraft={manualDraftModel}
                       onPaymentTermsChange={setManualTerms}
+                      preferReverseCharge={manualRcmInvoice}
+                      onPreferReverseChargeChange={setManualRcmInvoice}
                       onConvertToInvoice={() => {
                         void persistManualInvoice("issue");
                       }}
@@ -4820,12 +4867,6 @@ function TripListContent({
                   numberOfLines={2}
                 >
                   {trip.route}
-                </Text>
-                <Text
-                  style={[styles.tripDetails, compact && styles.tripMetaCompact]}
-                  numberOfLines={2}
-                >
-                  {trip.details || "Vehicle N/A"}
                 </Text>
               </View>
 

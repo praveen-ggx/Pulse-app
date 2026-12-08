@@ -15,6 +15,8 @@ describe("invoice draft persistence contract", () => {
     const src = readFileSync(join(__dirname, "../invoiceDraft.service.ts"), "utf8");
     expect(src).toContain("export async function updateInvoiceDraft");
     expect(src).toContain("payment_terms");
+    expect(src).toContain("client_id");
+    expect(src).toContain('.select("id")');
     expect(src).not.toContain("allocate_invoice_number");
   });
 

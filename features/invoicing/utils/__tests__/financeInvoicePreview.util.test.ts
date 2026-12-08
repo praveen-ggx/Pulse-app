@@ -346,6 +346,87 @@ describe("finance invoice preview wiring", () => {
     expect(invoicePreviewItemsFromDraft(model?.lines).count).toBe(1);
   });
 
+  it("parse + saved preview keep consignor/consignee on freight lines", () => {
+    const lines = parseSavedInvoiceLines([
+      {
+        description: "Base freight",
+        trip_ref: "AI634",
+        qty: 1,
+        rate: 40000,
+        taxable_value: 40000,
+        line_type: "freight",
+        consignor: "Epsilon",
+        consignee: "chennai",
+      },
+    ]);
+    expect(lines[0]?.consignor).toBe("Epsilon");
+    expect(lines[0]?.consignee).toBe("chennai");
+    const model = buildSavedInvoicePreviewModel({
+      issuer,
+      invoiceNumber: "GOG/2026-27/00009",
+      invoiceDate: "2026-12-08",
+      paymentTerms: "Net 30",
+      notes: null,
+      client: {
+        client_id: "eps",
+        legal_name: "Epsilon",
+        display_name: "Epsilon",
+        gstin: null,
+        pan: null,
+        billing_address: null,
+        state: null,
+        email: null,
+      },
+      lines,
+      subtotal: 40000,
+      gstRate: 0,
+      cgstAmount: 0,
+      sgstAmount: 0,
+      igstAmount: 0,
+      totalAmount: 40000,
+    });
+    expect(model?.lines[0]?.consignor).toBe("Epsilon");
+    expect(model?.lines[0]?.consignee).toBe("chennai");
+  });
+
+  it("saved freight without parties fills consignor from client", () => {
+    const lines = parseSavedInvoiceLines([
+      {
+        description: "Base freight",
+        trip_ref: "AI634",
+        qty: 1,
+        rate: 40000,
+        taxable_value: 40000,
+        line_type: "freight",
+      },
+    ]);
+    const model = buildSavedInvoicePreviewModel({
+      issuer,
+      invoiceNumber: "GOG/2026-27/00010",
+      invoiceDate: "2026-12-08",
+      paymentTerms: "Net 30",
+      notes: null,
+      client: {
+        client_id: "eps",
+        legal_name: "Epsilon",
+        display_name: "Epsilon",
+        gstin: null,
+        pan: null,
+        billing_address: null,
+        state: null,
+        email: null,
+      },
+      lines,
+      subtotal: 40000,
+      gstRate: 0,
+      cgstAmount: 0,
+      sgstAmount: 0,
+      igstAmount: 0,
+      totalAmount: 40000,
+    });
+    expect(model?.lines[0]?.consignor).toBe("Epsilon");
+  });
+
   it("preview kind is never silent blank when a draft exists", () => {
     expect(
       resolveFinancePreviewKind({

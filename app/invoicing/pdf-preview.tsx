@@ -40,6 +40,7 @@ import {
   clearManualInvoicePreview,
   peekManualInvoicePreview,
 } from '@/features/invoicing/utils/manualInvoicePreviewBridge.util';
+import { resolveInvoiceLineParties } from '@/features/invoicing/utils/invoiceLineParties.util';
 import {
   useTripFinanceAdjustmentsMap,
 } from '@/lib/queries/useTripFinanceAdjustmentsQuery';
@@ -435,16 +436,27 @@ export default function InvoicePdfPreviewScreen() {
           lines={invoiceLinesForNoteSplit(
             draftModel.lines,
             styleEditor.details.splitNotes !== false,
-          ).map((line, index) => ({
-            id: `${line.line_type}-${index}`,
-            description: line.description,
-            detail: freightLineDetail(line, draftModel.shipment.trips),
-            qty: String(line.qty),
-            rate: formatInr(line.rate),
-            amount: formatInr(line.taxable_value),
-          }))}
+          ).map((line, index) => {
+            const parties = resolveInvoiceLineParties(line, {
+              client: draftModel.client,
+              trips: draftModel.shipment.trips,
+              shipmentPickup: draftModel.shipment.pickup,
+              shipmentDelivery: draftModel.shipment.delivery,
+            });
+            return {
+              id: `${line.line_type}-${index}`,
+              description: line.description,
+              detail: freightLineDetail(line, draftModel.shipment.trips),
+              consignor: parties.consignor,
+              consignee: parties.consignee,
+              qty: String(line.qty),
+              rate: formatInr(line.rate),
+              amount: formatInr(line.taxable_value),
+            };
+          })}
           notes={draftModel.notes || notes}
           readOnly
+          toolbarLabel="Preview"
           totals={taxDisplay.rows}
           notice={taxDisplay.warning}
           totalValue={formatInr(payableAmount)}

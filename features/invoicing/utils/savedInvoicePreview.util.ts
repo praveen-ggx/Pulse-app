@@ -7,6 +7,7 @@ import type {
 } from "@/features/invoicing/services/invoicePreviewModel.service";
 import { buildShipmentView } from "@/features/invoicing/services/invoicePreviewModel.service";
 import type { InvoiceTaxResult } from "@/features/invoicing/services/invoiceTax.service";
+import { resolveInvoiceLineParties } from "@/features/invoicing/utils/invoiceLineParties.util";
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -52,6 +53,8 @@ export function parseSavedInvoiceLines(value: unknown): InvoiceLineSnapshot[] {
           : "goods",
       hsn_sac: str(row.hsn_sac),
       tax_rate: typeof row.tax_rate === "number" ? row.tax_rate : null,
+      consignor: str(row.consignor),
+      consignee: str(row.consignee),
     });
   }
   return lines;
@@ -104,18 +107,40 @@ export function buildSavedInvoicePreviewModel(input: {
       include_gst: taxCharged,
     },
   };
+  const shipment = buildShipmentView([]);
+  // Prefer stored party labels; if missing (older rows), fill from client for freight.
+  const lines = input.lines.map((line) => {
+    const parties = resolveInvoiceLineParties(line, {
+      client: input.client,
+      trips: shipment.trips,
+      shipmentPickup: shipment.pickup,
+      shipmentDelivery: shipment.delivery,
+    });
+    if (!parties.consignor && !parties.consignee) return line;
+    if (
+      (line.consignor ?? null) === (parties.consignor || null) &&
+      (line.consignee ?? null) === (parties.consignee || null)
+    ) {
+      return line;
+    }
+    return {
+      ...line,
+      consignor: parties.consignor || null,
+      consignee: parties.consignee || null,
+    };
+  });
   return {
     document_kind: input.documentKind ?? "issued",
     invoice_number_label: input.invoiceNumber.trim() || "INV",
     // Saved invoices are rebuilt from stored lines, not trips — shipment block is empty.
-    shipment: buildShipmentView([]),
+    shipment,
     preview_date: input.invoiceDate,
     indicative_due_date: input.dueDate ?? null,
     payment_terms: input.paymentTerms,
     notes: input.notes,
     issuer: input.issuer,
     client: input.client,
-    lines: input.lines,
+    lines,
     tax,
   };
 }

@@ -58,7 +58,10 @@ import {
   podExceptionCnDnDrafts,
   type PodCnDnDraft,
 } from "@/features/debit-control/utils/podExceptionCnDn.util";
-import { podDebitIdentified } from "@/features/debit-control/utils/podExceptionDebit.util";
+import {
+  deletePodExceptionCharge,
+  podDebitIdentified,
+} from "@/features/debit-control/utils/podExceptionDebit.util";
 import {
   alignPodSettlementLedger,
   podSettlementPayable,
@@ -2974,19 +2977,22 @@ function QuietAmountField({
   );
 }
 
-function exceptionPreviewRows(value: PodExceptionLogDraft): { label: string; detail: string }[] {
-  const rows: { label: string; detail: string }[] = [];
-  const push = (label: string, client: string, vendor: string) => {
+function exceptionPreviewRows(
+  value: PodExceptionLogDraft,
+): { kind: ExceptionKind; label: string; detail: string }[] {
+  const rows: { kind: ExceptionKind; label: string; detail: string }[] = [];
+  const push = (kind: ExceptionKind, label: string, client: string, vendor: string) => {
     const detail = partyAmountDetail(client, vendor);
-    if (detail) rows.push({ label, detail });
+    if (detail) rows.push({ kind, label, detail });
   };
-  push("Loading", value.loading, value.loadingVendor);
-  push("Unloading", value.unloading, value.unloadingVendor);
-  push("Detention charges (Halting)", value.halting, value.haltingVendor);
-  push("Damages", value.damage, value.damageVendor);
-  push("Missing", value.productMissing, value.productMissingVendor);
+  push("loading", "Loading", value.loading, value.loadingVendor);
+  push("unloading", "Unloading", value.unloading, value.unloadingVendor);
+  push("halting", "Detention charges (Halting)", value.halting, value.haltingVendor);
+  push("damage", "Damages", value.damage, value.damageVendor);
+  push("productMissing", "Missing", value.productMissing, value.productMissingVendor);
   if (amountEntered(value.delay) || amountEntered(value.delayVendor) || value.actualDeliveryDate.trim()) {
     rows.push({
+      kind: "late",
       label: "Late delivery",
       detail: [
         value.actualDeliveryDate ? formatPodDate(value.actualDeliveryDate) : null,
@@ -3067,6 +3073,9 @@ function PodExceptionLogCard({
   const [confirmTitle, setConfirmTitle] = useState("");
   const [confirmMessage, setConfirmMessage] = useState("");
   const [readyDraft, setReadyDraft] = useState<PodExceptionLogDraft | null>(null);
+  const [deleteRow, setDeleteRow] = useState<{ kind: ExceptionKind; label: string; detail: string } | null>(
+    null,
+  );
 
   const commitDraft = (next: PodExceptionLogDraft, close: boolean) => {
     onChange(next);
@@ -3185,6 +3194,18 @@ function PodExceptionLogCard({
             <View key={row.label} style={styles.exPreviewRow}>
               <Text style={styles.exPreviewLabel}>{row.label}</Text>
               <Text style={styles.exPreviewValue}>{row.detail}</Text>
+              {canManage ? (
+                <Pressable
+                  onPress={() => setDeleteRow(row)}
+                  disabled={saving}
+                  style={styles.exDeleteBtn}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Delete ${row.label}`}
+                  hitSlop={6}
+                >
+                  <Feather name="trash-2" size={14} color={Theme.textSecondary} />
+                </Pressable>
+              ) : null}
             </View>
           ))}
         </View>
@@ -3346,6 +3367,26 @@ function PodExceptionLogCard({
           setConfirmMode(null);
           if (!next || !mode) return;
           commitDraft(next, mode === "save");
+        }}
+      />
+      <ThemedConfirmModal
+        visible={deleteRow != null}
+        variant="warning"
+        title="Delete this charge?"
+        message={
+          deleteRow
+            ? `${deleteRow.label} · ${deleteRow.detail}\nIt is removed from this POD straight away.`
+            : ""
+        }
+        confirmText="Delete"
+        confirmVariant="destructive"
+        onCancel={() => setDeleteRow(null)}
+        onRequestClose={() => setDeleteRow(null)}
+        onConfirm={() => {
+          const row = deleteRow;
+          setDeleteRow(null);
+          if (!row || saving) return;
+          commitDraft(deletePodExceptionCharge(value, row.kind === "late" ? "delay" : row.kind), false);
         }}
       />
     </View>
@@ -4207,6 +4248,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     gap: 8,
+  },
+  exDeleteBtn: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
+    marginVertical: -12,
   },
   exPreviewValue: {
     fontSize: 13,

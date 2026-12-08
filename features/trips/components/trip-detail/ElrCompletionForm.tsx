@@ -663,21 +663,32 @@ function EwayBillList({
         </View>
       ))}
       {rows.length <= ELR_MAX_EXTRA_ENTRIES ? (
-        <AddEntryButton label="Add e-way bill" onPress={() => onChange([...rows, ""])} />
+        <AddEntryButton variant="link" label="Add e-way bill" onPress={() => onChange([...rows, ""])} />
       ) : null}
     </View>
   );
 }
 
-function AddEntryButton({ label, onPress }: { label: string; onPress: () => void }) {
+/** Small add control. `link` is a plain text link (used inside a document); default is a compact pill. */
+function AddEntryButton({
+  label,
+  onPress,
+  variant = "pill",
+}: {
+  label: string;
+  onPress: () => void;
+  variant?: "pill" | "link";
+}) {
+  const link = variant === "link";
   return (
     <TouchableOpacity
       onPress={onPress}
-      style={styles.addEntry}
+      style={link ? styles.addLink : styles.addEntry}
+      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
       accessibilityRole="button"
       accessibilityLabel={label}
     >
-      <FontAwesome name="plus" size={11} color={Theme.primary} />
+      <FontAwesome name="plus" size={9} color={Theme.primary} />
       <Text style={styles.addEntryText}>{label}</Text>
     </TouchableOpacity>
   );
@@ -1136,18 +1147,26 @@ const styles = StyleSheet.create({
   entryRemoveText: { fontSize: 11, fontWeight: "600", color: Theme.negative },
   addEntry: {
     marginTop: 12,
-    minHeight: 36,
+    minHeight: 28,
     alignSelf: "flex-start",
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 12,
+    gap: 5,
+    paddingHorizontal: 10,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: Theme.primary,
-    backgroundColor: Theme.screenBackground,
+    borderColor: Theme.borderLight,
+    backgroundColor: Theme.surface,
   },
-  addEntryText: { fontSize: 12, fontWeight: "600", color: Theme.primary },
+  addLink: {
+    marginTop: 2,
+    minHeight: 22,
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  addEntryText: { fontSize: 11, fontWeight: "600", color: Theme.primary },
   note: { marginTop: 3, minHeight: 13, fontSize: 10, lineHeight: 13, color: Theme.textMuted },
   error: { marginTop: 3, minHeight: 13, fontSize: 10, lineHeight: 13, color: Theme.negative },
   choices: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 2 },

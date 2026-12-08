@@ -15,3 +15,6 @@
 ## E-LR: several e-way bills per document (Nihas review, 8 Dec)
 - Each document now has "+ Add e-way bill" (up to 10 per document). The first e-way box stays optional. Any box added after it must hold 12 digits or be removed. Duplicates across the whole E-LR are flagged.
 - The E-LR prints one line per document listing its e-way bills ("E-way bills 2: 222…, 333…").
+
+## E-LR form: smaller add buttons (Nihas review, 8 Dec)
+- "+ Add e-way bill" is now a small text link inside each document. "+ Add document" is a compact pill. Both keep a larger invisible tap area for mobile.

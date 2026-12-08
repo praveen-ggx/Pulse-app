@@ -106,12 +106,6 @@ export function ElrCompletionForm({
         i === index ? { ...document, ...patch } : document,
       ),
     });
-  const updateExtraEway = (index: number, value: string) =>
-    set({
-      extraEwayBillNumbers: draft.extraEwayBillNumbers.map((current, i) =>
-        i === index ? value.replace(/\D/g, "").slice(0, 12) : current,
-      ),
-    });
 
   if (!visible) return null;
 
@@ -425,6 +419,16 @@ export function ElrCompletionForm({
               error={problem("sourceDocumentDate")}
             />
           </View>
+          <Field
+            label="E-way bill number"
+            optional
+            value={draft.ewayBillNumber}
+            onChangeText={(ewayBillNumber) =>
+              set({ ewayBillNumber: ewayBillNumber.replace(/\D/g, "").slice(0, 12) })
+            }
+            keyboardType="number-pad"
+            error={draft.ewayBillNumber.trim() ? issueFor("ewayBillNumber")?.message : undefined}
+          />
           {draft.extraSourceDocuments.map((document, index) => {
             const field = `extraSourceDocuments.${index}`;
             const typeError = showErrors
@@ -474,12 +478,24 @@ export function ElrCompletionForm({
                     error={problemAt(`${field}.date`, document.date)}
                   />
                 </View>
+                <Field
+                  label="E-way bill number"
+                  optional
+                  value={document.ewayBillNumber}
+                  onChangeText={(value) =>
+                    updateExtraDocument(index, {
+                      ewayBillNumber: value.replace(/\D/g, "").slice(0, 12),
+                    })
+                  }
+                  keyboardType="number-pad"
+                  error={problemAt(`${field}.ewayBillNumber`, document.ewayBillNumber)}
+                />
               </View>
             );
           })}
           {draft.extraSourceDocuments.length < ELR_MAX_EXTRA_ENTRIES ? (
             <AddEntryButton
-              label="Add invoice"
+              label="Add document"
               onPress={() =>
                 set({
                   extraSourceDocuments: [
@@ -487,45 +503,6 @@ export function ElrCompletionForm({
                     emptyElrDraftSourceDocument(),
                   ],
                 })
-              }
-            />
-          ) : null}
-        </Section>
-        <Section title="E-way bills" fill={wide}>
-          <Field
-            label={draft.extraEwayBillNumbers.length > 0 ? "E-way bill 1 number" : "E-way bill number"}
-            optional
-            value={draft.ewayBillNumber}
-            onChangeText={(ewayBillNumber) =>
-              set({ ewayBillNumber: ewayBillNumber.replace(/\D/g, "").slice(0, 12) })
-            }
-            keyboardType="number-pad"
-            error={draft.ewayBillNumber.trim() ? issueFor("ewayBillNumber")?.message : undefined}
-          />
-          {draft.extraEwayBillNumbers.map((value, index) => (
-            <View key={`extraEwayBillNumbers.${index}`} style={styles.entry}>
-              <EntryHeader
-                title={`E-way bill ${index + 2}`}
-                onRemove={() =>
-                  set({
-                    extraEwayBillNumbers: draft.extraEwayBillNumbers.filter((_, i) => i !== index),
-                  })
-                }
-              />
-              <Field
-                label="E-way bill number"
-                value={value}
-                onChangeText={(next) => updateExtraEway(index, next)}
-                keyboardType="number-pad"
-                error={problemAt(`extraEwayBillNumbers.${index}`, value)}
-              />
-            </View>
-          ))}
-          {draft.extraEwayBillNumbers.length < ELR_MAX_EXTRA_ENTRIES ? (
-            <AddEntryButton
-              label="Add e-way bill"
-              onPress={() =>
-                set({ extraEwayBillNumbers: [...draft.extraEwayBillNumbers, ""] })
               }
             />
           ) : null}

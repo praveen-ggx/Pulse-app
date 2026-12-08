@@ -7,3 +7,7 @@
 - Invoices and e-way bills: "+ Add invoice" and "+ Add e-way bill" in the E-LR form (up to 10 each). Each added invoice needs a type, number and date, and each added e-way bill needs 12 digits. Duplicates are flagged. All of them print on the preview and PDF. A single-invoice E-LR looks the same as before.
 - Logo: the issuing organisation's workspace logo prints at the top of the E-LR (preview and saved PDF). If there is no logo, or it can't be downloaded within 8 s, the E-LR is still made without one.
 - No migration. The E-LR snapshot JSON only gains optional fields, so old receipts still read.
+
+## E-LR: e-way bill belongs to each document (Nihas review, 8 Dec)
+- Before: e-way bills were a separate list, not tied to an invoice.
+- Now: every document block (type, number, date) has its own optional e-way bill field. The separate E-way bills section is gone, and the button is "+ Add document". The E-LR labels e-way bills by document number ("E-way bill 2" = Document 2). Duplicate e-way bills across documents are flagged.

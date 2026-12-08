@@ -52,38 +52,37 @@ describe("E-LR draft storage", () => {
   });
 });
 
-describe("E-LR draft storage — added invoices and e-way bills", () => {
-  it("restores added rows and cleans bad values", () => {
+describe("E-LR draft storage — added documents", () => {
+  it("restores added documents with their e-way bills and cleans bad values", () => {
     const parsed = parseElrDraft(
       JSON.stringify({
         extraSourceDocuments: [
-          { type: "tax_invoice", number: "INV-2", date: "01/12/2026" },
-          { type: "bogus", number: 7, date: null },
+          { type: "tax_invoice", number: "INV-2", date: "01/12/2026", ewayBillNumber: "222222222222" },
+          { type: "bogus", number: 7, date: null, ewayBillNumber: 5 },
           "junk",
         ],
-        extraEwayBillNumbers: ["222222222222", 5, "333"],
         freight: "15000",
       }),
     );
     expect(parsed?.extraSourceDocuments).toEqual([
-      { type: "tax_invoice", number: "INV-2", date: "01/12/2026" },
-      { type: "", number: "", date: "" },
+      { type: "tax_invoice", number: "INV-2", date: "01/12/2026", ewayBillNumber: "222222222222" },
+      { type: "", number: "", date: "", ewayBillNumber: "" },
     ]);
-    expect(parsed?.extraEwayBillNumbers).toEqual(["222222222222", "333"]);
     expect(parsed).not.toHaveProperty("freight");
   });
 
-  it("opens drafts saved before this change with empty lists", () => {
+  it("opens drafts saved before this change with an empty list", () => {
     const parsed = parseElrDraft(JSON.stringify({ ewayBillNumber: "111111111111" }));
     expect(parsed?.extraSourceDocuments).toEqual([]);
-    expect(parsed?.extraEwayBillNumbers).toEqual([]);
     expect(parsed?.ewayBillNumber).toBe("111111111111");
   });
 
-  it("caps added rows at the limit", () => {
+  it("caps added documents at the limit", () => {
     const parsed = parseElrDraft(
-      JSON.stringify({ extraEwayBillNumbers: Array.from({ length: 20 }, () => "222222222222") }),
+      JSON.stringify({
+        extraSourceDocuments: Array.from({ length: 20 }, () => ({ type: "tax_invoice", number: "X", date: "" })),
+      }),
     );
-    expect(parsed?.extraEwayBillNumbers).toHaveLength(9);
+    expect(parsed?.extraSourceDocuments).toHaveLength(9);
   });
 });

@@ -37,13 +37,15 @@ export type ElrDraftSourceDocument = {
   type: ElrSourceDocumentType;
   number: string;
   date: string;
+  /** Optional, 12 digits. */
+  ewayBillNumber: string;
 };
 
-/** Up to 10 invoices and 10 e-way bills per receipt (first + 9 more). */
+/** Up to 10 documents per receipt (first + 9 more), each with its own optional e-way bill. */
 export const ELR_MAX_EXTRA_ENTRIES = 9;
 
 export function emptyElrDraftSourceDocument(): ElrDraftSourceDocument {
-  return { type: "", number: "", date: "" };
+  return { type: "", number: "", date: "", ewayBillNumber: "" };
 }
 
 export type ElrCompletionDraft = {
@@ -81,11 +83,10 @@ export type ElrCompletionDraft = {
   sourceDocumentNumber: string;
   sourceDocumentDate: string;
   goodsValue: string;
+  /** E-way bill of document 1. */
   ewayBillNumber: string;
-  /** Invoices / challans after the first one. */
+  /** Documents after the first one, each with its own e-way bill. */
   extraSourceDocuments: ElrDraftSourceDocument[];
-  /** E-way bills after the first one. */
-  extraEwayBillNumbers: string[];
   orderReference: string;
   driverName: string;
   driverLicense: string;
@@ -134,7 +135,6 @@ export function emptyElrCompletionDraft(): ElrCompletionDraft {
     goodsValue: "",
     ewayBillNumber: "",
     extraSourceDocuments: [],
-    extraEwayBillNumbers: [],
     orderReference: "",
     driverName: "",
     driverLicense: "",
@@ -491,12 +491,13 @@ export function validateElrCompletion(draft: ElrCompletionDraft): ElrFieldIssue[
     issues.push({ field: "ewayBillNumber", label: "E-way bill number", message: "Use 12 digits" });
   }
   const ewayNumbers = new Set<string>(eway ? [eway] : []);
-  draft.extraEwayBillNumbers.forEach((value, index) => {
-    const number = value.trim();
-    const field = `extraEwayBillNumbers.${index}`;
-    const label = `E-way bill ${index + 2} number`;
+  draft.extraSourceDocuments.forEach((document, index) => {
+    const number = document.ewayBillNumber.trim();
+    if (!number) return;
+    const field = `extraSourceDocuments.${index}.ewayBillNumber`;
+    const label = `Document ${index + 2} e-way bill number`;
     if (!/^\d{12}$/.test(number)) {
-      issues.push({ field, label, message: number ? "Use 12 digits" : "Enter 12 digits or remove" });
+      issues.push({ field, label, message: "Use 12 digits" });
     } else if (ewayNumbers.has(number)) {
       issues.push({ field, label, message: "Already added" });
     } else {
@@ -560,6 +561,7 @@ export function buildCompletedElrSnapshot(input: {
     type: document.type as Exclude<ElrSourceDocumentType, "">,
     number: document.number.trim(),
     date: canonicalDate(document.date.trim()) ?? document.date.trim(),
+    ...(document.ewayBillNumber.trim() ? { ewayBillNumber: document.ewayBillNumber.trim() } : {}),
   }));
   const weightTons = draft.weightUnit === "tons" ? weight : weight / 1000;
   const snapshot: ElrSnapshot = {
@@ -626,14 +628,11 @@ export function buildCompletedElrSnapshot(input: {
     },
   };
   const orderReference = draft.orderReference.trim();
-  const ewayNumbers = [draft.ewayBillNumber, ...draft.extraEwayBillNumbers]
-    .map((value) => value.trim())
-    .filter(Boolean);
-  if (orderReference || ewayNumbers.length > 0) {
+  const eway = draft.ewayBillNumber.trim();
+  if (orderReference || eway) {
     snapshot.references = {
       ...(orderReference ? { orderNumber: orderReference } : {}),
-      ...(ewayNumbers.length > 0 ? { ewayBillNumber: ewayNumbers[0] } : {}),
-      ...(ewayNumbers.length > 1 ? { additionalEwayBillNumbers: ewayNumbers.slice(1) } : {}),
+      ...(eway ? { ewayBillNumber: eway } : {}),
     };
   }
   const license = draft.driverLicense.trim();
@@ -768,10 +767,8 @@ export function mergeStoredElrIntoDraft(
       type: document.type,
       number: document.number,
       date: document.date,
+      ewayBillNumber: document.ewayBillNumber ?? "",
     }));
-  }
-  if (next.extraEwayBillNumbers.length === 0 && snapshot.references?.additionalEwayBillNumbers?.length) {
-    next.extraEwayBillNumbers = [...snapshot.references.additionalEwayBillNumbers];
   }
   next.driverName = use(next.driverName, snapshot.driver?.name);
   next.driverLicense = use(next.driverLicense, snapshot.driver?.license);

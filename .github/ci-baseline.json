@@ -1,5 +1,5 @@
 {
-  "lint": 98,
+  "lint": 96,
   "typecheck": 338,
   "cycles": 98,
   "lib-files": 178

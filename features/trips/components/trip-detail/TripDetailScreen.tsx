@@ -57,6 +57,7 @@ import {
   readVaultPickerAsset,
 } from "@/features/trips/components/trip-detail/vaultPickerFile.util";
 import type { ElrTripSource } from "@/features/trips/services/elrSnapshot.util";
+import { resolveOrgLogoPublicUrl } from "@/lib/avatarUpload";
 import { SimCompletionTimeField } from "@/features/trips/components/trip-detail/SimCompletionTimeField";
 import {
   simulateGroundOpsPickupStatus,
@@ -6875,6 +6876,7 @@ export default function TripDetailScreen({
                   organizationId: trip.organization_id,
                   viewerOrganizationId: currentOrganization?.id ?? null,
                   transporterName: currentOrganization?.name ?? null,
+                  transporterLogoUrl: resolveOrgLogoPublicUrl(currentOrganization?.logo_url),
                   clientName: trip.client_name,
                   clientId: trip.client_id,
                   vehicleId: trip.vehicle_id ?? trip.owner_vehicle_id,
@@ -6887,8 +6889,6 @@ export default function TripDetailScreen({
                   pickupDate: trip.pickup_date,
                   loadType: trip.load_type,
                   loadTons: trip.load_tons,
-                  freight: trip.client_price,
-                  freightBasis: trip.sale_rate_basis,
                   indentId: trip.indent_reference_code ?? trip.indent_id,
                   indentRecordId: trip.indent_id,
                   tripStatus: trip.status,
@@ -7019,6 +7019,7 @@ export default function TripDetailScreen({
                   organizationId: trip.organization_id,
                   viewerOrganizationId: currentOrganization?.id ?? null,
                   transporterName: currentOrganization?.name ?? null,
+                  transporterLogoUrl: resolveOrgLogoPublicUrl(currentOrganization?.logo_url),
                   clientName: trip.client_name,
                   clientId: trip.client_id,
                   vehicleId: trip.vehicle_id ?? trip.owner_vehicle_id,
@@ -7031,8 +7032,6 @@ export default function TripDetailScreen({
                   pickupDate: trip.pickup_date,
                   loadType: trip.load_type,
                   loadTons: trip.load_tons,
-                  freight: trip.client_price,
-                  freightBasis: trip.sale_rate_basis,
                   indentId: trip.indent_reference_code ?? trip.indent_id,
                   indentRecordId: trip.indent_id,
                   tripStatus: trip.status,
@@ -10262,6 +10261,7 @@ export default function TripDetailScreen({
                 viewerOrganizationId: currentOrganization?.id ?? null,
                 transporterName:
                   currentOrganization?.name ?? detail.trip.organization_name ?? null,
+                transporterLogoUrl: resolveOrgLogoPublicUrl(currentOrganization?.logo_url),
                 clientName: detail.displayClientName ?? detail.trip.client_name,
                 clientId: detail.trip.client_id,
                 vehicleId: detail.trip.vehicle_id ?? detail.trip.owner_vehicle_id,
@@ -10273,7 +10273,6 @@ export default function TripDetailScreen({
                 pickupDate: detail.trip.pickup_date,
                 loadType: detail.trip.load_type,
                 loadTons: detail.trip.load_tons,
-                freight: detail.trip.client_price,
                 indentId: detail.trip.indent_reference_code ?? detail.trip.indent_id,
                 indentRecordId: detail.trip.indent_id,
                 tripStatus: detail.trip.status,

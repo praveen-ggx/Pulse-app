@@ -165,10 +165,16 @@ export function invalidateHardCopyPodCachesForTrips(
  * it re-reads all of them; patch just this trip's POD record into it instead
  * (as a local POD write does). Other Compliance views still refetch. If the
  * POD read fails, fall back to refetching the pipeline.
+ *
+ * `catalogPatched`: the realtime handler already merged this trip's new POD
+ * columns into the Compliance trip catalog. Refetching it would re-download the
+ * whole catalog (7 keyset pages for ~1,700 trips) on every open screen for one
+ * changed row (prod 3 Dec 15:04 IST: 6 screens at once), so it is skipped.
  */
 export async function refreshCompliancePodForTrip(
   queryClient: QueryClient,
   tripId: string,
+  options: { catalogPatched?: boolean } = {},
 ): Promise<void> {
   const id = tripId.trim();
   if (!id) return;
@@ -178,7 +184,11 @@ export async function refreshCompliancePodForTrip(
   // After the publish: setQueriesData would otherwise clear these invalidations.
   void queryClient.invalidateQueries({
     queryKey: ["q", "tripCompliance"],
-    predicate: (query) => !patched || query.queryKey[2] !== "pipeline",
+    predicate: (query) => {
+      if (patched && query.queryKey[2] === "pipeline") return false;
+      if (options.catalogPatched === true && query.queryKey[2] === "catalog") return false;
+      return true;
+    },
   });
 }
 

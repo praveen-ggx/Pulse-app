@@ -5,6 +5,7 @@
  */
 import { getTripLedgerEmbed, toLedgerRow, type LedgerRow } from '@/features/finance/services/finance.service';
 import { refreshCompliancePodForTrip } from '@/lib/queries/invalidateHardCopyPodCaches';
+import { POD_COLUMNS } from '@/lib/queries/tripRealtimeChange';
 import { invalidateComplianceSettlementCaches } from '@/lib/queries/syncFinanceComplianceCaches';
 import { queryKeys } from '@/lib/queryKeys';
 import {
@@ -60,6 +61,31 @@ export function useRealtimeTransactionsInvalidation(organizationId: string | nul
       },
     );
   }, [organizationId, qc]);
+}
+
+/**
+ * POD-only check: true when the Compliance trip catalog is idle and already
+ * holds this trip with every incoming POD value (patchCompleteHistoryFromRealtime
+ * merged them), so refetching the whole catalog would add nothing for POD.
+ * False — keep the refetch — when the catalog is mid-download (its result,
+ * read before this change, would overwrite the patched row), the trip is not
+ * in it, the event was skipped as older, or a POD column is missing from the
+ * payload (cannot confirm).
+ */
+export function compliancePodRowMatches(
+  qc: QueryClient,
+  orgId: string,
+  tripId: string,
+  incoming: Record<string, unknown>,
+): boolean {
+  const catalogKey = queryKeys.trips.compliance(orgId);
+  if (qc.isFetching({ queryKey: catalogKey, exact: true }) > 0) return false;
+  const rows = qc.getQueryData<Array<Record<string, unknown>>>(catalogKey);
+  const row = rows?.find((r) => r?.id === tripId);
+  if (!row) return false;
+  return POD_COLUMNS.every(
+    (field) => field in incoming && (row[field] ?? null) === (incoming[field] ?? null),
+  );
 }
 
 function readCachedTripRow(
@@ -146,15 +172,13 @@ export function applyTripRealtimeEvent(
       },
     );
     patchCompleteHistoryFromRealtime(qc, organizationId, tripId, newRow);
-    const podChanged =
-      fieldChanged('pod_received_at') ||
-      fieldChanged('pod_hard_copy_courier') ||
-      fieldChanged('pod_hard_copy_awb_number') ||
-      fieldChanged('pod_hard_copy_received_by');
+    const podChanged = POD_COLUMNS.some(fieldChanged);
     if (podChanged) {
       qc.invalidateQueries({ queryKey: queryKeys.trips.hardCopyPod(tripId) });
       qc.invalidateQueries({ queryKey: queryKeys.trips.timeline(tripId) });
-      void refreshCompliancePodForTrip(qc, tripId);
+      void refreshCompliancePodForTrip(qc, tripId, {
+        catalogPatched: compliancePodRowMatches(qc, organizationId, tripId, newRow),
+      });
       qc.invalidateQueries({ queryKey: ["q", "invoicing"] });
       qc.invalidateQueries({ queryKey: ["q", "log-pods"] });
     }

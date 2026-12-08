@@ -51,7 +51,11 @@ jest.mock("@/features/tripCompliance/services/compliancePipelineSync.service", (
   };
 });
 
-import { useComplianceTripsQuery } from "@/features/tripCompliance/hooks/useComplianceTripsQuery";
+import {
+  isFullLoadInFlight,
+  resetComplianceLoadStateForTests,
+  useComplianceTripsQuery,
+} from "@/features/tripCompliance/hooks/useComplianceTripsQuery";
 import type { ComplianceTripInputs } from "@/features/tripCompliance/tripCompliance.types";
 import type { TripRow } from "@/features/trips/services/trips.service";
 import { queryKeys } from "@/lib/queryKeys";
@@ -340,6 +344,164 @@ describe("catalog change while the tail loads", () => {
     expect(new Set(loaded).size).toBe(loaded.length);
     expect(loaded).not.toContain("t50"); // left the pipeline while the tail ran
     expect(loaded).toContain("t99");
+  });
+});
+
+describe("a background invalidation during the first load (prod 3 Dec 15:04)", () => {
+  const fullCalls = () => mockLoad.mock.calls.filter((call) => (call[2] as { full: boolean }).full === true);
+  const incrementalCalls = () =>
+    mockLoad.mock.calls.filter((call) => (call[2] as { full: boolean }).full === false);
+
+  it("does not restart the full read; refetches once, incrementally, after the tail lands", async () => {
+    resetComplianceLoadStateForTests();
+    const held = holdTails();
+    const { qc, hook } = setup("org-inflight", trips(100));
+    await waitFor(() => expect(held).toHaveLength(1));
+    expect(fullCalls()).toHaveLength(2); // head + tail
+    expect(isFullLoadInFlight("org-inflight:user-1")).toBe(true);
+
+    // Realtime POD / settlement change on another screen invalidates the pipeline.
+    await act(async () => {
+      await qc.invalidateQueries({ queryKey: queryKeys.tripCompliance.pipeline("org-inflight") });
+    });
+    expect(fullCalls()).toHaveLength(2); // no second head, no second tail
+    expect(held).toHaveLength(1);
+    expect(hook.result.current.summaries).toHaveLength(HEAD); // painted head kept
+
+    await act(async () => held[0].d.resolve(inputsFor(held[0].trips)));
+    await waitFor(() => expect(hook.result.current.summaries).toHaveLength(100));
+    await waitFor(() => expect(incrementalCalls()).toHaveLength(1));
+    expect(fullCalls()).toHaveLength(2);
+    expect(isFullLoadInFlight("org-inflight:user-1")).toBe(false);
+    // The incremental read starts from the complete cache, not from the head.
+    const previous = incrementalCalls()[0][0] as ComplianceTripInputs[];
+    expect(previous).toHaveLength(100);
+  });
+
+  it("without an invalidation, finishing the tail does not trigger an extra read", async () => {
+    resetComplianceLoadStateForTests();
+    const held = holdTails();
+    const { hook } = setup("org-quiet", trips(100));
+    await waitFor(() => expect(held).toHaveLength(1));
+    await act(async () => held[0].d.resolve(inputsFor(held[0].trips)));
+    await waitFor(() => expect(hook.result.current.summaries).toHaveLength(100));
+    expect(incrementalCalls()).toHaveLength(0);
+    expect(mockLoad).toHaveBeenCalledTimes(2);
+  });
+
+  it("a failed tail clears the in-flight mark so later refetches are not swallowed", async () => {
+    resetComplianceLoadStateForTests();
+    const held = holdTails();
+    const { hook } = setup("org-inflight-fail", trips(100));
+    await waitFor(() => expect(held).toHaveLength(1));
+    await act(async () => held[0].d.reject(new Error("boom")));
+    await waitFor(() => expect(hook.result.current.pipelineLoadFailed).toBe(true));
+    expect(isFullLoadInFlight("org-inflight-fail:user-1")).toBe(false);
+  });
+
+  it("an invalidation while the first page is loading (cached rows shown) shares that read", async () => {
+    resetComplianceLoadStateForTests();
+    const heads: Array<ReturnType<typeof deferred<ComplianceTripInputs[]>>> = [];
+    const held: Array<{ trips: TripRow[]; d: ReturnType<typeof deferred<ComplianceTripInputs[]>> }> = [];
+    mockLoad.mockImplementation(async (_previous: unknown, list: TripRow[]) => {
+      const d = deferred<ComplianceTripInputs[]>();
+      if (list.length === HEAD) heads.push(d);
+      else held.push({ trips: list, d });
+      return d.promise;
+    });
+    // Rows from the persisted cache are on screen, as in prod: react-query then
+    // hands an invalidation to the query fn instead of folding it into the first fetch.
+    const { qc, hook } = setup("org-headphase", trips(100), (client) =>
+      client.setQueryData(queryKeys.tripCompliance.pipeline("org-headphase"), inputsFor(trips(5), "cached"), {
+        updatedAt: Date.now() - 10 * 60_000, // older than staleTime, like a cache restored on reload
+      }),
+    );
+    await waitFor(() => expect(heads).toHaveLength(1));
+    expect(isFullLoadInFlight("org-headphase:user-1")).toBe(true);
+    await act(async () => {
+      void qc.invalidateQueries({ queryKey: queryKeys.tripCompliance.pipeline("org-headphase") });
+    });
+    expect(heads).toHaveLength(1); // the refetch reused the in-flight first page
+    await act(async () => heads[0].resolve(inputsFor(trips(HEAD))));
+    await waitFor(() => expect(hook.result.current.summaries).toHaveLength(HEAD));
+    await waitFor(() => expect(held).toHaveLength(1));
+    await act(async () => held[0].d.resolve(inputsFor(held[0].trips)));
+    await waitFor(() => expect(hook.result.current.summaries).toHaveLength(100));
+    // The swallowed refetch replays once, incrementally.
+    await waitFor(() => expect(incrementalCalls()).toHaveLength(1));
+    expect(fullCalls()).toHaveLength(2);
+  });
+
+  it("a header Refresh during the load still restarts it, and the old tail leaves no mark behind", async () => {
+    resetComplianceLoadStateForTests();
+    const held = holdTails();
+    const { hook } = setup("org-explicit", trips(100));
+    await waitFor(() => expect(held).toHaveLength(1));
+    await act(async () => {
+      void hook.result.current.refetch();
+    });
+    await waitFor(() => expect(held).toHaveLength(2)); // explicit refresh started its own tail
+    await act(async () => held[0].d.resolve(inputsFor(held[0].trips, "old"))); // stale tail
+    expect(isFullLoadInFlight("org-explicit:user-1")).toBe(true); // the new run still owns the mark
+    await act(async () => held[1].d.resolve(inputsFor(held[1].trips, "new")));
+    await waitFor(() => expect(hook.result.current.summaries).toHaveLength(100));
+    expect(isFullLoadInFlight("org-explicit:user-1")).toBe(false);
+  });
+
+  it("a refetch swallowed before a failed tail is replayed after a successful Retry", async () => {
+    resetComplianceLoadStateForTests();
+    const held = holdTails();
+    const { qc, hook } = setup("org-fail-replay", trips(100));
+    await waitFor(() => expect(held).toHaveLength(1));
+    await act(async () => {
+      await qc.invalidateQueries({ queryKey: queryKeys.tripCompliance.pipeline("org-fail-replay") });
+    });
+    await act(async () => held[0].d.reject(new Error("boom")));
+    await waitFor(() => expect(hook.result.current.pipelineLoadFailed).toBe(true));
+    expect(incrementalCalls()).toHaveLength(0);
+    let retry!: Promise<void>;
+    await act(async () => {
+      retry = hook.result.current.retryTail();
+    });
+    await waitFor(() => expect(held).toHaveLength(2));
+    await act(async () => {
+      held[1].d.resolve(inputsFor(held[1].trips));
+      await retry;
+    });
+    await waitFor(() => expect(hook.result.current.summaries).toHaveLength(100));
+    await waitFor(() => expect(incrementalCalls()).toHaveLength(1));
+  });
+
+  it("after a failed load, a realtime invalidation waits for Retry instead of starting another full read", async () => {
+    resetComplianceLoadStateForTests();
+    const held = holdTails();
+    const { qc, hook } = setup("org-fail-hold", trips(100));
+    await waitFor(() => expect(held).toHaveLength(1));
+    await act(async () => held[0].d.reject(new Error("statement timeout")));
+    await waitFor(() => expect(hook.result.current.pipelineLoadFailed).toBe(true));
+    const before = mockLoad.mock.calls.length;
+    await act(async () => {
+      await qc.invalidateQueries({ queryKey: queryKeys.tripCompliance.pipeline("org-fail-hold") });
+    });
+    expect(mockLoad.mock.calls.length).toBe(before); // no new read against a struggling DB
+    expect(hook.result.current.summaries).toHaveLength(HEAD); // painted rows kept
+
+    // The header Refresh still forces a full read.
+    await act(async () => {
+      void hook.result.current.refetch();
+    });
+    await waitFor(() => expect(fullCalls().length).toBeGreaterThan(2));
+    // Let the refresh's own tail start and finish inside this test: left pending,
+    // its timer fired during the next test (after mockLoad was reset) and failed there.
+    await waitFor(() => expect(held).toHaveLength(2));
+    await act(async () => held[1].d.resolve(inputsFor(held[1].trips)));
+    await waitFor(() => expect(hook.result.current.summaries).toHaveLength(100));
+  });
+
+  it("an in-flight mark older than the stale window is ignored", () => {
+    resetComplianceLoadStateForTests();
+    expect(isFullLoadInFlight("nobody:none")).toBe(false);
+    expect(isFullLoadInFlight("org-inflight:user-1", Date.now() + 3 * 60_000)).toBe(false);
   });
 });
 

@@ -20,8 +20,8 @@ export type ElrSourceDocument = {
   type: "tax_invoice" | "bill_of_supply" | "delivery_challan" | "other";
   number: string;
   date: string;
-  /** E-way bill for this document. Only on added documents; the first one uses `references.ewayBillNumber`. */
-  ewayBillNumber?: string;
+  /** E-way bills for this document. Only on added documents; document 1 uses `references`. */
+  ewayBillNumbers?: string[];
 };
 
 export type ElrSnapshot = {
@@ -65,8 +65,10 @@ export type ElrSnapshot = {
   };
   references?: {
     orderNumber?: string;
-    /** E-way bill of the first document. Added documents carry their own. */
+    /** First e-way bill of document 1. Added documents carry their own. */
     ewayBillNumber?: string;
+    /** More e-way bills of document 1. */
+    additionalEwayBillNumbers?: string[];
   };
   trip: {
     tripId: string;
@@ -389,17 +391,24 @@ export function elrSourceDocuments(snapshot: Pick<ElrSnapshot, "commercial">): E
   ];
 }
 
+/** E-way bills grouped by document: index 0 is document 1. */
+export function elrEwayBillsByDocument(
+  snapshot: Pick<ElrSnapshot, "references" | "commercial">,
+): string[][] {
+  const first = snapshot.references?.ewayBillNumber;
+  return [
+    [...(first ? [first] : []), ...(snapshot.references?.additionalEwayBillNumbers ?? [])],
+    ...(snapshot.commercial?.additionalSourceDocuments ?? []).map((document) => [
+      ...(document.ewayBillNumbers ?? []),
+    ]),
+  ];
+}
+
 /** All e-way bill numbers on the receipt, in document order. */
 export function elrEwayBillNumbers(
   snapshot: Pick<ElrSnapshot, "references" | "commercial">,
 ): string[] {
-  const first = snapshot.references?.ewayBillNumber;
-  return [
-    ...(first ? [first] : []),
-    ...(snapshot.commercial?.additionalSourceDocuments ?? [])
-      .map((document) => document.ewayBillNumber ?? "")
-      .filter(Boolean),
-  ];
+  return elrEwayBillsByDocument(snapshot).flat();
 }
 
 function formatPartyAddress(party: ElrParty): string {

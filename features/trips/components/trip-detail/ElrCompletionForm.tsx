@@ -419,15 +419,18 @@ export function ElrCompletionForm({
               error={problem("sourceDocumentDate")}
             />
           </View>
-          <Field
-            label="E-way bill number"
-            optional
-            value={draft.ewayBillNumber}
-            onChangeText={(ewayBillNumber) =>
-              set({ ewayBillNumber: ewayBillNumber.replace(/\D/g, "").slice(0, 12) })
+          <EwayBillList
+            values={[draft.ewayBillNumber, ...draft.extraEwayBillNumbers]}
+            onChange={(next) =>
+              set({ ewayBillNumber: next[0] ?? "", extraEwayBillNumbers: next.slice(1) })
             }
-            keyboardType="number-pad"
-            error={draft.ewayBillNumber.trim() ? issueFor("ewayBillNumber")?.message : undefined}
+            errorFor={(index, value) =>
+              index === 0
+                ? value.trim()
+                  ? issueFor("ewayBillNumber")?.message
+                  : undefined
+                : problemAt(`extraEwayBillNumbers.${index - 1}`, value)
+            }
           />
           {draft.extraSourceDocuments.map((document, index) => {
             const field = `extraSourceDocuments.${index}`;
@@ -478,17 +481,10 @@ export function ElrCompletionForm({
                     error={problemAt(`${field}.date`, document.date)}
                   />
                 </View>
-                <Field
-                  label="E-way bill number"
-                  optional
-                  value={document.ewayBillNumber}
-                  onChangeText={(value) =>
-                    updateExtraDocument(index, {
-                      ewayBillNumber: value.replace(/\D/g, "").slice(0, 12),
-                    })
-                  }
-                  keyboardType="number-pad"
-                  error={problemAt(`${field}.ewayBillNumber`, document.ewayBillNumber)}
+                <EwayBillList
+                  values={document.ewayBillNumbers}
+                  onChange={(ewayBillNumbers) => updateExtraDocument(index, { ewayBillNumbers })}
+                  errorFor={(row, value) => problemAt(`${field}.ewayBillNumbers.${row}`, value)}
                 />
               </View>
             );
@@ -623,6 +619,52 @@ function EntryHeader({ title, onRemove }: { title: string; onRemove: () => void 
       >
         <Text style={styles.entryRemoveText}>Remove</Text>
       </TouchableOpacity>
+    </View>
+  );
+}
+
+/** E-way bills of one document. The first box is optional; added boxes must be filled or removed. */
+function EwayBillList({
+  values,
+  onChange,
+  errorFor,
+}: {
+  values: string[];
+  onChange: (next: string[]) => void;
+  errorFor: (index: number, value: string) => string | undefined;
+}) {
+  const rows = values.length > 0 ? values : [""];
+  const update = (index: number, value: string) =>
+    onChange(rows.map((current, i) => (i === index ? value.replace(/\D/g, "").slice(0, 12) : current)));
+  return (
+    <View>
+      {rows.map((value, index) => (
+        <View key={`eway-${index}`} style={styles.ewayRow}>
+          <Field
+            label={index === 0 ? "E-way bill number" : `E-way bill ${index + 1}`}
+            share
+            optional={index === 0}
+            value={value}
+            onChangeText={(next) => update(index, next)}
+            keyboardType="number-pad"
+            error={errorFor(index, value)}
+          />
+          {index > 0 ? (
+            <TouchableOpacity
+              onPress={() => onChange(rows.filter((_, i) => i !== index))}
+              style={styles.ewayRemove}
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+              accessibilityRole="button"
+              accessibilityLabel={`Remove e-way bill ${index + 1}`}
+            >
+              <Text style={styles.entryRemoveText}>Remove</Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
+      ))}
+      {rows.length <= ELR_MAX_EXTRA_ENTRIES ? (
+        <AddEntryButton label="Add e-way bill" onPress={() => onChange([...rows, ""])} />
+      ) : null}
     </View>
   );
 }
@@ -1089,6 +1131,8 @@ const styles = StyleSheet.create({
   },
   entryTitle: { fontSize: 11, fontWeight: "600", color: Theme.textPrimaryDark, marginTop: 6 },
   entryRemove: { minHeight: 32, justifyContent: "center", paddingHorizontal: 4 },
+  ewayRow: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
+  ewayRemove: { marginTop: 24, minHeight: 34, justifyContent: "center", paddingHorizontal: 4 },
   entryRemoveText: { fontSize: 11, fontWeight: "600", color: Theme.negative },
   addEntry: {
     marginTop: 12,

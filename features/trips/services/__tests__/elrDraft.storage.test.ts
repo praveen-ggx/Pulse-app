@@ -57,23 +57,26 @@ describe("E-LR draft storage — added documents", () => {
     const parsed = parseElrDraft(
       JSON.stringify({
         extraSourceDocuments: [
-          { type: "tax_invoice", number: "INV-2", date: "01/12/2026", ewayBillNumber: "222222222222" },
-          { type: "bogus", number: 7, date: null, ewayBillNumber: 5 },
+          { type: "tax_invoice", number: "INV-2", date: "01/12/2026", ewayBillNumbers: ["222222222222", 5, "333"] },
+          { type: "bogus", number: 7, date: null, ewayBillNumbers: "x" },
           "junk",
         ],
+        extraEwayBillNumbers: ["111111111112", 9],
         freight: "15000",
       }),
     );
     expect(parsed?.extraSourceDocuments).toEqual([
-      { type: "tax_invoice", number: "INV-2", date: "01/12/2026", ewayBillNumber: "222222222222" },
-      { type: "", number: "", date: "", ewayBillNumber: "" },
+      { type: "tax_invoice", number: "INV-2", date: "01/12/2026", ewayBillNumbers: ["222222222222", "333"] },
+      { type: "", number: "", date: "", ewayBillNumbers: [] },
     ]);
+    expect(parsed?.extraEwayBillNumbers).toEqual(["111111111112"]);
     expect(parsed).not.toHaveProperty("freight");
   });
 
   it("opens drafts saved before this change with an empty list", () => {
     const parsed = parseElrDraft(JSON.stringify({ ewayBillNumber: "111111111111" }));
     expect(parsed?.extraSourceDocuments).toEqual([]);
+    expect(parsed?.extraEwayBillNumbers).toEqual([]);
     expect(parsed?.ewayBillNumber).toBe("111111111111");
   });
 

@@ -1,3 +1,9 @@
 # nihas-V1.0.111
 
 - Round started from V1 378a45a9d.
+
+## E-LR: remove client rate, add more invoices / e-way bills, print org logo (Asik, Slack 8 Dec)
+- Client rate: the E-LR no longer takes the trip's client price. The Freight field is gone from the form, and Freight/Basis are no longer printed on the preview or PDF. Older receipts that stored freight no longer show it when re-opened. Their saved PDF files are unchanged.
+- Invoices and e-way bills: "+ Add invoice" and "+ Add e-way bill" in the E-LR form (up to 10 each). Each added invoice needs a type, number and date, and each added e-way bill needs 12 digits. Duplicates are flagged. All of them print on the preview and PDF. A single-invoice E-LR looks the same as before.
+- Logo: the issuing organisation's workspace logo prints at the top of the E-LR (preview and saved PDF). If there is no logo, or it can't be downloaded within 8 s, the E-LR is still made without one.
+- No migration. The E-LR snapshot JSON only gains optional fields, so old receipts still read.

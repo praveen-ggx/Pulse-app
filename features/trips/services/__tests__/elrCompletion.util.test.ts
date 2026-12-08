@@ -287,7 +287,6 @@ describe("E-LR completion", () => {
     expect(labels({ ...draft, hsn: "12" })).toContain("HSN code");
     expect(labels({ ...draft, hsn: "8471" })).not.toContain("HSN code");
     expect(labels({ ...draft, ewayBillNumber: "123" })).toContain("E-way bill number");
-    expect(labels({ ...draft, freight: "0" })).toContain("Freight");
     expect(labels({ ...draft, sourceDocumentDate: "28/09/2026" })).not.toContain(
       "Source document date",
     );
@@ -382,5 +381,145 @@ describe("E-LR completion", () => {
     expect(validateElrCompletion({ ...partial, quantity: "4" }).map((issue) => issue.field)).not.toContain(
       "quantity",
     );
+  });
+});
+
+describe("E-LR client rate", () => {
+  it("never takes the client rate into the form, the snapshot, the preview or the PDF", () => {
+    const withRate = { ...source, freight: 15000, freightBasis: "fixed" } as ElrTripSource;
+    expect("freight" in draftFromTripSource(withRate)).toBe(false);
+    const built = buildCompletedElrSnapshot({ source: withRate, draft: completeDraft() });
+    expect(built.ok).toBe(true);
+    if (!built.ok) return;
+    expect(JSON.stringify(built.snapshot)).not.toContain("15000");
+    expect(JSON.stringify(built.snapshot)).not.toContain("freight");
+  });
+
+  it("hides freight stored on older receipts", () => {
+    const built = buildCompletedElrSnapshot({ source, draft: completeDraft() });
+    if (!built.ok) throw new Error("expected snapshot");
+    const legacy = {
+      ...built.snapshot,
+      commercial: { ...built.snapshot.commercial, freight: 98765, freightBasis: "per_trip" },
+    } as typeof built.snapshot;
+    const html = buildElrPreviewHtml(legacy);
+    expect(html).not.toContain("Freight");
+    expect(html).not.toContain("98,765");
+    expect(html).not.toContain("per_trip");
+    const pdf = Buffer.from(generateElrPdfBytes(legacy)).toString("latin1");
+    expect(pdf).not.toContain("98,765");
+    expect(elrDocumentLines(legacy).join("\n")).not.toContain("98765");
+  });
+});
+
+describe("E-LR multiple invoices and e-way bills", () => {
+  const multi = (): ElrCompletionDraft => ({
+    ...completeDraft(),
+    ewayBillNumber: "111111111111",
+    extraSourceDocuments: [
+      { type: "delivery_challan", number: "DC-7", date: "01/12/2026" },
+      { type: "tax_invoice", number: "INV-20", date: "2026-12-02" },
+    ],
+    extraEwayBillNumbers: ["222222222222", "333333333333"],
+  });
+
+  it("stores every invoice and e-way bill in order and prints them all", () => {
+    const built = buildCompletedElrSnapshot({ source, draft: multi() });
+    expect(built.ok).toBe(true);
+    if (!built.ok) return;
+    expect(built.snapshot.commercial?.sourceDocument?.number).toBe("INV-19");
+    expect(built.snapshot.commercial?.additionalSourceDocuments).toEqual([
+      { type: "delivery_challan", number: "DC-7", date: "2026-12-01" },
+      { type: "tax_invoice", number: "INV-20", date: "2026-12-02" },
+    ]);
+    expect(built.snapshot.references?.ewayBillNumber).toBe("111111111111");
+    expect(built.snapshot.references?.additionalEwayBillNumbers).toEqual([
+      "222222222222",
+      "333333333333",
+    ]);
+    const html = buildElrPreviewHtml(built.snapshot);
+    for (const value of ["INV-19", "DC-7", "INV-20", "Document 3", "111111111111", "333333333333", "E-way bill 3"]) {
+      expect(html).toContain(value);
+    }
+    const pdf = Buffer.from(generateElrPdfBytes(built.snapshot)).toString("latin1");
+    expect(pdf).toContain("DC-7");
+    expect(pdf).toContain("333333333333");
+    const lines = elrDocumentLines(built.snapshot).join("\n");
+    expect(lines).toContain("INV-20");
+    expect(lines).toContain("222222222222");
+    expect(readStoredElrSnapshot(serializeElrDocumentNumber(built.snapshot))).toEqual(built.snapshot);
+  });
+
+  it("checks added rows the same way as the first one", () => {
+    const issues = (draft: ElrCompletionDraft) => validateElrCompletion(draft);
+    expect(issues(multi())).toHaveLength(0);
+    const blank = { ...completeDraft(), extraSourceDocuments: [{ type: "" as const, number: "", date: "" }] };
+    expect(issues(blank).map((issue) => issue.label)).toEqual([
+      "Source document 2 type",
+      "Source document 2 number",
+      "Source document 2 date",
+    ]);
+    const dupDoc = {
+      ...completeDraft(),
+      extraSourceDocuments: [{ type: "tax_invoice" as const, number: "inv-19", date: "2026-12-01" }],
+    };
+    expect(issues(dupDoc).map((issue) => issue.message)).toEqual(["Already added"]);
+    expect(issues({ ...completeDraft(), extraEwayBillNumbers: [""] })[0]?.label).toBe("E-way bill 2 number");
+    expect(issues({ ...completeDraft(), extraEwayBillNumbers: ["123"] })[0]?.message).toBe("Use 12 digits");
+    expect(
+      issues({ ...multi(), extraEwayBillNumbers: ["111111111111"] }).map((issue) => issue.message),
+    ).toEqual(["Already added"]);
+    const notBuilt = buildCompletedElrSnapshot({ source, draft: blank });
+    expect(notBuilt.ok).toBe(false);
+  });
+
+  it("moves e-way bills up when the first one is left empty", () => {
+    const built = buildCompletedElrSnapshot({
+      source,
+      draft: { ...completeDraft(), ewayBillNumber: "", extraEwayBillNumbers: ["444444444444"] },
+    });
+    if (!built.ok) throw new Error("expected snapshot");
+    expect(built.snapshot.references?.ewayBillNumber).toBe("444444444444");
+    expect(built.snapshot.references?.additionalEwayBillNumbers).toBeUndefined();
+  });
+
+  it("brings added rows back when an unfinished receipt is edited", () => {
+    const built = buildCompletedElrSnapshot({ source, draft: multi() });
+    if (!built.ok) throw new Error("expected snapshot");
+    const merged = mergeStoredElrIntoDraft(draftFromTripSource(source), built.snapshot);
+    expect(merged.extraSourceDocuments.map((document) => document.number)).toEqual(["DC-7", "INV-20"]);
+    expect(merged.extraEwayBillNumbers).toEqual(["222222222222", "333333333333"]);
+  });
+
+  it("keeps a single-invoice receipt looking the same as before", () => {
+    const built = buildCompletedElrSnapshot({ source, draft: { ...completeDraft(), ewayBillNumber: "111111111111" } });
+    if (!built.ok) throw new Error("expected snapshot");
+    expect(built.snapshot.commercial).not.toHaveProperty("additionalSourceDocuments");
+    expect(built.snapshot.references).not.toHaveProperty("additionalEwayBillNumbers");
+    const html = buildElrPreviewHtml(built.snapshot);
+    expect(html).toContain(">Document<");
+    expect(html).toContain(">E-way bill<");
+  });
+});
+
+describe("E-LR organisation logo", () => {
+  it("keeps the issuing organisation's logo on the snapshot and shows it in the preview", () => {
+    const built = buildCompletedElrSnapshot({
+      source: { ...source, transporterLogoUrl: "https://x.supabase.co/storage/v1/object/public/org-assets/org-logos/a.jpg" },
+      draft: completeDraft(),
+    });
+    if (!built.ok) throw new Error("expected snapshot");
+    expect(built.snapshot.transporter.logoUrl).toContain("org-logos/a.jpg");
+    const html = buildElrPreviewHtml(built.snapshot);
+    expect(html).toContain('<img class="logo" src="https://x.supabase.co/storage/v1/object/public/org-assets/org-logos/a.jpg"');
+  });
+
+  it("shows no logo when the organisation has none or the URL is not http(s)", () => {
+    const none = buildCompletedElrSnapshot({ source, draft: completeDraft() });
+    if (!none.ok) throw new Error("expected snapshot");
+    expect(none.snapshot.transporter).not.toHaveProperty("logoUrl");
+    expect(buildElrPreviewHtml(none.snapshot)).not.toContain("<img");
+    const bad = { ...none.snapshot, transporter: { ...none.snapshot.transporter, logoUrl: "javascript:alert(1)" } };
+    expect(buildElrPreviewHtml(bad)).not.toContain("<img");
   });
 });

@@ -51,3 +51,39 @@ describe("E-LR draft storage", () => {
     await expect(readElrDraft("trip-9")).resolves.toBeNull();
   });
 });
+
+describe("E-LR draft storage — added invoices and e-way bills", () => {
+  it("restores added rows and cleans bad values", () => {
+    const parsed = parseElrDraft(
+      JSON.stringify({
+        extraSourceDocuments: [
+          { type: "tax_invoice", number: "INV-2", date: "01/12/2026" },
+          { type: "bogus", number: 7, date: null },
+          "junk",
+        ],
+        extraEwayBillNumbers: ["222222222222", 5, "333"],
+        freight: "15000",
+      }),
+    );
+    expect(parsed?.extraSourceDocuments).toEqual([
+      { type: "tax_invoice", number: "INV-2", date: "01/12/2026" },
+      { type: "", number: "", date: "" },
+    ]);
+    expect(parsed?.extraEwayBillNumbers).toEqual(["222222222222", "333"]);
+    expect(parsed).not.toHaveProperty("freight");
+  });
+
+  it("opens drafts saved before this change with empty lists", () => {
+    const parsed = parseElrDraft(JSON.stringify({ ewayBillNumber: "111111111111" }));
+    expect(parsed?.extraSourceDocuments).toEqual([]);
+    expect(parsed?.extraEwayBillNumbers).toEqual([]);
+    expect(parsed?.ewayBillNumber).toBe("111111111111");
+  });
+
+  it("caps added rows at the limit", () => {
+    const parsed = parseElrDraft(
+      JSON.stringify({ extraEwayBillNumbers: Array.from({ length: 20 }, () => "222222222222") }),
+    );
+    expect(parsed?.extraEwayBillNumbers).toHaveLength(9);
+  });
+});

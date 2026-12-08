@@ -3,10 +3,26 @@ import "@/features/trips/utils/latin1TextDecoder.util";
 
 import { jsPDF } from "jspdf";
 
-import type { ElrSnapshot } from "@/features/trips/services/elrSnapshot.util";
+import {
+  elrEwayBillNumbers,
+  elrSourceDocuments,
+  type ElrSnapshot,
+} from "@/features/trips/services/elrSnapshot.util";
 
 export type ElrPreviewRow = { label: string; value: string };
 export type ElrPreviewBlock = { title: string; rows: ElrPreviewRow[] };
+
+/** Organisation logo, already downloaded, ready to draw into the PDF. */
+export type ElrLogoImage = {
+  dataUrl: string;
+  format: "PNG" | "JPEG";
+  width: number;
+  height: number;
+};
+
+const DOCUMENTS_BLOCK = "Documents";
+const LOGO_MAX_W = 110;
+const LOGO_H = 36;
 
 const INK = "#0f172a";
 const MUTED = "#64748b";
@@ -34,7 +50,7 @@ function formatTripDate(value: string): string {
   });
 }
 
-function formatFreight(amount: number): string {
+function formatAmount(amount: number): string {
   return `₹${amount.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 }
 
@@ -77,6 +93,7 @@ function partyRows(
 /** Shared layout for the on-screen preview and the PDF. Omits empty fields. */
 export function elrPreviewModel(snapshot: ElrSnapshot): {
   company: string;
+  logoUrl?: string;
   lrNumber: string;
   dateLabel: string;
   blocks: ElrPreviewBlock[];
@@ -129,32 +146,22 @@ export function elrPreviewModel(snapshot: ElrSnapshot): {
   if (snapshot.cargo?.hsn) goods.push({ label: "HSN", value: snapshot.cargo.hsn });
   if (goods.length > 0) blocks.push({ title: "Goods", rows: goods });
 
+  // Client rate (freight) is never printed, including on older receipts that stored it.
   const commercial: ElrPreviewRow[] = [];
-  if (snapshot.commercial?.sourceDocument) {
+  const documents = elrSourceDocuments(snapshot);
+  documents.forEach((document, index) => {
     commercial.push({
-      label: "Document",
-      value: `${snapshot.commercial.sourceDocument.number} · ${formatTripDate(snapshot.commercial.sourceDocument.date)}`,
+      label: documents.length > 1 ? `Document ${index + 1}` : "Document",
+      value: `${document.number} · ${formatTripDate(document.date)}`,
     });
-  }
+  });
   if (snapshot.commercial?.goodsValue != null) {
     commercial.push({
       label: "Goods value",
-      value: formatFreight(snapshot.commercial.goodsValue),
+      value: formatAmount(snapshot.commercial.goodsValue),
     });
   }
-  if (snapshot.commercial?.freight != null) {
-    commercial.push({
-      label: "Freight",
-      value: formatFreight(snapshot.commercial.freight),
-    });
-  }
-  if (snapshot.commercial?.freightBasis) {
-    commercial.push({
-      label: "Basis",
-      value: snapshot.commercial.freightBasis,
-    });
-  }
-  if (commercial.length > 0) blocks.push({ title: "Freight", rows: commercial });
+  if (commercial.length > 0) blocks.push({ title: DOCUMENTS_BLOCK, rows: commercial });
 
   const reference: ElrPreviewRow[] = [
     { label: "Trip", value: snapshot.trip.tripNumber },
@@ -165,17 +172,28 @@ export function elrPreviewModel(snapshot: ElrSnapshot): {
   if (snapshot.references?.orderNumber) {
     reference.push({ label: "Order", value: snapshot.references.orderNumber });
   }
-  if (snapshot.references?.ewayBillNumber) {
-    reference.push({ label: "E-way bill", value: snapshot.references.ewayBillNumber });
-  }
+  const ewayBills = elrEwayBillNumbers(snapshot);
+  ewayBills.forEach((eway, index) => {
+    reference.push({
+      label: ewayBills.length > 1 ? `E-way bill ${index + 1}` : "E-way bill",
+      value: eway,
+    });
+  });
   blocks.push({ title: "Trip reference", rows: reference });
 
+  const logoUrl = safeLogoUrl(snapshot.transporter.logoUrl);
   return {
     company: snapshot.transporter.name,
+    ...(logoUrl ? { logoUrl } : {}),
     lrNumber: snapshot.lrNumber,
     dateLabel: formatTripDate(snapshot.trip.tripDate),
     blocks,
   };
+}
+
+function safeLogoUrl(value: string | null | undefined): string | undefined {
+  const url = (value ?? "").trim();
+  return /^https?:\/\//i.test(url) ? url : undefined;
 }
 
 function rowsHtml(rows: ElrPreviewRow[]): string {
@@ -236,6 +254,20 @@ const ELR_SHEET_CSS = `
       justify-content: space-between;
       align-items: flex-start;
       gap: 24px;
+    }
+    .elr-sheet .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+    .elr-sheet .logo {
+      display: block;
+      height: ${LOGO_H}px;
+      width: auto;
+      max-width: ${LOGO_MAX_W}px;
+      object-fit: contain;
+      flex: 0 0 auto;
     }
     .elr-sheet .kicker {
       margin: 0 0 6px;
@@ -320,6 +352,7 @@ const ELR_SHEET_CSS = `
     .elr-sheet .band.metrics > div { padding: 0 16px; }
     .elr-sheet .band.metrics > div:first-child { padding-left: 0; }
     .elr-sheet .band.metrics > div:last-child { padding-right: 0; }
+    .elr-sheet .band.metrics > div:nth-child(3n + 1) { padding-left: 0; border-left: 0; }
     .elr-sheet .place { font-size: 13px; font-weight: 600; line-height: 1.4; }
     .elr-sheet footer {
       display: grid;
@@ -351,14 +384,20 @@ const ELR_SHEET_CSS = `
 function elrSheetArticle(snapshot: ElrSnapshot): { title: string; article: string } {
   const model = elrPreviewModel(snapshot);
   const byTitle = new Map(model.blocks.map((block) => [block.title, block]));
-  const freight = byTitle.get("Freight");
+  const documents = byTitle.get(DOCUMENTS_BLOCK);
   const reference = byTitle.get("Trip reference");
+  const logo = model.logoUrl
+    ? `<img class="logo" src="${escapeHtml(model.logoUrl)}" alt="" crossorigin="anonymous" />`
+    : "";
   const article = `
   <article class="elr-sheet sheet doc">
     <header>
-      <div>
-        <p class="kicker">ELECTRONIC LORRY RECEIPT</p>
-        <h1>${escapeHtml(model.company)}</h1>
+      <div class="brand">
+        ${logo}
+        <div>
+          <p class="kicker">ELECTRONIC LORRY RECEIPT</p>
+          <h1>${escapeHtml(model.company)}</h1>
+        </div>
       </div>
       <div class="meta">
         <div class="lr">${escapeHtml(model.lrNumber)}</div>
@@ -369,7 +408,7 @@ function elrSheetArticle(snapshot: ElrSnapshot): { title: string; article: strin
     ${splitCols(sectionHtml(byTitle.get("Consignor")), sectionHtml(byTitle.get("Consignee")))}
     ${bandHtml(byTitle.get("Route")?.rows)}
     ${splitCols(sectionHtml(byTitle.get("Transport")), sectionHtml(byTitle.get("Goods")))}
-    ${bandHtml(freight?.rows, freight && freight.rows.length >= 3 ? "metrics" : "")}
+    ${bandHtml(documents?.rows, documents && documents.rows.length >= 3 ? "metrics" : "")}
     ${
       reference
         ? `<footer>${reference.rows
@@ -433,20 +472,25 @@ export async function renderElrPreviewToPdfBlob(html: string): Promise<Blob> {
       scale: 2,
       backgroundColor: "#ffffff",
       windowWidth: 720,
+      useCORS: true,
     });
     const { jsPDF } = await import("jspdf");
     const pdf = new jsPDF({ unit: "pt", format: "a4", compress: true });
     const pageWidth = pdf.internal.pageSize.getWidth();
     const margin = 36;
-    const drawWidth = pageWidth - margin * 2;
-    const drawHeight = (canvas.height * drawWidth) / canvas.width;
+    const maxWidth = pageWidth - margin * 2;
+    const maxHeight = pdf.internal.pageSize.getHeight() - margin * 2;
+    const fullHeight = (canvas.height * maxWidth) / canvas.width;
+    // A long receipt (many invoices / e-way bills) shrinks to fit instead of stretching.
+    const scale = Math.min(1, maxHeight / fullHeight);
+    const drawWidth = maxWidth * scale;
     pdf.addImage(
       canvas.toDataURL("image/png"),
       "PNG",
-      margin,
+      margin + (maxWidth - drawWidth) / 2,
       margin,
       drawWidth,
-      Math.min(drawHeight, pdf.internal.pageSize.getHeight() - margin * 2),
+      fullHeight * scale,
     );
     return pdf.output("blob");
   } finally {
@@ -462,7 +506,12 @@ function drawPairs(
   rows: ElrPreviewRow[],
 ): number {
   const labelW = 104;
+  const pageBottom = (doc.internal?.pageSize?.getHeight?.() ?? 842) - 40;
   for (const row of rows) {
+    if (y > pageBottom) {
+      doc.addPage();
+      y = 50;
+    }
     doc.setFont("helvetica", "normal");
     doc.setFontSize(9);
     doc.setTextColor(100, 116, 139);
@@ -491,8 +540,33 @@ function drawSection(
   return drawPairs(doc, x, y + 14, width, block.rows);
 }
 
+/** Reads a downloaded PNG/JPEG as a logo. Other formats return null (no logo is drawn). */
+export function elrLogoImageFromDataUrl(dataUrl: string | null | undefined): ElrLogoImage | null {
+  const raw = (dataUrl ?? "").trim();
+  const comma = raw.indexOf(",");
+  if (!raw.startsWith("data:") || comma === -1) return null;
+  const base64 = raw.slice(comma + 1);
+  const format = base64.startsWith("iVBORw0KGgo")
+    ? "PNG"
+    : base64.startsWith("/9j/")
+      ? "JPEG"
+      : null;
+  if (!format) return null;
+  const normalized = `data:image/${format === "PNG" ? "png" : "jpeg"};base64,${base64}`;
+  try {
+    const props = new jsPDF().getImageProperties(normalized);
+    if (!(props.width > 0 && props.height > 0)) return null;
+    return { dataUrl: normalized, format, width: props.width, height: props.height };
+  } catch {
+    return null;
+  }
+}
+
 /** PDF bytes for one immutable snapshot. The renderer does not read the database. */
-export function generateElrPdfBytes(snapshot: ElrSnapshot): ArrayBuffer {
+export function generateElrPdfBytes(
+  snapshot: ElrSnapshot,
+  options: { logo?: ElrLogoImage | null } = {},
+): ArrayBuffer {
   const doc = new jsPDF({ unit: "pt", format: "a4", compress: false });
   doc.setProperties({
     title: snapshot.lrNumber,
@@ -506,13 +580,24 @@ export function generateElrPdfBytes(snapshot: ElrSnapshot): ArrayBuffer {
   const colW = (width - gap) / 2;
   let y = 42;
 
+  let textLeft = left;
+  if (options.logo) {
+    const logoW = Math.min(LOGO_MAX_W, (LOGO_H * options.logo.width) / options.logo.height);
+    try {
+      doc.addImage(options.logo.dataUrl, options.logo.format, left, y - 12, logoW, LOGO_H);
+      textLeft = left + logoW + 12;
+    } catch {
+      textLeft = left;
+    }
+  }
+
   doc.setFont("helvetica", "bold");
   doc.setFontSize(8);
   doc.setTextColor(77, 54, 54);
-  doc.text("ELECTRONIC LORRY RECEIPT", left, y);
+  doc.text("ELECTRONIC LORRY RECEIPT", textLeft, y);
   doc.setFontSize(14);
   doc.setTextColor(15, 23, 42);
-  doc.text(model.company, left, y + 18);
+  doc.text(model.company, textLeft, y + 18);
   doc.setFontSize(11);
   doc.text(model.lrNumber, left + width, y, { align: "right" });
   doc.setFont("helvetica", "normal");
@@ -552,8 +637,8 @@ export function generateElrPdfBytes(snapshot: ElrSnapshot): ArrayBuffer {
   const goodsEnd = drawSection(doc, left, y, colW, byTitle.get("Transport"));
   const freightEnd = drawSection(doc, left + colW + gap, y, colW, byTitle.get("Goods"));
   y = Math.max(goodsEnd, freightEnd, y) + 6;
-  const freightBlockEnd = drawSection(doc, left, y, width, byTitle.get("Freight"));
-  y = Math.max(freightBlockEnd, y) + 6;
+  const documentsEnd = drawSection(doc, left, y, width, byTitle.get(DOCUMENTS_BLOCK));
+  y = Math.max(documentsEnd, y) + 6;
 
   const reference = byTitle.get("Trip reference");
   if (reference) {

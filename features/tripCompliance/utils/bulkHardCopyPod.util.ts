@@ -95,26 +95,72 @@ export function listBulkPodTripsForParty(
       );
       return party?.id === wanted;
     })
-    .map((summary) => {
-      const trip = summary.trip;
-      const pickup = String(trip.pickup_area ?? "").trim() || "—";
-      const drop = String(trip.drop_location ?? "").trim() || "—";
-      const lrs = (summary.hardCopyPod.lrNumbers ?? []).filter(Boolean);
-      const lrDoc = (summary.documents ?? []).find((doc) => {
-        const type = String(doc.document_type ?? "")
-          .toLowerCase()
-          .replace(/[\s-]+/g, "_");
-        return type === "lr" || type === "lorry" || type === "lorry_receipt";
-      });
-      return {
-        tripId: trip.id,
-        tripNumber: tripNumber(summary),
-        clientName: String(trip.client_name ?? "").trim() || "—",
-        route: `${pickup} → ${drop}`,
-        vehicle: String(trip.vehicle_display_number ?? "").trim() || "Pending",
-        lrLabel: lrs.length > 0 ? lrs.join(", ") : "—",
-        lrStoragePath: lrDoc?.storage_path?.trim() || null,
-        lrFileName: lrDoc?.file_name?.trim() || null,
-      };
-    });
+    .map((summary) => bulkPodTripRow(summary, tripNumber));
+}
+
+function bulkPodTripRow(
+  summary: ComplianceTripSummary,
+  tripNumber: (summary: ComplianceTripSummary) => string,
+): BulkPodTripRow {
+  const trip = summary.trip;
+  const pickup = String(trip.pickup_area ?? "").trim() || "—";
+  const drop = String(trip.drop_location ?? "").trim() || "—";
+  const lrs = (summary.hardCopyPod.lrNumbers ?? []).filter(Boolean);
+  const lrDoc = (summary.documents ?? []).find((doc) => {
+    const type = String(doc.document_type ?? "")
+      .toLowerCase()
+      .replace(/[\s-]+/g, "_");
+    return type === "lr" || type === "lorry" || type === "lorry_receipt";
+  });
+  return {
+    tripId: trip.id,
+    tripNumber: tripNumber(summary),
+    clientName: String(trip.client_name ?? "").trim() || "—",
+    route: `${pickup} → ${drop}`,
+    vehicle: String(trip.vehicle_display_number ?? "").trim() || "Pending",
+    lrLabel: lrs.length > 0 ? lrs.join(", ") : "—",
+    lrStoragePath: lrDoc?.storage_path?.trim() || null,
+    lrFileName: lrDoc?.file_name?.trim() || null,
+  };
+}
+
+function normalizeLr(value: string): string {
+  return value.toLowerCase().replace(/[\s\-/]+/g, "");
+}
+
+/** Trips still missing a hard-copy POD whose LR number contains `query` (spaces, dashes, slashes ignored). */
+export function listBulkPodTripsByLr(
+  summaries: readonly ComplianceTripSummary[],
+  query: string,
+  supplierNameByTripId: Record<string, string> = {},
+  tripNumber: (summary: ComplianceTripSummary) => string,
+): (BulkPodTripRow & { partyName: string })[] {
+  const wanted = normalizeLr(query);
+  if (!wanted) return [];
+  return summaries
+    .filter(
+      (summary) =>
+        tripNeedsHardCopyPod(summary) &&
+        (summary.hardCopyPod.lrNumbers ?? []).some((lr) => normalizeLr(String(lr ?? "")).includes(wanted)),
+    )
+    .map((summary) => ({
+      ...bulkPodTripRow(summary, tripNumber),
+      partyName:
+        bulkPodPartyFromTrip("supplier", summary.trip, supplierNameByTripId[summary.trip.id])?.name ??
+        bulkPodPartyFromTrip("driver", summary.trip)?.name ??
+        "—",
+    }));
+}
+
+/** Rows for trips picked by LR search, in the order they were picked. */
+export function listBulkPodTripsByIds(
+  summaries: readonly ComplianceTripSummary[],
+  tripIds: readonly string[],
+  tripNumber: (summary: ComplianceTripSummary) => string,
+): BulkPodTripRow[] {
+  const byId = new Map(summaries.map((summary) => [summary.trip.id, summary]));
+  return tripIds.flatMap((id) => {
+    const summary = byId.get(id);
+    return summary && tripNeedsHardCopyPod(summary) ? [bulkPodTripRow(summary, tripNumber)] : [];
+  });
 }

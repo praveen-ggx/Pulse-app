@@ -495,7 +495,10 @@ export function LogHardCopyPodModal({
         next.receivedBy =
           method === "lost" ? "Enter who confirmed the POD is lost." : "Person name is required.";
       }
-      if (!receivedDate.trim()) next.receivedDate = "Date is required.";
+      if (!receivedDate.trim()) {
+        next.receivedDate =
+          method === "lost" ? "Mail confirm date is required." : "Date is required.";
+      }
     } else {
       if (!tripScoped && lrChoices.length > 0 && selectedLrRows.length === 0) {
         next.lrSelection = "Select at least one LR number.";
@@ -602,7 +605,7 @@ export function LogHardCopyPodModal({
         comment: encodeHardCopyPodComment({
           remarks,
           receivedDate,
-          receivedTime,
+          receivedTime: method === "lost" ? "" : receivedTime,
           receiptMethod: method,
         }),
       });
@@ -963,16 +966,19 @@ export function LogHardCopyPodModal({
         ) : null}
         {podState.status === "RECEIVED" ? (
           <>
-            <DetailRow label="Received By" value={podState.receivedBy ?? "—"} />
             <DetailRow
-              label="Received Date"
+              label={podState.receiptMethod === "lost" ? "Confirmed by" : "Received By"}
+              value={podState.receivedBy ?? "—"}
+            />
+            <DetailRow
+              label={podState.receiptMethod === "lost" ? "Mail Confirm Date" : "Received Date"}
               value={
                 formatDisplayDate(podState.receivedDate) !== "—"
                   ? formatDisplayDate(podState.receivedDate)
                   : formatDisplayDate(podState.receivedAt)
               }
             />
-            {podState.receivedTime ? (
+            {podState.receiptMethod !== "lost" && podState.receivedTime ? (
               <DetailRow label="Received Time" value={podState.receivedTime} />
             ) : null}
           </>
@@ -1171,27 +1177,38 @@ export function LogHardCopyPodModal({
               placeholder={method === "lost" ? "RBM or approver name" : "Person name"}
               error={errors.receivedBy}
             />
-            <View style={styles.dateTimeRow}>
-              <View style={styles.dateTimeCol}>
-                <HardCopyPodDateField
-                  quiet
-                  label="Received date"
-                  required
-                  value={receivedDate}
-                  onChange={setReceivedDate}
-                  error={errors.receivedDate}
-                />
+            {method === "lost" ? (
+              <HardCopyPodDateField
+                quiet
+                label="Mail Confirm Date"
+                required
+                value={receivedDate}
+                onChange={setReceivedDate}
+                error={errors.receivedDate}
+              />
+            ) : (
+              <View style={styles.dateTimeRow}>
+                <View style={styles.dateTimeCol}>
+                  <HardCopyPodDateField
+                    quiet
+                    label="Received date"
+                    required
+                    value={receivedDate}
+                    onChange={setReceivedDate}
+                    error={errors.receivedDate}
+                  />
+                </View>
+                <View style={styles.dateTimeCol}>
+                  <HardCopyPodTimeField
+                    quiet
+                    label="Received time"
+                    value={receivedTime}
+                    onChange={setReceivedTime}
+                    placeholder="HH:MM"
+                  />
+                </View>
               </View>
-              <View style={styles.dateTimeCol}>
-                <HardCopyPodTimeField
-                  quiet
-                  label="Received time"
-                  value={receivedTime}
-                  onChange={setReceivedTime}
-                  placeholder="HH:MM"
-                />
-              </View>
-            </View>
+            )}
             <Field
               quiet
               label="Remarks"

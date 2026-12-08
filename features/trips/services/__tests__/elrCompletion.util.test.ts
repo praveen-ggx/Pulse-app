@@ -412,74 +412,69 @@ describe("E-LR client rate", () => {
   });
 });
 
-describe("E-LR multiple documents, each with its own e-way bill", () => {
+describe("E-LR multiple documents, each with its own e-way bills", () => {
   const multi = (): ElrCompletionDraft => ({
     ...completeDraft(),
     ewayBillNumber: "111111111111",
+    extraEwayBillNumbers: ["111111111112"],
     extraSourceDocuments: [
-      { type: "delivery_challan", number: "DC-7", date: "01/12/2026", ewayBillNumber: "222222222222" },
-      { type: "tax_invoice", number: "INV-20", date: "2026-12-02", ewayBillNumber: "" },
-      { type: "tax_invoice", number: "INV-21", date: "2026-12-03", ewayBillNumber: "444444444444" },
+      { type: "delivery_challan", number: "DC-7", date: "01/12/2026", ewayBillNumbers: ["222222222222", "222222222223"] },
+      { type: "tax_invoice", number: "INV-20", date: "2026-12-02", ewayBillNumbers: [] },
+      { type: "tax_invoice", number: "INV-21", date: "2026-12-03", ewayBillNumbers: ["444444444444"] },
     ],
   });
 
-  it("stores each document with its own e-way bill and prints them all", () => {
+  it("stores each document with its e-way bills and prints them all", () => {
     const built = buildCompletedElrSnapshot({ source, draft: multi() });
     expect(built.ok).toBe(true);
     if (!built.ok) return;
-    expect(built.snapshot.commercial?.sourceDocument?.number).toBe("INV-19");
     expect(built.snapshot.references?.ewayBillNumber).toBe("111111111111");
+    expect(built.snapshot.references?.additionalEwayBillNumbers).toEqual(["111111111112"]);
     expect(built.snapshot.commercial?.additionalSourceDocuments).toEqual([
-      { type: "delivery_challan", number: "DC-7", date: "2026-12-01", ewayBillNumber: "222222222222" },
+      { type: "delivery_challan", number: "DC-7", date: "2026-12-01", ewayBillNumbers: ["222222222222", "222222222223"] },
       { type: "tax_invoice", number: "INV-20", date: "2026-12-02" },
-      { type: "tax_invoice", number: "INV-21", date: "2026-12-03", ewayBillNumber: "444444444444" },
+      { type: "tax_invoice", number: "INV-21", date: "2026-12-03", ewayBillNumbers: ["444444444444"] },
     ]);
     const html = buildElrPreviewHtml(built.snapshot);
-    for (const value of ["INV-19", "DC-7", "INV-20", "INV-21", "Document 4", "111111111111", "222222222222", "444444444444"]) {
+    for (const value of ["INV-19", "DC-7", "INV-20", "INV-21", "Document 4", "111111111112", "222222222223", "444444444444"]) {
       expect(html).toContain(value);
     }
-    // E-way labels follow the document number; document 3 has none.
-    expect(html).toContain("E-way bill 1");
-    expect(html).toContain("E-way bill 2");
+    expect(html).toContain("E-way bills 1");
+    expect(html).toContain("111111111111, 111111111112");
+    expect(html).toContain("E-way bills 2");
     expect(html).not.toContain("E-way bill 3");
     expect(html).toContain("E-way bill 4");
     const pdf = Buffer.from(generateElrPdfBytes(built.snapshot)).toString("latin1");
-    expect(pdf).toContain("DC-7");
-    expect(pdf).toContain("444444444444");
+    expect(pdf).toContain("222222222222, 222222222223");
     const lines = elrDocumentLines(built.snapshot).join("\n");
-    expect(lines).toContain("INV-21");
-    expect(lines).toContain("222222222222");
+    expect(lines).toContain("111111111112");
+    expect(lines).toContain("444444444444");
     expect(readStoredElrSnapshot(serializeElrDocumentNumber(built.snapshot))).toEqual(built.snapshot);
   });
 
-  it("checks added documents the same way as the first one", () => {
+  it("checks added documents and e-way bills the same way as the first", () => {
     const issues = (draft: ElrCompletionDraft) => validateElrCompletion(draft);
     expect(issues(multi())).toHaveLength(0);
     const blank = {
       ...completeDraft(),
-      extraSourceDocuments: [{ type: "" as const, number: "", date: "", ewayBillNumber: "" }],
+      extraSourceDocuments: [{ type: "" as const, number: "", date: "", ewayBillNumbers: [] }],
     };
     expect(issues(blank).map((issue) => issue.label)).toEqual([
       "Source document 2 type",
       "Source document 2 number",
       "Source document 2 date",
     ]);
-    const doc = (patch: Partial<ElrCompletionDraft["extraSourceDocuments"][number]>) => ({
+    const doc = (ewayBillNumbers: string[], number = "INV-2") => ({
       ...completeDraft(),
       ewayBillNumber: "111111111111",
-      extraSourceDocuments: [
-        { type: "tax_invoice" as const, number: "INV-2", date: "2026-12-01", ewayBillNumber: "", ...patch },
-      ],
+      extraSourceDocuments: [{ type: "tax_invoice" as const, number, date: "2026-12-01", ewayBillNumbers }],
     });
-    expect(issues(doc({ number: "inv-19" })).map((issue) => issue.message)).toEqual(["Already added"]);
-    expect(issues(doc({ ewayBillNumber: "123" }))[0]).toMatchObject({
-      label: "Document 2 e-way bill number",
-      message: "Use 12 digits",
-    });
-    expect(issues(doc({ ewayBillNumber: "111111111111" })).map((issue) => issue.message)).toEqual([
-      "Already added",
-    ]);
-    expect(issues(doc({ ewayBillNumber: "" }))).toHaveLength(0);
+    expect(issues(doc([], "inv-19")).map((issue) => issue.message)).toEqual(["Already added"]);
+    expect(issues(doc(["123"]))[0]).toMatchObject({ label: "Document 2 e-way bill 1", message: "Use 12 digits" });
+    expect(issues(doc(["111111111111"])).map((issue) => issue.message)).toEqual(["Already added"]);
+    expect(issues(doc([""]))).toHaveLength(0);
+    expect(issues(doc(["", ""]))[0]).toMatchObject({ label: "Document 2 e-way bill 2", message: "Enter 12 digits or remove" });
+    expect(issues({ ...completeDraft(), extraEwayBillNumbers: [""] })[0]?.label).toBe("Document 1 e-way bill 2");
     expect(buildCompletedElrSnapshot({ source, draft: blank }).ok).toBe(false);
   });
 
@@ -487,10 +482,11 @@ describe("E-LR multiple documents, each with its own e-way bill", () => {
     const built = buildCompletedElrSnapshot({ source, draft: multi() });
     if (!built.ok) throw new Error("expected snapshot");
     const merged = mergeStoredElrIntoDraft(draftFromTripSource(source), built.snapshot);
-    expect(merged.extraSourceDocuments.map((document) => [document.number, document.ewayBillNumber])).toEqual([
-      ["DC-7", "222222222222"],
-      ["INV-20", ""],
-      ["INV-21", "444444444444"],
+    expect(merged.extraEwayBillNumbers).toEqual(["111111111112"]);
+    expect(merged.extraSourceDocuments.map((document) => [document.number, document.ewayBillNumbers])).toEqual([
+      ["DC-7", ["222222222222", "222222222223"]],
+      ["INV-20", []],
+      ["INV-21", ["444444444444"]],
     ]);
   });
 
@@ -498,6 +494,7 @@ describe("E-LR multiple documents, each with its own e-way bill", () => {
     const built = buildCompletedElrSnapshot({ source, draft: { ...completeDraft(), ewayBillNumber: "111111111111" } });
     if (!built.ok) throw new Error("expected snapshot");
     expect(built.snapshot.commercial).not.toHaveProperty("additionalSourceDocuments");
+    expect(built.snapshot.references).not.toHaveProperty("additionalEwayBillNumbers");
     const html = buildElrPreviewHtml(built.snapshot);
     expect(html).toContain(">Document<");
     expect(html).toContain(">E-way bill<");

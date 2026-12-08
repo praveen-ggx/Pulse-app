@@ -31,8 +31,15 @@ function parseExtraDocuments(value: unknown): ElrDraftSourceDocument[] {
         : "") as ElrSourceDocumentType,
       number: typeof item.number === "string" ? item.number : "",
       date: typeof item.date === "string" ? item.date : "",
-      ewayBillNumber: typeof item.ewayBillNumber === "string" ? item.ewayBillNumber : "",
+      ewayBillNumbers: parseEwayList(item.ewayBillNumbers),
     }));
+}
+
+function parseEwayList(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((item): item is string => typeof item === "string")
+    .slice(0, ELR_MAX_EXTRA_ENTRIES + 1);
 }
 
 const keyFor = (tripId: string) => `elr-draft:v1:${tripId.trim()}`;
@@ -53,6 +60,7 @@ export function parseElrDraft(raw: string | null): ElrCompletionDraft | null {
       (next as Record<keyof ElrCompletionDraft, unknown>)[key] = value;
     }
     next.extraSourceDocuments = parseExtraDocuments(parsed.extraSourceDocuments);
+    next.extraEwayBillNumbers = parseEwayList(parsed.extraEwayBillNumbers).slice(0, ELR_MAX_EXTRA_ENTRIES);
     return next;
   } catch {
     return null;

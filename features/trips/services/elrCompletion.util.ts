@@ -37,15 +37,15 @@ export type ElrDraftSourceDocument = {
   type: ElrSourceDocumentType;
   number: string;
   date: string;
-  /** Optional, 12 digits. */
-  ewayBillNumber: string;
+  /** Optional, 12 digits each. */
+  ewayBillNumbers: string[];
 };
 
-/** Up to 10 documents per receipt (first + 9 more), each with its own optional e-way bill. */
+/** Up to 10 documents per receipt (first + 9 more), and up to 10 e-way bills per document. */
 export const ELR_MAX_EXTRA_ENTRIES = 9;
 
 export function emptyElrDraftSourceDocument(): ElrDraftSourceDocument {
-  return { type: "", number: "", date: "", ewayBillNumber: "" };
+  return { type: "", number: "", date: "", ewayBillNumbers: [] };
 }
 
 export type ElrCompletionDraft = {
@@ -83,8 +83,10 @@ export type ElrCompletionDraft = {
   sourceDocumentNumber: string;
   sourceDocumentDate: string;
   goodsValue: string;
-  /** E-way bill of document 1. */
+  /** First e-way bill of document 1. */
   ewayBillNumber: string;
+  /** More e-way bills of document 1. */
+  extraEwayBillNumbers: string[];
   /** Documents after the first one, each with its own e-way bill. */
   extraSourceDocuments: ElrDraftSourceDocument[];
   orderReference: string;
@@ -135,6 +137,7 @@ export function emptyElrCompletionDraft(): ElrCompletionDraft {
     goodsValue: "",
     ewayBillNumber: "",
     extraSourceDocuments: [],
+    extraEwayBillNumbers: [],
     orderReference: "",
     driverName: "",
     driverLicense: "",
@@ -490,19 +493,31 @@ export function validateElrCompletion(draft: ElrCompletionDraft): ElrFieldIssue[
   if (eway && !/^\d{12}$/.test(eway)) {
     issues.push({ field: "ewayBillNumber", label: "E-way bill number", message: "Use 12 digits" });
   }
-  const ewayNumbers = new Set<string>(eway ? [eway] : []);
-  draft.extraSourceDocuments.forEach((document, index) => {
-    const number = document.ewayBillNumber.trim();
-    if (!number) return;
-    const field = `extraSourceDocuments.${index}.ewayBillNumber`;
-    const label = `Document ${index + 2} e-way bill number`;
+  const ewayNumbers = new Set<string>(eway && /^\d{12}$/.test(eway) ? [eway] : []);
+  // The first e-way box of each document may stay empty; any box added after it must be filled.
+  const checkEway = (value: string, field: string, label: string, optional: boolean) => {
+    const number = value.trim();
+    if (!number && optional) return;
     if (!/^\d{12}$/.test(number)) {
-      issues.push({ field, label, message: "Use 12 digits" });
+      issues.push({ field, label, message: number ? "Use 12 digits" : "Enter 12 digits or remove" });
     } else if (ewayNumbers.has(number)) {
       issues.push({ field, label, message: "Already added" });
     } else {
       ewayNumbers.add(number);
     }
+  };
+  draft.extraEwayBillNumbers.forEach((value, index) => {
+    checkEway(value, `extraEwayBillNumbers.${index}`, `Document 1 e-way bill ${index + 2}`, false);
+  });
+  draft.extraSourceDocuments.forEach((document, docIndex) => {
+    document.ewayBillNumbers.forEach((value, index) => {
+      checkEway(
+        value,
+        `extraSourceDocuments.${docIndex}.ewayBillNumbers.${index}`,
+        `Document ${docIndex + 2} e-way bill ${index + 1}`,
+        index === 0,
+      );
+    });
   });
   return issues;
 }
@@ -533,6 +548,10 @@ function partySnapshot(
   };
 }
 
+function cleanEways(values: readonly string[]): string[] {
+  return values.map((value) => value.trim()).filter(Boolean);
+}
+
 export function buildCompletedElrSnapshot(input: {
   source: ElrTripSource;
   draft: ElrCompletionDraft;
@@ -561,7 +580,9 @@ export function buildCompletedElrSnapshot(input: {
     type: document.type as Exclude<ElrSourceDocumentType, "">,
     number: document.number.trim(),
     date: canonicalDate(document.date.trim()) ?? document.date.trim(),
-    ...(document.ewayBillNumber.trim() ? { ewayBillNumber: document.ewayBillNumber.trim() } : {}),
+    ...(cleanEways(document.ewayBillNumbers).length > 0
+      ? { ewayBillNumbers: cleanEways(document.ewayBillNumbers) }
+      : {}),
   }));
   const weightTons = draft.weightUnit === "tons" ? weight : weight / 1000;
   const snapshot: ElrSnapshot = {
@@ -628,11 +649,12 @@ export function buildCompletedElrSnapshot(input: {
     },
   };
   const orderReference = draft.orderReference.trim();
-  const eway = draft.ewayBillNumber.trim();
-  if (orderReference || eway) {
+  const firstDocEways = cleanEways([draft.ewayBillNumber, ...draft.extraEwayBillNumbers]);
+  if (orderReference || firstDocEways.length > 0) {
     snapshot.references = {
       ...(orderReference ? { orderNumber: orderReference } : {}),
-      ...(eway ? { ewayBillNumber: eway } : {}),
+      ...(firstDocEways.length > 0 ? { ewayBillNumber: firstDocEways[0] } : {}),
+      ...(firstDocEways.length > 1 ? { additionalEwayBillNumbers: firstDocEways.slice(1) } : {}),
     };
   }
   const license = draft.driverLicense.trim();
@@ -767,8 +789,11 @@ export function mergeStoredElrIntoDraft(
       type: document.type,
       number: document.number,
       date: document.date,
-      ewayBillNumber: document.ewayBillNumber ?? "",
+      ewayBillNumbers: [...(document.ewayBillNumbers ?? [])],
     }));
+  }
+  if (next.extraEwayBillNumbers.length === 0 && snapshot.references?.additionalEwayBillNumbers?.length) {
+    next.extraEwayBillNumbers = [...snapshot.references.additionalEwayBillNumbers];
   }
   next.driverName = use(next.driverName, snapshot.driver?.name);
   next.driverLicense = use(next.driverLicense, snapshot.driver?.license);

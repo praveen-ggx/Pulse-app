@@ -11,3 +11,7 @@
 ## E-LR: e-way bill belongs to each document (Nihas review, 8 Dec)
 - Before: e-way bills were a separate list, not tied to an invoice.
 - Now: every document block (type, number, date) has its own optional e-way bill field. The separate E-way bills section is gone, and the button is "+ Add document". The E-LR labels e-way bills by document number ("E-way bill 2" = Document 2). Duplicate e-way bills across documents are flagged.
+
+## E-LR: several e-way bills per document (Nihas review, 8 Dec)
+- Each document now has "+ Add e-way bill" (up to 10 per document). The first e-way box stays optional. Any box added after it must hold 12 digits or be removed. Duplicates across the whole E-LR are flagged.
+- The E-LR prints one line per document listing its e-way bills ("E-way bills 2: 222…, 333…").

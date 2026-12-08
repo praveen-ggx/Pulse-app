@@ -4,7 +4,7 @@ import "@/features/trips/utils/latin1TextDecoder.util";
 import { jsPDF } from "jspdf";
 
 import {
-  elrEwayBillNumbers,
+  elrEwayBillsByDocument,
   elrSourceDocuments,
   type ElrSnapshot,
 } from "@/features/trips/services/elrSnapshot.util";
@@ -172,20 +172,15 @@ export function elrPreviewModel(snapshot: ElrSnapshot): {
   if (snapshot.references?.orderNumber) {
     reference.push({ label: "Order", value: snapshot.references.orderNumber });
   }
-  // Each e-way bill is labelled with the document it belongs to when there are several.
-  if (documents.length > 1) {
-    const firstEway = snapshot.references?.ewayBillNumber;
-    if (firstEway) reference.push({ label: "E-way bill 1", value: firstEway });
-    (snapshot.commercial?.additionalSourceDocuments ?? []).forEach((document, index) => {
-      if (document.ewayBillNumber) {
-        reference.push({ label: `E-way bill ${index + 2}`, value: document.ewayBillNumber });
-      }
+  // One row per document; with several documents the label carries the document number.
+  elrEwayBillsByDocument(snapshot).forEach((numbers, index) => {
+    if (numbers.length === 0) return;
+    const base = numbers.length > 1 ? "E-way bills" : "E-way bill";
+    reference.push({
+      label: documents.length > 1 ? `${base} ${index + 1}` : base,
+      value: numbers.join(", "),
     });
-  } else {
-    for (const eway of elrEwayBillNumbers(snapshot)) {
-      reference.push({ label: "E-way bill", value: eway });
-    }
-  }
+  });
   blocks.push({ title: "Trip reference", rows: reference });
 
   const logoUrl = safeLogoUrl(snapshot.transporter.logoUrl);

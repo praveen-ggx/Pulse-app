@@ -20,7 +20,7 @@ const MEMBERSHIP_COLUMNS = [
   "finance_verified_at",
 ] as const;
 
-const POD_COLUMNS = [
+export const POD_COLUMNS = [
   "pod_received_at",
   "pod_hard_copy_courier",
   "pod_hard_copy_awb_number",

@@ -692,13 +692,6 @@ export default function ComplianceScreen() {
     }
     return map;
   }, [suppliersQuery.data]);
-  // Card labels and supplier search cover the stage on screen. Other stages
-  // keep their chip counts without a facts RPC for every trip in the pipeline.
-  const tripFacts = useComplianceListTripFacts(
-    filtered,
-    currentOrganization?.id ?? "",
-  );
-  const { supplierNameByTripId } = tripFacts;
   const syncChange = useComplianceChangeSync();
   const markTripVerified = useCallback(
     async (tripId: string) => {
@@ -1112,6 +1105,21 @@ export default function ComplianceScreen() {
     summaries,
     verifiedSlice,
   ]);
+
+  // Card labels and supplier search cover the stage on screen, including
+  // sub-tabs that list trips outside `filtered` (Compliance Hold, Declined by
+  // finance). Those cards showed "Unassigned" when only `filtered` was read.
+  // Other stages keep their chip counts without a facts RPC for every trip.
+  const factsSummaries = useMemo(() => {
+    const seen = new Set(filtered.map((summary) => summary.trip.id));
+    const extra = stagePool.filter((summary) => !seen.has(summary.trip.id));
+    return extra.length === 0 ? filtered : [...filtered, ...extra];
+  }, [filtered, stagePool]);
+  const tripFacts = useComplianceListTripFacts(
+    factsSummaries,
+    currentOrganization?.id ?? "",
+  );
+  const { supplierNameByTripId } = tripFacts;
 
   const pendingDocsInboxCount = useMemo(
     () => pendingDocsTransitPool.filter((summary) => !isActiveFinanceReject(summary)).length,

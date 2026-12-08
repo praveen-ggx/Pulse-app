@@ -491,6 +491,11 @@ describe("a background invalidation during the first load (prod 3 Dec 15:04)", (
       void hook.result.current.refetch();
     });
     await waitFor(() => expect(fullCalls().length).toBeGreaterThan(2));
+    // Let the refresh's own tail start and finish inside this test: left pending,
+    // its timer fired during the next test (after mockLoad was reset) and failed there.
+    await waitFor(() => expect(held).toHaveLength(2));
+    await act(async () => held[1].d.resolve(inputsFor(held[1].trips)));
+    await waitFor(() => expect(hook.result.current.summaries).toHaveLength(100));
   });
 
   it("an in-flight mark older than the stale window is ignored", () => {

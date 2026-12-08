@@ -7,3 +7,4 @@
 - A refetch that is not the header Refresh no longer restarts a full read that is still loading (first page or tail); it is replayed once, incrementally, when the load completes (or after a successful Retry).
 - After a failed load, realtime refetches wait for Retry / Refresh instead of starting another full read each (protects a struggling DB). Retry is also covered by the guard.
 - Not changed: completed trips stay in the pipeline (business call); every realtime POD change still re-reads the Compliance trip list on every open screen (separate fix).
+- Test fix (CI, 8 Dec): the "failure holds realtime refetches" test left the header Refresh's background tail pending; its timer fired in the next test after mockLoad was reset and failed there on the slower CI runner. The test now waits for and resolves that tail. App code unchanged.

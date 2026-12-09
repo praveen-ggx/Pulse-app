@@ -175,5 +175,13 @@ V1 PRs #228, #216, #218, #229. App only (after the hoist migration above).
 - **Every LR on the trip header** (#216): LR No wraps instead of cutting off after one line.
 - **Morning completion times** (#218): the simulate-completion clock keeps AM when a morning time is still after the previous stage.
 - **Lost POD = Mail Confirm Date** (#229): Lost receipt asks for Mail Confirm Date, not Received time.
-- **Not in this release:** #230 (E-LR, still open), #205 (Gowtham, CI red), #192/#193 (Vasanth, CI red / old runs).
+- **Not in this release:** #230 (E-LR — shipped later same day in §16), #205 (Gowtham, CI red), #192/#193 (Vasanth, CI red / old runs).
 - **Rollback:** publish the previous Netlify deploy (`bd5e9aaae`).
+
+## 16. App: E-LR Asik updates — no client rate, multi docs/e-way, org logo (2026-12-09)
+
+V1 PR #230. No migrations.
+- **No client rate on E-LR:** Freight field removed from form; Freight/Basis not printed. Older receipts hide freight when re-opened; saved PDFs unchanged.
+- **Several documents, each with e-way bills:** up to 10 documents; each has up to 10 e-way bills (first optional). Duplicates flagged. Prints every document + e-way lines.
+- **Org logo:** workspace `organizations.logo_url` at top of preview/PDF when available (8 s download timeout → still generates without logo).
+- **Rollback:** publish the previous Netlify deploy (`4582272f8` / #181).

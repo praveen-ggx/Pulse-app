@@ -1568,12 +1568,25 @@ export function PulseInvoiceDocument({
             placeholder={readOnly || settingsHidden ? undefined : "Add bank details"}
             onPress={readOnly || settingsHidden ? undefined : () => openFocus("bank")}
           />
-          <PrintedNote
-            label="Terms & conditions"
-            value={printedTerms}
-            placeholder={readOnly || settingsHidden ? undefined : "Add terms"}
-            onPress={readOnly || settingsHidden ? undefined : () => openFocus("terms")}
-          />
+          {readOnly || settingsHidden ? (
+            <PrintedNote
+              label="Terms & conditions"
+              value={printedTerms}
+            />
+          ) : (
+            <View style={styles.inlineTermsWrap}>
+              <Text style={styles.noteLabel}>Terms & conditions</Text>
+              <TextInput
+                value={printedTerms}
+                onChangeText={(value) => setDetail("terms", value)}
+                multiline
+                placeholder="Add terms & conditions (e.g. RCM INVOICE, payment & dispute terms…)"
+                placeholderTextColor={Theme.textMuted}
+                style={styles.inlineTermsInput}
+                accessibilityLabel="Terms and conditions"
+              />
+            </View>
+          )}
           {details.signatory.trim() || details.signatureUrl.trim() ? (
             <SignBlock
               issuerName={issuerName}
@@ -3021,6 +3034,20 @@ const styles = StyleSheet.create({
   },
   partiesCol: { flex: 1, minWidth: 0, gap: 2 },
   partiesDivider: { width: 1, alignSelf: "stretch", backgroundColor: Theme.borderLight },
+  inlineTermsWrap: { marginTop: 14, gap: 4 },
+  inlineTermsInput: {
+    minHeight: 44,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: Theme.borderLight,
+    backgroundColor: Theme.cardWhite,
+    color: Theme.textPrimaryDark,
+    fontSize: 12,
+    lineHeight: 18,
+    textAlignVertical: "top",
+  },
   numberConflictBanner: {
     marginTop: 6,
     paddingHorizontal: 10,

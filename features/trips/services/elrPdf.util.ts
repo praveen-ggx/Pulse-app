@@ -273,6 +273,7 @@ const ELR_SHEET_CSS = `
       max-width: ${LOGO_MAX_W}px;
       object-fit: contain;
       flex: 0 0 auto;
+      background: #fff;
     }
     .elr-sheet .kicker {
       margin: 0 0 6px;

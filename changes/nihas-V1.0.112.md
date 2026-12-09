@@ -4,6 +4,7 @@
 - E-LR Preview opens immediately and surfaces identity blockers instead of failing silently.
 - E-LR reuses the workspace org logo (including private `userprofiles` `{userId}/org-logo-…` paths like GOGOVAN) via signed URL — same resolve as Tap to update logo.
 - E-LR preview/PDF scrubs near-black JPEG fill behind org logos so the mark sits on white paper (upload stores JPEG without transparency).
+- Bust logo query cache + never embed raw storage https (black plate); flood-fill border black → white.
 
 ## Why
 - Preview looked broken when trip identity was incomplete or logo download blocked the open.

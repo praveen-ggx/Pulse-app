@@ -43,7 +43,7 @@ import {
   renderElrPreviewToPdfBlob,
 } from "@/features/trips/services/elrPdf.util";
 import { generateOrOpenElr, findStoredElr } from "@/features/trips/services/elrGenerate.service";
-import { loadElrLogoImage, resolveElrOrgLogoUrl } from "@/features/trips/services/elrLogo.service";
+import { loadElrLogoImage } from "@/features/trips/services/elrLogo.service";
 import {
   elrVehicleChangedSinceSnapshot,
   isElrAfterLoadingStage,
@@ -123,8 +123,9 @@ export function ElrTripDetailAction({
   const pdfBytesRef = useRef<{ lrNumber: string; bytes: ArrayBuffer } | null>(null);
   const insets = useSafeAreaInsets();
   const logoUrl = (source.transporterLogoUrl ?? "").trim();
+  // v2-scrub: bust cache from pre-scrub loads that still showed the black JPEG plate.
   const logoQueryOptions = {
-    queryKey: ["q", "trips", "elr-logo", logoUrl] as const,
+    queryKey: ["q", "trips", "elr-logo", "v2-scrub", logoUrl] as const,
     queryFn: () => loadElrLogoImage(logoUrl),
     staleTime: Infinity,
   };
@@ -136,7 +137,7 @@ export function ElrTripDetailAction({
     try {
       return await queryClient.fetchQuery({
         ...logoQueryOptions,
-        queryKey: ["q", "trips", "elr-logo", url] as const,
+        queryKey: ["q", "trips", "elr-logo", "v2-scrub", url] as const,
         queryFn: () => loadElrLogoImage(url),
       });
     } catch {
@@ -144,25 +145,23 @@ export function ElrTripDetailAction({
     }
   };
   /**
-   * Prefer scrubbed PNG data URL (black JPEG fill removed) for HTML preview.
-   * Fall back to signed/public https if canvas scrub is unavailable.
+   * Only the scrubbed PNG/JPEG data URL — never the raw storage https URL.
+   * Raw GOGOVAN JPEGs are a black plate; showing that URL reintroduces the box.
    */
   const withResolvedLogo = async (snapshot: ElrSnapshot): Promise<ElrSnapshot> => {
     const raw = (snapshot.transporter.logoUrl ?? source.transporterLogoUrl ?? "").trim();
     if (!raw) return snapshot;
     try {
       const logo = await logoForPdf(snapshot);
-      if (logo?.dataUrl) {
+      if (!logo?.dataUrl) {
         return {
           ...snapshot,
-          transporter: { ...snapshot.transporter, logoUrl: logo.dataUrl },
+          transporter: { name: snapshot.transporter.name },
         };
       }
-      const https = await resolveElrOrgLogoUrl(raw);
-      if (!https) return snapshot;
       return {
         ...snapshot,
-        transporter: { ...snapshot.transporter, logoUrl: https },
+        transporter: { ...snapshot.transporter, logoUrl: logo.dataUrl },
       };
     } catch {
       return snapshot;

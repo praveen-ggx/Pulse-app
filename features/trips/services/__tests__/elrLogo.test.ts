@@ -131,4 +131,52 @@ describe("E-LR logo image", () => {
     const dataUrl = `data:image/png;base64,${PNG_BASE64}`;
     await expect(scrubElrLogoBlackBackground(dataUrl)).resolves.toBe(dataUrl);
   });
+
+  it("replaces border-connected black with white when canvas is available", async () => {
+    // 2x2: three black + one cyan — black touching border must clear.
+    const pixels = new Uint8ClampedArray([
+      0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 140, 190, 255,
+    ]);
+    const canvas = {
+      width: 0,
+      height: 0,
+      getContext: () => ({
+        drawImage: () => undefined,
+        getImageData: () => ({ data: pixels, width: 2, height: 2 }),
+        putImageData: (next: { data: Uint8ClampedArray }) => {
+          pixels.set(next.data);
+        },
+      }),
+      toDataURL: () => "data:image/png;base64,scrubbed",
+    };
+    const prevDocument = global.document;
+    const prevImage = global.Image;
+    // @ts-expect-error test shim
+    global.document = {
+      createElement: () => canvas,
+    };
+    // @ts-expect-error test shim
+    global.Image = class {
+      width = 2;
+      height = 2;
+      naturalWidth = 2;
+      naturalHeight = 2;
+      onload: null | (() => void) = null;
+      onerror: null | (() => void) = null;
+      set src(_v: string) {
+        queueMicrotask(() => this.onload?.());
+      }
+    };
+    try {
+      await expect(scrubElrLogoBlackBackground(`data:image/png;base64,${PNG_BASE64}`)).resolves.toBe(
+        "data:image/png;base64,scrubbed",
+      );
+      // black corners → white; cyan kept
+      expect(Array.from(pixels.slice(0, 4))).toEqual([255, 255, 255, 255]);
+      expect(Array.from(pixels.slice(12, 16))).toEqual([0, 140, 190, 255]);
+    } finally {
+      global.document = prevDocument;
+      global.Image = prevImage;
+    }
+  });
 });

@@ -29,8 +29,10 @@ import {
   stripRcmTerms,
 } from "@/features/invoicing/utils/invoiceRcmPrint.util";
 import FontAwesome from "@expo/vector-icons/FontAwesome";
+import DateTimePicker from "@react-native-community/datetimepicker";
 import * as ImagePicker from "expo-image-picker";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Calendar } from "react-native-calendars";
 import {
   Image,
   Modal,
@@ -213,6 +215,8 @@ type Props = {
   invoiceDate: string;
   /** ISO date the due date is counted from. When set, the due date follows the term. */
   invoiceDateIso?: string;
+  /** When set (and not readOnly), the Invoice date on the paper opens a picker and reports YYYY-MM-DD. */
+  onInvoiceDateChange?: (isoDate: string) => void;
   dueDate: string;
   paymentTerms: string;
   paymentOptions?: readonly string[];
@@ -355,6 +359,7 @@ export function PulseInvoiceDocument({
   invoiceNumber,
   invoiceDate,
   invoiceDateIso,
+  onInvoiceDateChange,
   dueDate,
   paymentTerms,
   paymentOptions = [],
@@ -1221,7 +1226,7 @@ export function PulseInvoiceDocument({
                   <Text style={styles.issuerDetail}>{billToDetail || "Billing details stay on the client profile"}</Text>
                 </View>
                 <View style={styles.identityRight}>
-                  <Meta label="Invoice date" value={paperInvoiceDate} />
+                  <InvoiceDateMeta value={paperInvoiceDate} isoValue={invoiceDateIso ?? null} onChange={readOnly ? undefined : onInvoiceDateChange} />
                   <Pressable onPress={() => openFocus("payment")} accessibilityRole="button" accessibilityLabel="Edit payment terms">
                     <Meta label="Terms" value={paymentDraft || "Add payment terms"} />
                   </Pressable>
@@ -1239,7 +1244,7 @@ export function PulseInvoiceDocument({
               <Text style={styles.issuerDetail}>{billToDetail || "Billing details stay on the client profile"}</Text>
             </View>
             <View style={styles.metaCol}>
-              <Meta label="Invoice date" value={paperInvoiceDate} />
+              <InvoiceDateMeta value={paperInvoiceDate} isoValue={invoiceDateIso ?? null} onChange={readOnly ? undefined : onInvoiceDateChange} />
               <Pressable onPress={() => openFocus("payment")} accessibilityRole="button" accessibilityLabel="Edit payment terms">
                 <Meta label="Terms" value={paymentDraft || "Add payment terms"} />
               </Pressable>
@@ -2102,6 +2107,120 @@ function PrintedNote({
   );
 }
 
+const ISO_DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+function isoDayFromDate(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+/**
+ * Invoice date on the paper. Tapping it opens a date picker (same pattern as
+ * the left-pane date field). Read-only / issued paper keeps the plain row.
+ */
+function InvoiceDateMeta({
+  value,
+  isoValue,
+  onChange,
+}: {
+  value: string;
+  isoValue: string | null;
+  onChange?: (isoDate: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  if (!onChange) return <Meta label="Invoice date" value={value} />;
+  const iso = isoValue && ISO_DAY_PATTERN.test(isoValue) ? isoValue : isoDayFromDate(new Date());
+  const pickerDate = new Date(`${iso}T00:00:00`);
+  const close = () => setOpen(false);
+  const pick = (next: string) => {
+    if (ISO_DAY_PATTERN.test(next)) onChange(next);
+  };
+  return (
+    <>
+      <Pressable
+        onPress={() => setOpen(true)}
+        accessibilityRole="button"
+        accessibilityLabel="Edit invoice date"
+      >
+        <Meta label="Invoice date" value={value} />
+      </Pressable>
+
+      {Platform.OS === "web" ? (
+        <Modal visible={open} transparent animationType="fade" onRequestClose={close}>
+          <View style={styles.dateBackdrop}>
+            <Pressable style={StyleSheet.absoluteFillObject} onPress={close} accessibilityLabel="Close date picker" />
+            <View style={styles.datePopover}>
+              <Text style={styles.dateTitle}>Invoice date</Text>
+              <Calendar
+                current={iso}
+                onDayPress={(day: { dateString: string }) => {
+                  pick(day.dateString);
+                  close();
+                }}
+                markedDates={{
+                  [iso]: {
+                    selected: true,
+                    selectedColor: Theme.primary,
+                    selectedTextColor: Theme.textOnPrimary,
+                  },
+                }}
+                theme={{
+                  backgroundColor: Theme.cardWhite,
+                  calendarBackground: Theme.cardWhite,
+                  textSectionTitleColor: Theme.textMuted,
+                  monthTextColor: Theme.textPrimaryDark,
+                  dayTextColor: Theme.textPrimaryDark,
+                  todayTextColor: Theme.primary,
+                  arrowColor: Theme.primary,
+                  selectedDayBackgroundColor: Theme.primary,
+                  selectedDayTextColor: Theme.textOnPrimary,
+                }}
+              />
+            </View>
+          </View>
+        </Modal>
+      ) : null}
+
+      {open && Platform.OS === "android" ? (
+        <DateTimePicker
+          value={pickerDate}
+          mode="date"
+          display="default"
+          onChange={(event, date) => {
+            setOpen(false);
+            if (event.type === "set" && date) pick(isoDayFromDate(date));
+          }}
+        />
+      ) : null}
+
+      {Platform.OS === "ios" ? (
+        <Modal visible={open} transparent animationType="slide" onRequestClose={close}>
+          <Pressable style={styles.dateSheetBackdrop} onPress={close}>
+            <View style={styles.dateSheet}>
+              <View style={styles.dateSheetHeader}>
+                <Text style={styles.dateTitle}>Invoice date</Text>
+                <Pressable onPress={close} hitSlop={10} accessibilityRole="button" accessibilityLabel="Done">
+                  <Text style={styles.dateDone}>Done</Text>
+                </Pressable>
+              </View>
+              <DateTimePicker
+                value={pickerDate}
+                mode="date"
+                display="spinner"
+                onChange={(_, date) => {
+                  if (date) pick(isoDayFromDate(date));
+                }}
+              />
+            </View>
+          </Pressable>
+        </Modal>
+      ) : null}
+    </>
+  );
+}
+
 function Meta({ label, value }: { label: string; value: string }) {
   return (
     <View style={styles.metaRow}>
@@ -2624,6 +2743,13 @@ const styles = StyleSheet.create({
   muted: { fontSize: 12, fontWeight: "400", color: Theme.textSecondary, lineHeight: 16 },
   printPlaceholder: { color: Theme.textMuted, fontStyle: "italic" },
   metaRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, minHeight: 20 },
+  dateBackdrop: { flex: 1, alignItems: "center", justifyContent: "center", padding: 16, backgroundColor: Theme.overlayBackdrop },
+  datePopover: { width: 340, maxWidth: "92%", backgroundColor: Theme.cardWhite, borderRadius: 12, padding: 12 },
+  dateTitle: { fontSize: 13, fontWeight: "700", color: Theme.textPrimaryDark, marginBottom: 8 },
+  dateSheetBackdrop: { flex: 1, justifyContent: "flex-end", backgroundColor: Theme.overlayBackdrop },
+  dateSheet: { backgroundColor: Theme.cardWhite, borderTopLeftRadius: 16, borderTopRightRadius: 16, paddingBottom: 24 },
+  dateSheetHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 16, paddingVertical: 12 },
+  dateDone: { fontSize: 15, fontWeight: "700", color: Theme.primary },
   metaLabel: { fontSize: 12, fontWeight: "400", color: Theme.textMuted },
   metaValue: { flex: 1, textAlign: "right", fontSize: 12, fontWeight: "500", color: Theme.textPrimaryDark },
   chips: { marginTop: 12, paddingHorizontal: 16, flexDirection: "row", flexWrap: "wrap", gap: 6 },

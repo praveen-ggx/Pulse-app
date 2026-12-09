@@ -1739,6 +1739,7 @@ export function InvoicingExecuteScreen({
           ? snapshot.invoiceNumber
           : undefined,
         lineItems: snapshot.lineItems ?? null,
+        invoiceDate: snapshot.invoiceDate ?? undefined,
       };
       const issued = alreadyInvoicedGuidance({
         tripIds,
@@ -1782,7 +1783,7 @@ export function InvoicingExecuteScreen({
             const row = {
               id: nextDraftId,
               invoice_number: saved.draftNumber ?? existing?.invoice_number ?? "Draft",
-              invoice_date: existing?.invoice_date ?? new Date().toISOString().slice(0, 10),
+              invoice_date: amounts.invoiceDate ?? existing?.invoice_date ?? new Date().toISOString().slice(0, 10),
               due_date: existing?.due_date ?? null,
               client_id: clientId,
               client_name: activeClientLabel,
@@ -3232,6 +3233,7 @@ export function InvoicingExecuteScreen({
                   convertIssues
                   externalDraft={manualDraftModel}
                   onPaymentTermsChange={setManualTerms}
+                  onInvoiceDateChange={setManualInvoiceDate}
                   preferReverseCharge={manualRcmInvoice}
                   onPreferReverseChargeChange={setManualRcmInvoice}
                   onConvertToInvoice={() => {
@@ -3650,6 +3652,7 @@ export function InvoicingExecuteScreen({
                       convertIssues
                       externalDraft={manualDraftModel}
                       onPaymentTermsChange={setManualTerms}
+                      onInvoiceDateChange={setManualInvoiceDate}
                       preferReverseCharge={manualRcmInvoice}
                       onPreferReverseChargeChange={setManualRcmInvoice}
                       onConvertToInvoice={() => {

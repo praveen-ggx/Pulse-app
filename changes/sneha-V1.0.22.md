@@ -15,6 +15,7 @@ Invoice-only work, split out of `sneha/V1.0.21`. Driver / PulsePilot / Play Stor
 - Consignor / Consignee columns on the paper and PDF preview; editable on drafts; persisted to `line_items`; resolved for saved/issued rebuilds.
 - Create-invoice page (`/invoicing-execute/create`): top-nav offset so **← Pending Billing** is visible; **← Back** on the draft paper.
 - Preview (`/invoicing/pdf-preview`): Consignor/Consignee shown; stashed draft kept in `sessionStorage` so refresh does not show "No trips selected"; empty-state **Go back** goes to Invoice Book; badge reads Preview, not Issued.
+- Invoice date on the paper is editable (calendar / native picker). Picking a day updates the manual left-pane date and the due date; the chosen date is saved on draft save and used when issuing.
 
 ## Why
 

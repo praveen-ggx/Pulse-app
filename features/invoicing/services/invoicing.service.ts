@@ -841,6 +841,8 @@ export async function fetchPodReconciliationSummary(
 export interface InvoicePayload {
   notes?: string;
   paymentTerms?: string;
+  /** Invoice date from the paper (YYYY-MM-DD). Omitted means today. */
+  invoiceDate?: string;
   includeGst?: boolean;
   gstRate?: number;
   includeFuel?: boolean;
@@ -1112,7 +1114,12 @@ export async function executeInvoiceCreation(
       str((rows[0] as { client_name?: string | null }).client_name) ||
       null;
 
-    const invoiceDate = new Date().toISOString().slice(0, 10);
+    // Invoice date picked on the paper (YYYY-MM-DD). Falls back to today.
+    const requestedInvoiceDate =
+      typeof payload?.invoiceDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(payload.invoiceDate.trim())
+        ? payload.invoiceDate.trim()
+        : null;
+    const invoiceDate = requestedInvoiceDate ?? new Date().toISOString().slice(0, 10);
     const dueDate = addDaysIso(invoiceDate, parseNetDays(payload?.paymentTerms));
     const createdBy =
       typeof payload?.createdBy === "string" && isUuid(payload.createdBy)

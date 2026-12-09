@@ -19,6 +19,12 @@ function toAppError(e: unknown): Error {
   return e instanceof Error ? e : new Error(String(e));
 }
 
+/** YYYY-MM-DD only. Anything else falls back to today. */
+function validDraftDay(value: string | null | undefined): string | null {
+  const trimmed = (value ?? "").trim();
+  return /^\d{4}-\d{2}-\d{2}$/.test(trimmed) ? trimmed : null;
+}
+
 export async function saveInvoiceDraft(args: {
   orgId: string;
   clientId: string;
@@ -33,6 +39,8 @@ export async function saveInvoiceDraft(args: {
   notes?: string | null;
   paymentTerms?: string | null;
   createdBy?: string | null;
+  /** Invoice date picked on the paper (YYYY-MM-DD). Defaults to today when missing. */
+  invoiceDate?: string | null;
   /** Frozen once inserted. Later sequence edits do not update this row. */
   invoiceNumber?: string | null;
   lineItems?: import("@/features/invoicing/services/invoiceDocumentSnapshot.service").InvoiceLineSnapshot[] | null;
@@ -48,7 +56,7 @@ export async function saveInvoiceDraft(args: {
       requested.startsWith("DRAFT/") && requested.length > "DRAFT/".length
         ? requested
         : draftInvoiceNumber();
-    const invoiceDate = new Date().toISOString().slice(0, 10);
+    const invoiceDate = validDraftDay(args.invoiceDate) ?? new Date().toISOString().slice(0, 10);
     const { data, error } = await supabase()
       .from("invoices")
       .insert({
@@ -142,6 +150,7 @@ export async function saveInvoiceDraftOnce(
         totalAmount: args.totalAmount,
         notes: args.notes,
         paymentTerms: args.paymentTerms,
+        invoiceDate: validDraftDay(args.invoiceDate) ?? undefined,
         lineItems: args.lineItems ?? null,
         invoiceSource: "trip",
       });
@@ -171,6 +180,8 @@ export type InvoiceDraftSaveSnapshot = {
   totalAmount: number;
   tripIds: string[];
   invoiceNumber?: string;
+  /** Invoice date picked on the paper (YYYY-MM-DD). Saved to the draft row. */
+  invoiceDate?: string;
   /** Persisted so Drafts preview still shows lines when live trips are filtered out. */
   lineItems?: import("@/features/invoicing/services/invoiceDocumentSnapshot.service").InvoiceLineSnapshot[];
 };

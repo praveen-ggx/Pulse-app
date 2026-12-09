@@ -78,6 +78,8 @@ export interface InvoicePreviewPanelProps {
   invoiceIssueBlockedReason?: string | null;
   density?: "default" | "compact";
   onSaveDraft?: (snapshot?: InvoiceDraftSaveSnapshot) => void;
+  /** Manual compose: mirrors the paper Invoice date into the left-pane date field. */
+  onInvoiceDateChange?: (isoDate: string) => void;
   /** Same draft record as save. The screen opens the Drafts list after it succeeds. */
   onConvertToInvoice?: (snapshot?: InvoiceDraftSaveSnapshot) => void;
   /** Pending trips convert to a draft first. A draft uses Issue Invoice. */
@@ -143,6 +145,7 @@ export function InvoicePreviewPanel({
   invoiceIssueBlockedReason = null,
   density = "default",
   onSaveDraft,
+  onInvoiceDateChange,
   onConvertToInvoice,
   convertFirst = false,
   convertIssues = false,
@@ -187,6 +190,8 @@ export function InvoicePreviewPanel({
   const [previewDate, setPreviewDate] = useState(() =>
     formatInvoicePreviewDate(new Date()),
   );
+  /** Date the user picked on the paper. Wins over a saved draft's date until that draft changes. */
+  const [paperDateOverride, setPaperDateOverride] = useState<string | null>(null);
   const [cnDnTrip, setCnDnTrip] = useState<InvoicingTripView | null>(null);
   const [cnDnEdit, setCnDnEdit] = useState<TripAdjustment | null>(null);
   const selectedTripInternalIds = useMemo(
@@ -368,6 +373,16 @@ export function InvoicePreviewPanel({
       }),
     );
   }, [externalDraft?.preview_date]);
+
+  useEffect(() => {
+    setPaperDateOverride(null);
+  }, [externalDraft?.preview_date, externalDraft?.invoice_number_label]);
+
+  const handleInvoiceDateChange = (isoDate: string) => {
+    setPaperDateOverride(isoDate);
+    setPreviewDate(isoDate);
+    onInvoiceDateChange?.(isoDate);
+  };
 
   // Left-pane payment terms must drive the preview chips / due date for live drafts.
   useEffect(() => {
@@ -559,6 +574,7 @@ export function InvoicePreviewPanel({
     const payload = {
       notes,
       paymentTerms,
+      invoiceDate: invoiceDateIso,
       includeGst,
       gstRate,
       includeFuel,
@@ -621,7 +637,7 @@ export function InvoicePreviewPanel({
     draft?.client.display_name ||
     activeClient ||
     "Select a customer…";
-  const invoiceDateIso = resolveInvoicePaperDate({
+  const invoiceDateIso = paperDateOverride ?? resolveInvoicePaperDate({
     draftPreviewDate: draft?.preview_date,
     panelPreviewDate: previewDate,
   });
@@ -792,6 +808,7 @@ export function InvoicePreviewPanel({
       notes,
       paymentTerms,
       gstRate,
+      invoiceDate: invoiceDateIso,
       subtotal: draft.tax.taxable_base,
       sgst: draft.tax.sgst_amount,
       cgst: draft.tax.cgst_amount,
@@ -857,6 +874,7 @@ export function InvoicePreviewPanel({
         invoiceNumber={invoiceNumberLabel}
         invoiceDate={invoiceDateLabel}
         invoiceDateIso={paperLocked ? undefined : invoiceDateIso}
+        onInvoiceDateChange={paperLocked || readOnly ? undefined : handleInvoiceDateChange}
         dueDate={dueDateLabel}
         paymentTerms={paymentTerms}
         paymentOptions={PAYMENT_TERMS_OPTIONS}

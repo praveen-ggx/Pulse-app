@@ -43,6 +43,7 @@ import type { IssuedInvoicePresentation } from "@/features/invoicing/utils/saved
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Alert, Modal, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useInvoiceNumberPlan } from "@/features/invoicing/hooks/useInvoiceNumberPlan";
+import { checkInvoiceNumberAvailability } from "@/features/invoicing/services/invoiceNumbering.service";
 import { useInvoiceWorkspaceBilling } from "@/features/invoicing/hooks/useInvoiceWorkspaceBilling";
 import { invoiceLinesForNoteSplit } from "@/features/invoicing/services/invoiceCnDn.service";
 import {
@@ -122,8 +123,6 @@ export interface InvoicePreviewPanelProps {
   onPaymentRecorded?: () => void;
 }
 
-const EMPTY_CHARGES: AdditionalCharge[] = [];
-
 const PAYMENT_TERMS_OPTIONS = [...PAYMENT_TERM_PRESETS];
 
 export function InvoicePreviewPanel({
@@ -179,6 +178,7 @@ export function InvoicePreviewPanel({
   const [partyEdits, setPartyEdits] = useState<
     Record<string, { consignor: string; consignee: string }>
   >({});
+  const [qtyEdits, setQtyEdits] = useState<Record<string, string>>({});
   const [revising, setRevising] = useState(false);
   const [reasonOpen, setReasonOpen] = useState(false);
   const [convertOpen, setConvertOpen] = useState(false);
@@ -186,12 +186,41 @@ export function InvoicePreviewPanel({
   const [reason, setReason] = useState("");
   const includeFuel = false;
   const fuelRate = 2.5;
-  const additionalCharges = EMPTY_CHARGES;
+  const [extraItemRows, setExtraItemRows] = useState<
+    Array<{ id: string; description: string; qty: string; rate: string }>
+  >([]);
+  useEffect(() => {
+    setExtraItemRows([]);
+  }, [activeClient]);
+  const additionalCharges = useMemo<AdditionalCharge[]>(
+    () =>
+      extraItemRows
+        .map((row) => {
+          const qty = Number(row.qty) > 0 ? Number(row.qty) : 1;
+          const rate = Number(row.rate) || 0;
+          const amount = Math.round(qty * rate * 100) / 100;
+          return {
+            id: row.id,
+            description: row.description.trim() || "Extra charge",
+            qty,
+            rate,
+            amount,
+          };
+        })
+        .filter((row) => row.amount > 0),
+    [extraItemRows],
+  );
   const [previewDate, setPreviewDate] = useState(() =>
     formatInvoicePreviewDate(new Date()),
   );
   /** Date the user picked on the paper. Wins over a saved draft's date until that draft changes. */
   const [paperDateOverride, setPaperDateOverride] = useState<string | null>(null);
+  /** Custom invoice number edited directly on the paper. */
+  const [customInvoiceNumber, setCustomInvoiceNumber] = useState<string | null>(null);
+  const [invoiceNumberConflict, setInvoiceNumberConflict] = useState<{
+    usedNumber: string;
+    suggestedNext: string;
+  } | null>(null);
   const [cnDnTrip, setCnDnTrip] = useState<InvoicingTripView | null>(null);
   const [cnDnEdit, setCnDnEdit] = useState<TripAdjustment | null>(null);
   const selectedTripInternalIds = useMemo(
@@ -376,7 +405,30 @@ export function InvoicePreviewPanel({
 
   useEffect(() => {
     setPaperDateOverride(null);
+    setCustomInvoiceNumber(null);
+    setInvoiceNumberConflict(null);
   }, [externalDraft?.preview_date, externalDraft?.invoice_number_label]);
+
+  const handleInvoiceNumberChange = (next: string) => {
+    const trimmed = next.trim();
+    setCustomInvoiceNumber(trimmed || null);
+    setInvoiceNumberConflict(null);
+    if (!trimmed || !workspaceOrgId) return;
+    const legalName =
+      workspaceBilling.billing.legalName || draft?.issuer.businessName || issuer?.businessName;
+    void checkInvoiceNumberAvailability({
+      orgId: workspaceOrgId,
+      invoiceNumber: trimmed,
+      legalName,
+    }).then((res) => {
+      if (!res.available) {
+        setInvoiceNumberConflict({
+          usedNumber: trimmed,
+          suggestedNext: res.suggestedNext,
+        });
+      }
+    });
+  };
 
   const handleInvoiceDateChange = (isoDate: string) => {
     setPaperDateOverride(isoDate);
@@ -506,6 +558,7 @@ export function InvoicePreviewPanel({
     if (draft) {
       stashManualInvoicePreview({
         ...draft,
+        invoice_number_label: invoiceNumberLabel,
         payment_terms: paymentTerms || draft.payment_terms,
         notes: notes || draft.notes,
         lines: linesWithPartyEdits.length > 0 ? linesWithPartyEdits : draft.lines,
@@ -557,6 +610,7 @@ export function InvoicePreviewPanel({
     Boolean(invoiceBuildBlockedReason) ||
     Boolean(invoiceIssueBlockedReason) ||
     Boolean(missingOrgGstinNotice) ||
+    Boolean(invoiceNumberConflict) ||
     !draft ||
     draft.tax.status === "blocked";
 
@@ -629,9 +683,10 @@ export function InvoicePreviewPanel({
     selectedTripCount: selectedTrips.length,
   });
   const invoiceNumberLabel =
-    previewItemSource === "draft-lines"
+    customInvoiceNumber ||
+    (previewItemSource === "draft-lines"
       ? externalDraft?.invoice_number_label || draft?.invoice_number_label || "Draft"
-      : draft?.invoice_number_label || "Draft";
+      : draft?.invoice_number_label || "Draft");
   const customerLabel =
     draft?.client.legal_name ||
     draft?.client.display_name ||
@@ -665,7 +720,16 @@ export function InvoicePreviewPanel({
   );
   useEffect(() => {
     setPartyEdits({});
+    setQtyEdits({});
   }, [documentLineIds.join("|"), draft?.client.client_id, draft?.preview_date]);
+  const selectedTripKeySet = useMemo(() => {
+    const keys = new Set<string>();
+    for (const trip of selectedTrips) {
+      if (trip.internal_id) keys.add(trip.internal_id);
+      if (trip.id) keys.add(trip.id);
+    }
+    return keys;
+  }, [selectedTrips]);
   const documentLines = sourceLines.map((line, index) => {
     const id = documentLineIds[index]!;
     const parties = draft
@@ -677,18 +741,32 @@ export function InvoicePreviewPanel({
         })
       : { consignor: "", consignee: "" };
     const edited = partyEdits[id];
+    const editedQtyText = qtyEdits[id];
+    const parsedQty = editedQtyText != null ? Number(editedQtyText) : NaN;
+    const effectiveQty =
+      Number.isFinite(parsedQty) && parsedQty > 0 ? parsedQty : line.qty;
+    const effectiveAmount =
+      editedQtyText != null && Number.isFinite(parsedQty) && parsedQty > 0
+        ? Math.round(effectiveQty * line.rate * 100) / 100
+        : line.taxable_value;
+    const canAdjustTripCnDn =
+      !readOnly &&
+      !frozen &&
+      line.line_type === "freight" &&
+      selectedTripKeySet.has(id);
     return {
       id,
       description: line.description,
       detail: freightLineDetail(line, draft?.shipment.trips ?? []),
       consignor: edited?.consignor ?? parties.consignor,
       consignee: edited?.consignee ?? parties.consignee,
-      qty: String(line.qty),
+      qty: editedQtyText ?? String(line.qty),
       rate: money(line.rate),
-      amount: money(line.taxable_value),
-      actionLabel: !readOnly && line.line_type === "freight" ? "CN/DN" : undefined,
+      amount: money(effectiveAmount),
+      actionLabel: canAdjustTripCnDn ? "CN/DN" : undefined,
     };
   });
+  const hasTripCnDnAction = documentLines.some((line) => Boolean(line.actionLabel));
   const linesWithPartyEdits = useMemo(() => {
     if (!draft) return [];
     // Persist what the paper shows (resolved + typed edits), not only partyEdits keys.
@@ -816,13 +894,15 @@ export function InvoicePreviewPanel({
       totalAmount: reverseCharge ? draft.tax.taxable_base : draft.tax.total_amount,
       tripIds: selectedTrips.map((trip) => trip.internal_id).filter(Boolean),
       lineItems: linesWithPartyEdits.length > 0 ? linesWithPartyEdits : draft.lines,
-      // Never pass the live INV sample into draft save — it collides and drops the row.
+      // Persist custom edited invoice number (if non-conflicting), or existing DRAFT/ serial.
       invoiceNumber:
-        assignedInvoiceNumber &&
-        assignedInvoiceNumber !== "Draft" &&
-        assignedInvoiceNumber.startsWith("DRAFT/")
-          ? assignedInvoiceNumber
-          : undefined,
+        customInvoiceNumber && !invoiceNumberConflict
+          ? customInvoiceNumber
+          : assignedInvoiceNumber &&
+              assignedInvoiceNumber !== "Draft" &&
+              assignedInvoiceNumber.startsWith("DRAFT/")
+            ? assignedInvoiceNumber
+            : undefined,
     };
   };
   const billToDetail = draft
@@ -872,6 +952,8 @@ export function InvoicePreviewPanel({
           ) : undefined
         }
         invoiceNumber={invoiceNumberLabel}
+        onInvoiceNumberChange={paperLocked || readOnly ? undefined : handleInvoiceNumberChange}
+        invoiceNumberConflict={paperLocked || readOnly ? null : invoiceNumberConflict}
         invoiceDate={invoiceDateLabel}
         invoiceDateIso={paperLocked ? undefined : invoiceDateIso}
         onInvoiceDateChange={paperLocked || readOnly ? undefined : handleInvoiceDateChange}
@@ -940,6 +1022,13 @@ export function InvoicePreviewPanel({
                 setPartyEdits((prev) => ({ ...prev, [lineId]: parties }));
               }
         }
+        onLineQtyChange={
+          paperLocked || readOnly || externalDraft
+            ? undefined
+            : (lineId, qty) => {
+                setQtyEdits((prev) => ({ ...prev, [lineId]: qty }));
+              }
+        }
         readOnly={readOnly}
         totals={taxDisplay?.rows ?? []}
         notice={missingOrgGstinNotice ?? taxDisplay?.warning}
@@ -957,13 +1046,31 @@ export function InvoicePreviewPanel({
           { label: "Terms", value: paymentTerms || "—" },
         ]}
         onLineAction={
-          readOnly
+          readOnly || !hasTripCnDnAction
             ? undefined
             : (id) => {
                 const trip = selectedTrips.find((item) => item.internal_id === id || item.id === id);
                 if (!trip) return;
                 setCnDnEdit(null);
                 setCnDnTrip(trip);
+              }
+        }
+        extraItems={
+          paperLocked || readOnly || externalDraft
+            ? null
+            : {
+                items: extraItemRows,
+                onAdd: () =>
+                  setExtraItemRows((prev) => [
+                    ...prev,
+                    { id: `extra-${Date.now()}-${prev.length + 1}`, description: "", qty: "1", rate: "" },
+                  ]),
+                onUpdate: (id, patch) =>
+                  setExtraItemRows((prev) =>
+                    prev.map((row) => (row.id === id ? { ...row, ...patch } : row)),
+                  ),
+                onRemove: (id) =>
+                  setExtraItemRows((prev) => prev.filter((row) => row.id !== id)),
               }
         }
         includeGst={includeGst}

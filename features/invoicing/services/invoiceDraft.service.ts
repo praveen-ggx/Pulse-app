@@ -50,10 +50,9 @@ export async function saveInvoiceDraft(args: {
     if (args.tripIds.length === 0) {
       throw new Error("Select at least one eligible trip to save a draft.");
     }
-    // Keep draft serials as DRAFT/… — preview INV samples must not be written here.
     const requested = args.invoiceNumber?.trim() ?? "";
     const invoiceNumber =
-      requested.startsWith("DRAFT/") && requested.length > "DRAFT/".length
+      requested.length > 0 && !/^draft$/i.test(requested)
         ? requested
         : draftInvoiceNumber();
     const invoiceDate = validDraftDay(args.invoiceDate) ?? new Date().toISOString().slice(0, 10);
@@ -151,6 +150,10 @@ export async function saveInvoiceDraftOnce(
         notes: args.notes,
         paymentTerms: args.paymentTerms,
         invoiceDate: validDraftDay(args.invoiceDate) ?? undefined,
+        invoiceNumber:
+          args.invoiceNumber && args.invoiceNumber.trim() && !/^draft$/i.test(args.invoiceNumber.trim())
+            ? args.invoiceNumber.trim()
+            : undefined,
         lineItems: args.lineItems ?? null,
         invoiceSource: "trip",
       });
@@ -192,6 +195,7 @@ export async function updateInvoiceDraft(args: {
   clientId?: string | null;
   clientName?: string | null;
   invoiceDate?: string | null;
+  invoiceNumber?: string | null;
   dueDate?: string | null;
   paymentTerms?: string | null;
   notes?: string | null;
@@ -211,6 +215,9 @@ export async function updateInvoiceDraft(args: {
     if (args.clientId !== undefined) patch.client_id = args.clientId;
     if (args.clientName !== undefined) patch.client_name = args.clientName;
     if (args.invoiceDate !== undefined) patch.invoice_date = args.invoiceDate;
+    if (args.invoiceNumber !== undefined && args.invoiceNumber) {
+      patch.invoice_number = args.invoiceNumber;
+    }
     if (args.dueDate !== undefined) patch.due_date = args.dueDate;
     if (args.paymentTerms !== undefined) patch.payment_terms = args.paymentTerms;
     if (args.notes !== undefined) patch.notes = args.notes;

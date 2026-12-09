@@ -212,6 +212,10 @@ type Props = {
   compact?: boolean;
   title?: string;
   invoiceNumber: string;
+  /** When set (and not readOnly), tapping `# <invoiceNumber>` on the paper lets the team edit it. */
+  onInvoiceNumberChange?: (next: string) => void;
+  /** Shown when the edited invoice number is already used on another invoice in the org. */
+  invoiceNumberConflict?: { usedNumber: string; suggestedNext: string } | null;
   invoiceDate: string;
   /** ISO date the due date is counted from. When set, the due date follows the term. */
   invoiceDateIso?: string;
@@ -234,12 +238,21 @@ type Props = {
     lineId: string,
     parties: { consignor: string; consignee: string },
   ) => void;
+  /** Inline edit Qty directly in the table before issue. */
+  onLineQtyChange?: (lineId: string, qty: string) => void;
   readOnly?: boolean;
   totals: PulseInvoiceTotal[];
   notice?: string | null;
   totalValue: string;
   widgets?: readonly PulseInvoiceWidget[];
   onLineAction?: (id: string) => void;
+  /** Inline extra line items (e.g. detention, loading, toll) on trip invoices. Omitted on manual/issued paper. */
+  extraItems?: {
+    items: Array<{ id: string; description: string; qty: string; rate: string }>;
+    onAdd: () => void;
+    onUpdate: (id: string, patch: { description?: string; qty?: string; rate?: string }) => void;
+    onRemove: (id: string) => void;
+  } | null;
   includeGst: boolean;
   onIncludeGst?: (value: boolean) => void;
   onPreview?: () => void;
@@ -357,6 +370,8 @@ export function PulseInvoiceDocument({
   compact = false,
   title = "Tax Invoice",
   invoiceNumber,
+  onInvoiceNumberChange,
+  invoiceNumberConflict = null,
   invoiceDate,
   invoiceDateIso,
   onInvoiceDateChange,
@@ -373,12 +388,14 @@ export function PulseInvoiceDocument({
   notes,
   onNotes,
   onLinePartiesChange,
+  onLineQtyChange,
   readOnly = false,
   totals,
   notice,
   totalValue,
   widgets = [],
   onLineAction,
+  extraItems = null,
   includeGst: _includeGst,
   onIncludeGst: _onIncludeGst,
   onPreview,
@@ -1181,7 +1198,13 @@ export function PulseInvoiceDocument({
               <View style={styles.headMeta}>
                 <Text style={[styles.docTitle, { color: inkOnAccent }]}>{title}</Text>
                 <View style={styles.numberRow}>
-                  <Text style={[styles.docNumber, { color: inkOnAccent }]}># {invoiceNumber || "Draft"}</Text>
+                  <InvoiceNumberField
+                    value={invoiceNumber || "Draft"}
+                    suggestedNext={numbering?.sample}
+                    onChange={readOnly ? undefined : onInvoiceNumberChange}
+                    onDark
+                    inkOnAccent={inkOnAccent}
+                  />
                   <View style={[styles.statusPill, { backgroundColor: Theme.cardWhite }]}>
                     <Text style={[styles.statusText, { color: statusTone }]}>{invoiceStatus}</Text>
                   </View>
@@ -1205,11 +1228,35 @@ export function PulseInvoiceDocument({
                     {title}
                   </Text>
                   <View style={styles.numberRow}>
-                    <Text style={styles.docNumber}># {invoiceNumber || "Draft"}</Text>
+                    <InvoiceNumberField
+                      value={invoiceNumber || "Draft"}
+                      suggestedNext={numbering?.sample}
+                      onChange={readOnly ? undefined : onInvoiceNumberChange}
+                    />
                     <View style={[styles.statusPill, { backgroundColor: statusTone }]}>
                       <Text style={styles.statusText}>{invoiceStatus}</Text>
                     </View>
                   </View>
+                  {invoiceNumberConflict ? (
+                    <View style={styles.numberConflictBanner} accessibilityRole="alert">
+                      <Text style={styles.numberConflictText}>
+                        Invoice number "{invoiceNumberConflict.usedNumber}" is already used. Use{" "}
+                        {invoiceNumberConflict.suggestedNext} next.
+                      </Text>
+                      {!readOnly && onInvoiceNumberChange ? (
+                        <Pressable
+                          style={styles.numberConflictBtn}
+                          onPress={() => onInvoiceNumberChange(invoiceNumberConflict.suggestedNext)}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Use ${invoiceNumberConflict.suggestedNext}`}
+                        >
+                          <Text style={styles.numberConflictBtnText}>
+                            Use {invoiceNumberConflict.suggestedNext}
+                          </Text>
+                        </Pressable>
+                      ) : null}
+                    </View>
+                  ) : null}
                   {showHeaderBalance ? (
                     <>
                       <Text style={styles.balanceLabel}>Balance due</Text>
@@ -1389,7 +1436,21 @@ export function PulseInvoiceDocument({
                     }
                   />
                 </View>
-                <View style={styles.colQty}><Text style={[styles.td, styles.tdRight]}>{line.qty}</Text></View>
+                <View style={styles.colQty}>
+                  {!readOnly && !settingsHidden && onLineQtyChange ? (
+                    <TextInput
+                      value={line.qty}
+                      onChangeText={(next) =>
+                        onLineQtyChange(line.id, next.replace(/[^0-9.]/g, ""))
+                      }
+                      keyboardType="decimal-pad"
+                      style={styles.qtyInput}
+                      accessibilityLabel={`Quantity for ${line.description}`}
+                    />
+                  ) : (
+                    <Text style={[styles.td, styles.tdRight]}>{line.qty}</Text>
+                  )}
+                </View>
                 <View style={styles.colRate}><Text style={[styles.td, styles.tdRight]}>{line.rate}</Text></View>
                 <View style={styles.colAmt}><Text style={[styles.td, styles.tdRight]}>{line.amount}</Text></View>
                 {onLineAction ? (
@@ -1411,6 +1472,62 @@ export function PulseInvoiceDocument({
 
           {lastPage ? (
           <>
+          {extraItems && !readOnly ? (
+            <View style={styles.extraItemsWrap}>
+              {extraItems.items.map((item) => (
+                <View key={item.id} style={styles.extraItemRow}>
+                  <TextInput
+                    value={item.description}
+                    onChangeText={(description) => extraItems.onUpdate(item.id, { description })}
+                    placeholder="Extra item description (e.g. Detention, Loading)"
+                    placeholderTextColor={Theme.textMuted}
+                    style={[styles.extraItemInput, styles.extraItemDesc]}
+                    accessibilityLabel="Extra item description"
+                  />
+                  <TextInput
+                    value={item.qty}
+                    onChangeText={(qty) =>
+                      extraItems.onUpdate(item.id, { qty: qty.replace(/[^0-9.]/g, "") })
+                    }
+                    placeholder="Qty"
+                    placeholderTextColor={Theme.textMuted}
+                    keyboardType="decimal-pad"
+                    style={[styles.extraItemInput, styles.extraItemQty]}
+                    accessibilityLabel="Extra item quantity"
+                  />
+                  <TextInput
+                    value={item.rate}
+                    onChangeText={(rate) =>
+                      extraItems.onUpdate(item.id, { rate: rate.replace(/[^0-9.]/g, "") })
+                    }
+                    placeholder="Rate"
+                    placeholderTextColor={Theme.textMuted}
+                    keyboardType="decimal-pad"
+                    style={[styles.extraItemInput, styles.extraItemAmt]}
+                    accessibilityLabel="Extra item rate"
+                  />
+                  <Pressable
+                    onPress={() => extraItems.onRemove(item.id)}
+                    style={styles.extraItemRemove}
+                    accessibilityRole="button"
+                    accessibilityLabel="Remove extra item"
+                    hitSlop={6}
+                  >
+                    <FontAwesome name="times" size={12} color={Theme.textMuted} />
+                  </Pressable>
+                </View>
+              ))}
+              <Pressable
+                onPress={extraItems.onAdd}
+                style={styles.addLineBtn}
+                accessibilityRole="button"
+                accessibilityLabel="Add extra line item"
+              >
+                <FontAwesome name="plus" size={11} color={accent} />
+                <Text style={[styles.addLineBtnText, { color: accent }]}>Add line item</Text>
+              </Pressable>
+            </View>
+          ) : null}
           <View style={[styles.totalsWrap, pageLines.length === 0 && styles.totalsWrapContinued]}>
             {notice ? <Text style={styles.notice}>{notice}</Text> : null}
             {totals.map((row) => (
@@ -2107,6 +2224,97 @@ function PrintedNote({
   );
 }
 
+function InvoiceNumberField({
+  value,
+  suggestedNext,
+  onChange,
+  onDark = false,
+  inkOnAccent,
+}: {
+  value: string;
+  suggestedNext?: string;
+  onChange?: (next: string) => void;
+  onDark?: boolean;
+  inkOnAccent?: string;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value);
+
+  useEffect(() => {
+    if (!editing) setDraft(value);
+  }, [editing, value]);
+
+  if (!onChange) {
+    return (
+      <Text style={[styles.docNumber, onDark && inkOnAccent ? { color: inkOnAccent } : null]}>
+        # {value || "Draft"}
+      </Text>
+    );
+  }
+
+  const commit = () => {
+    const trimmed = draft.trim();
+    setEditing(false);
+    if (trimmed && trimmed !== value) {
+      onChange(trimmed);
+    } else {
+      setDraft(value);
+    }
+  };
+
+  if (editing) {
+    return (
+      <View style={styles.numberEditWrap}>
+        <View style={styles.numberEditRow}>
+          <Text style={[styles.docNumber, onDark && inkOnAccent ? { color: inkOnAccent } : null]}>#</Text>
+          <TextInput
+            value={draft}
+            onChangeText={setDraft}
+            onBlur={commit}
+            onSubmitEditing={commit}
+            autoFocus
+            autoCapitalize="characters"
+            autoCorrect={false}
+            returnKeyType="done"
+            style={styles.numberInput}
+            accessibilityLabel="Invoice number"
+            placeholder={suggestedNext || "INV/2026-27/00001"}
+            placeholderTextColor={Theme.textMuted}
+          />
+        </View>
+        {suggestedNext ? (
+          <Text style={[styles.numberHint, onDark && inkOnAccent ? { color: inkOnAccent } : null]}>
+            Next: {suggestedNext}
+          </Text>
+        ) : null}
+      </View>
+    );
+  }
+
+  return (
+    <Pressable
+      onPress={() => {
+        const isPlaceholder = !value || /^draft$/i.test(value);
+        setDraft(isPlaceholder ? (suggestedNext ?? "") : value);
+        setEditing(true);
+      }}
+      style={styles.numberPressable}
+      accessibilityRole="button"
+      accessibilityLabel="Edit invoice number"
+      hitSlop={6}
+    >
+      <Text style={[styles.docNumber, onDark && inkOnAccent ? { color: inkOnAccent } : null]}>
+        # {value || "Draft"}
+      </Text>
+      <FontAwesome
+        name="pencil"
+        size={10}
+        color={onDark && inkOnAccent ? inkOnAccent : Theme.textMuted}
+      />
+    </Pressable>
+  );
+}
+
 const ISO_DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 function isoDayFromDate(date: Date): string {
@@ -2719,6 +2927,96 @@ const styles = StyleSheet.create({
   docTitle: { fontSize: 18, fontWeight: "500", letterSpacing: 0.4, textAlign: "right" },
   docTitleStudio: { fontSize: 22 },
   docNumber: { fontSize: 12, fontWeight: "400", color: Theme.textMuted },
+  numberPressable: { flexDirection: "row", alignItems: "center", gap: 5 },
+  numberEditWrap: { alignItems: "flex-end", gap: 2 },
+  numberEditRow: { flexDirection: "row", alignItems: "center", gap: 4 },
+  numberInput: {
+    minWidth: 162,
+    height: 26,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: Theme.borderLight,
+    backgroundColor: Theme.cardWhite,
+    color: Theme.textPrimaryDark,
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  numberHint: { fontSize: 10, fontWeight: "500", color: Theme.textMuted },
+  extraItemsWrap: { marginTop: 10, gap: 6 },
+  extraItemRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  extraItemInput: {
+    height: 30,
+    paddingHorizontal: 8,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: Theme.borderLight,
+    backgroundColor: Theme.cardWhite,
+    color: Theme.textPrimaryDark,
+    fontSize: 12,
+  },
+  extraItemDesc: { flex: 1, minWidth: 0 },
+  extraItemQty: { width: 58, textAlign: "right" },
+  qtyInput: {
+    width: "100%",
+    maxWidth: 44,
+    minWidth: 0,
+    alignSelf: "flex-end",
+    height: 26,
+    paddingHorizontal: 4,
+    paddingVertical: 2,
+    borderRadius: 5,
+    borderWidth: 1,
+    borderColor: Theme.borderLight,
+    backgroundColor: Theme.cardWhite,
+    color: Theme.textPrimaryDark,
+    fontSize: 12,
+    fontWeight: "500",
+    textAlign: "right",
+  },
+  extraItemAmt: { width: 96, textAlign: "right" },
+  extraItemRemove: {
+    width: 26,
+    height: 26,
+    borderRadius: 6,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  addLineBtn: {
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderStyle: "dashed",
+    borderColor: Theme.borderLight,
+    backgroundColor: Theme.surface,
+  },
+  addLineBtnText: { fontSize: 12, fontWeight: "600" },
+  numberConflictBanner: {
+    marginTop: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: Theme.error,
+    backgroundColor: Theme.cardWhite,
+    alignItems: "flex-end",
+    gap: 6,
+    maxWidth: 280,
+  },
+  numberConflictText: { fontSize: 11, fontWeight: "600", color: Theme.error, textAlign: "right" },
+  numberConflictBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 6,
+    backgroundColor: Theme.primary,
+  },
+  numberConflictBtnText: { fontSize: 11, fontWeight: "700", color: Theme.textOnPrimary },
   numberRow: { marginTop: 2, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 8 },
   balanceLabel: { marginTop: 10, fontSize: 11, fontWeight: "400", color: Theme.textMuted, textAlign: "right" },
   balanceValue: { fontSize: 18, fontWeight: "500", textAlign: "right" },

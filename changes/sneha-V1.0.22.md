@@ -16,6 +16,8 @@ Invoice-only work, split out of `sneha/V1.0.21`. Driver / PulsePilot / Play Stor
 - Create-invoice page (`/invoicing-execute/create`): top-nav offset so **← Pending Billing** is visible; **← Back** on the draft paper.
 - Preview (`/invoicing/pdf-preview`): Consignor/Consignee shown; stashed draft kept in `sessionStorage` so refresh does not show "No trips selected"; empty-state **Go back** goes to Invoice Book; badge reads Preview, not Issued.
 - Invoice date on the paper is editable (calendar / native picker). Picking a day updates the manual left-pane date and the due date; the chosen date is saved on draft save and used when issuing.
+- Invoice number on the paper is editable with `Next:` suggestion and duplicate-number warning (blocks issuing a duplicate and offers one-tap next available number); custom numbers persist on drafts and are preserved on issue.
+- Extra line items (`+ Add line item` with Description, Qty, Rate) and inline editable **Qty** in the trip invoice table, wired into `additionalCharges` so totals, Preview, Draft save, and Issue stay in sync without affecting Manual Invoice.
 
 ## Why
 

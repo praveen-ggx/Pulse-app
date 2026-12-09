@@ -117,3 +117,41 @@ export async function planNextInvoiceReference(args: {
 export function defaultInvoicePrefix(legalName: string | null | undefined): string {
   return companyInvoicePrefix(legalName);
 }
+
+/**
+ * Checks whether `invoiceNumber` is already used by another invoice in the org,
+ * and returns the next available sequential reference to suggest if it collides.
+ */
+export async function checkInvoiceNumberAvailability(args: {
+  orgId: string;
+  invoiceNumber: string;
+  excludeDraftId?: string | null;
+  legalName?: string | null;
+}): Promise<{ available: boolean; suggestedNext: string }> {
+  const trimmed = args.invoiceNumber.trim();
+  const suggestedNext = await planNextInvoiceReference({
+    orgId: args.orgId,
+    legalName: args.legalName,
+  });
+  if (!trimmed || /^draft$/i.test(trimmed) || trimmed.toUpperCase().startsWith("DRAFT/")) {
+    return { available: true, suggestedNext };
+  }
+  try {
+    let query = supabase()
+      .from("invoices")
+      .select("id, invoice_number")
+      .eq("org_id", args.orgId)
+      .ilike("invoice_number", trimmed)
+      .limit(5);
+    if (args.excludeDraftId) {
+      query = query.neq("id", args.excludeDraftId);
+    }
+    const { data, error } = await query;
+    if (!error && Array.isArray(data) && data.length > 0) {
+      return { available: false, suggestedNext };
+    }
+  } catch {
+    // If the check fails offline, do not block the user.
+  }
+  return { available: true, suggestedNext };
+}

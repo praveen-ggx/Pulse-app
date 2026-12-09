@@ -1735,9 +1735,10 @@ export function InvoicingExecuteScreen({
         totalAmount: snapshot.totalAmount,
         notes: snapshot.notes,
         paymentTerms: snapshot.paymentTerms,
-        invoiceNumber: snapshot.invoiceNumber?.startsWith("DRAFT/")
-          ? snapshot.invoiceNumber
-          : undefined,
+        invoiceNumber:
+          snapshot.invoiceNumber && !/^draft$/i.test(snapshot.invoiceNumber.trim())
+            ? snapshot.invoiceNumber.trim()
+            : undefined,
         lineItems: snapshot.lineItems ?? null,
         invoiceDate: snapshot.invoiceDate ?? undefined,
       };

@@ -446,6 +446,11 @@ function buildDraftLines(
     trip: InvoicingTripView | null,
   ) => {
     const amount = Number(charge.amount) || 0;
+    const qty = charge.qty && Number(charge.qty) > 0 ? Number(charge.qty) : 1;
+    const rate =
+      charge.rate != null && Number.isFinite(Number(charge.rate))
+        ? Number(charge.rate)
+        : amount / qty;
     const description = trimOrNull(charge.description);
     if (!description && amount === 0) return;
     lines.push(
@@ -453,9 +458,9 @@ function buildDraftLines(
         trip_id: trip ? trimOrNull(trip.internal_id) : trimOrNull(charge.tripId),
         trip_ref: trip ? trimOrNull(trip.id) : null,
         description: description || 'Additional charge',
-        qty: 1,
+        qty,
         unit: 'charge',
-        rate: amount,
+        rate,
         taxable_value: amount,
         line_type: 'additional',
         hsn_sac: null,

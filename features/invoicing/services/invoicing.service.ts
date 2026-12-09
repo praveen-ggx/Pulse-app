@@ -115,6 +115,8 @@ export interface AdditionalCharge {
   id: string;
   description: string;
   amount: number;
+  qty?: number;
+  rate?: number;
   tripId?: string;
 }
 

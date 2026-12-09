@@ -446,6 +446,12 @@ export function PulseInvoiceDocument({
       : "21";
   });
   const [logoOverride, setLogoOverride] = useState<string | null>(null);
+  const [billToNameDraft, setBillToNameDraft] = useState(billToName);
+  const [billToDetailDraft, setBillToDetailDraft] = useState(billToDetail);
+  useEffect(() => {
+    setBillToNameDraft(billToName);
+    setBillToDetailDraft(billToDetail);
+  }, [billToName, billToDetail]);
   const lockedTemplate =
     presentationLock?.format && isInvoiceStyleFormat(presentationLock.format)
       ? presentationLock.format
@@ -1287,8 +1293,32 @@ export function PulseInvoiceDocument({
               <View style={styles.identityRow}>
                 <View style={styles.identityLeft}>
                   <Text style={styles.partyLabel}>Bill to</Text>
-                  <Text style={styles.billName}>{billToName}</Text>
-                  <Text style={styles.issuerDetail}>{billToDetail || "Billing details stay on the client profile"}</Text>
+                  {readOnly ? (
+                    <>
+                      <Text style={styles.billName}>{billToNameDraft}</Text>
+                      <Text style={styles.issuerDetail}>{billToDetailDraft || "Billing details stay on the client profile"}</Text>
+                    </>
+                  ) : (
+                    <>
+                      <TextInput
+                        style={styles.billNameInput}
+                        value={billToNameDraft}
+                        onChangeText={setBillToNameDraft}
+                        placeholder="Client name"
+                        placeholderTextColor={Theme.textMuted}
+                        accessibilityLabel="Bill to client name"
+                      />
+                      <TextInput
+                        style={styles.billDetailInput}
+                        value={billToDetailDraft}
+                        onChangeText={setBillToDetailDraft}
+                        placeholder="Phone, address, GSTIN"
+                        placeholderTextColor={Theme.textMuted}
+                        multiline
+                        accessibilityLabel="Bill to client details"
+                      />
+                    </>
+                  )}
                 </View>
                 <View style={styles.identityRight}>
                   <InvoiceDateMeta value={paperInvoiceDate} isoValue={invoiceDateIso ?? null} onChange={readOnly ? undefined : onInvoiceDateChange} />
@@ -1305,8 +1335,32 @@ export function PulseInvoiceDocument({
           <View style={[styles.split, compact && styles.splitStack]}>
             <View style={styles.billCol}>
               <Text style={styles.partyLabel}>Bill to</Text>
-              <Text style={styles.billName}>{billToName}</Text>
-              <Text style={styles.issuerDetail}>{billToDetail || "Billing details stay on the client profile"}</Text>
+              {readOnly ? (
+                <>
+                  <Text style={styles.billName}>{billToNameDraft}</Text>
+                  <Text style={styles.issuerDetail}>{billToDetailDraft || "Billing details stay on the client profile"}</Text>
+                </>
+              ) : (
+                <>
+                  <TextInput
+                    style={styles.billNameInput}
+                    value={billToNameDraft}
+                    onChangeText={setBillToNameDraft}
+                    placeholder="Client name"
+                    placeholderTextColor={Theme.textMuted}
+                    accessibilityLabel="Bill to client name"
+                  />
+                  <TextInput
+                    style={styles.billDetailInput}
+                    value={billToDetailDraft}
+                    onChangeText={setBillToDetailDraft}
+                    placeholder="Phone, address, GSTIN"
+                    placeholderTextColor={Theme.textMuted}
+                    multiline
+                    accessibilityLabel="Bill to client details"
+                  />
+                </>
+              )}
             </View>
             <View style={styles.metaCol}>
               <InvoiceDateMeta value={paperInvoiceDate} isoValue={invoiceDateIso ?? null} onChange={readOnly ? undefined : onInvoiceDateChange} />
@@ -3132,6 +3186,25 @@ const styles = StyleSheet.create({
   },
   fieldMultiline: { minHeight: 72, textAlignVertical: "top" },
   billName: { fontSize: 15, fontWeight: "500", color: Theme.textPrimaryDark, marginBottom: 2 },
+  billNameInput: {
+    fontSize: 15,
+    fontWeight: "500",
+    color: Theme.textPrimaryDark,
+    paddingHorizontal: 0,
+    paddingVertical: 1,
+    marginBottom: 2,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Theme.borderLight,
+  },
+  billDetailInput: {
+    fontSize: 12,
+    color: Theme.textSecondary,
+    lineHeight: 17,
+    paddingHorizontal: 0,
+    paddingVertical: 1,
+    minHeight: 20,
+    textAlignVertical: "top",
+  },
   muted: { fontSize: 12, fontWeight: "400", color: Theme.textSecondary, lineHeight: 16 },
   printPlaceholder: { color: Theme.textMuted, fontStyle: "italic" },
   metaRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, minHeight: 20 },

@@ -92,6 +92,8 @@ describe('invoice document snapshot contracts', () => {
       tax_rate: null,
     });
     expect(Object.keys(line).sort()).toEqual([
+      'consignee',
+      'consignor',
       'description',
       'hsn_sac',
       'line_type',

@@ -598,6 +598,18 @@ export function PulseInvoiceDocument({
     return next ? displayInvoicePreviewDate(next) : dueDate;
   })();
 
+  const invoiceConsignor =
+    lines.find((line) => (line.consignor ?? "").trim().length > 0)?.consignor ?? "";
+  const invoiceConsignee =
+    lines.find((line) => (line.consignee ?? "").trim().length > 0)?.consignee ?? "";
+  const canEditParties = !readOnly && !settingsHidden && onLinePartiesChange != null && lines.length > 0;
+  const updateInvoiceParties = (next: { consignor: string; consignee: string }) => {
+    if (!onLinePartiesChange) return;
+    for (const line of lines) {
+      onLinePartiesChange(line.id, next);
+    }
+  };
+
   const invoicePages = a4Pages
     ? paginateInvoiceLines(lines, {
     firstChrome:
@@ -1300,6 +1312,34 @@ export function PulseInvoiceDocument({
           </View>
           ) : null}
 
+          {canEditParties || invoiceConsignor.trim().length > 0 || invoiceConsignee.trim().length > 0 ? (
+            <View style={styles.partiesCard}>
+              <View style={styles.partiesCol}>
+                <Text style={styles.partyLabel}>Consignor</Text>
+                <PartyField
+                  label="Consignor"
+                  value={invoiceConsignor}
+                  editable={canEditParties}
+                  onChange={(consignor) =>
+                    updateInvoiceParties({ consignor, consignee: invoiceConsignee })
+                  }
+                />
+              </View>
+              <View style={styles.partiesDivider} />
+              <View style={styles.partiesCol}>
+                <Text style={styles.partyLabel}>Consignee</Text>
+                <PartyField
+                  label="Consignee"
+                  value={invoiceConsignee}
+                  editable={canEditParties}
+                  onChange={(consignee) =>
+                    updateInvoiceParties({ consignor: invoiceConsignor, consignee })
+                  }
+                />
+              </View>
+            </View>
+          ) : null}
+
           {onPaymentTerms && paymentOptions.length > 0 ? (
             <View style={styles.chips}>
               {paymentOptions.map((option) => {
@@ -1391,8 +1431,6 @@ export function PulseInvoiceDocument({
           <View style={[styles.tableHead, filledHeader ? { backgroundColor: accent } : styles.tableHeadPlain, !filledHeader && { borderBottomColor: accent }]}>
             <View style={styles.colNum}><Text style={[styles.th, !filledHeader && styles.thInk]}>#</Text></View>
             <View style={styles.colDesc}><Text style={[styles.th, !filledHeader && styles.thInk]}>Item description</Text></View>
-            <View style={styles.colParty}><Text style={[styles.th, !filledHeader && styles.thInk]}>Consignor</Text></View>
-            <View style={styles.colParty}><Text style={[styles.th, !filledHeader && styles.thInk]}>Consignee</Text></View>
             <View style={styles.colQty}><Text style={[styles.th, styles.thRight, !filledHeader && styles.thInk]}>Qty</Text></View>
             <View style={styles.colRate}><Text style={[styles.th, styles.thRight, !filledHeader && styles.thInk]}>Rate</Text></View>
             <View style={styles.colAmt}><Text style={[styles.th, styles.thRight, !filledHeader && styles.thInk]}>Amount</Text></View>
@@ -1409,32 +1447,6 @@ export function PulseInvoiceDocument({
                 <View style={styles.colDesc}>
                   <Text style={styles.td}>{line.description}</Text>
                   {line.detail ? <Text style={styles.detail}>{line.detail}</Text> : null}
-                </View>
-                <View style={styles.colParty}>
-                  <PartyField
-                    label="Consignor"
-                    value={line.consignor ?? ""}
-                    editable={!readOnly && !settingsHidden && onLinePartiesChange != null}
-                    onChange={(consignor) =>
-                      onLinePartiesChange?.(line.id, {
-                        consignor,
-                        consignee: line.consignee ?? "",
-                      })
-                    }
-                  />
-                </View>
-                <View style={styles.colParty}>
-                  <PartyField
-                    label="Consignee"
-                    value={line.consignee ?? ""}
-                    editable={!readOnly && !settingsHidden && onLinePartiesChange != null}
-                    onChange={(consignee) =>
-                      onLinePartiesChange?.(line.id, {
-                        consignor: line.consignor ?? "",
-                        consignee,
-                      })
-                    }
-                  />
                 </View>
                 <View style={styles.colQty}>
                   {!readOnly && !settingsHidden && onLineQtyChange ? (
@@ -2997,6 +3009,18 @@ const styles = StyleSheet.create({
     backgroundColor: Theme.surface,
   },
   addLineBtnText: { fontSize: 12, fontWeight: "600" },
+  partiesCard: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 16,
+    marginHorizontal: 20,
+    marginTop: 10,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: Theme.borderLight,
+  },
+  partiesCol: { flex: 1, minWidth: 0, gap: 2 },
+  partiesDivider: { width: 1, alignSelf: "stretch", backgroundColor: Theme.borderLight },
   numberConflictBanner: {
     marginTop: 6,
     paddingHorizontal: 10,

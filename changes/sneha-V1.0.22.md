@@ -18,6 +18,7 @@ Invoice-only work, split out of `sneha/V1.0.21`. Driver / PulsePilot / Play Stor
 - Invoice date on the paper is editable (calendar / native picker). Picking a day updates the manual left-pane date and the due date; the chosen date is saved on draft save and used when issuing.
 - Invoice number on the paper is editable with `Next:` suggestion and duplicate-number warning (blocks issuing a duplicate and offers one-tap next available number); custom numbers persist on drafts and are preserved on issue.
 - Extra line items (`+ Add line item` with Description, Qty, Rate) and inline editable **Qty** in the trip invoice table, wired into `additionalCharges` so totals, Preview, Draft save, and Issue stay in sync without affecting Manual Invoice.
+- Moved **Consignor** and **Consignee** out of the line-items table into a single, aligned 2-column header row under Bill to / Invoice date, freeing horizontal space in the items table while keeping both editable and persisted.
 
 ## Why
 

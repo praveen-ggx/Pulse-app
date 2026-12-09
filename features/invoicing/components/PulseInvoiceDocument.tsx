@@ -31,7 +31,7 @@ import {
 import FontAwesome from "@expo/vector-icons/FontAwesome";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import * as ImagePicker from "expo-image-picker";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Calendar } from "react-native-calendars";
 import {
   Image,
@@ -446,6 +446,28 @@ export function PulseInvoiceDocument({
       : "21";
   });
   const [logoOverride, setLogoOverride] = useState<string | null>(null);
+  const [zoom, setZoom] = useState(1);
+  const previewViewportRef = useRef<View | null>(null);
+  const clampZoom = useCallback(
+    (v: number) => Math.round(Math.min(2, Math.max(0.5, v)) * 100) / 100,
+    [],
+  );
+  const zoomIn = useCallback(() => setZoom((z) => clampZoom(z + 0.15)), [clampZoom]);
+  const zoomOut = useCallback(() => setZoom((z) => clampZoom(z - 0.15)), [clampZoom]);
+  const resetZoom = useCallback(() => setZoom(1), []);
+  useEffect(() => {
+    if (Platform.OS !== "web") return;
+    const node = previewViewportRef.current as unknown as HTMLElement | null;
+    if (!node || typeof node.addEventListener !== "function") return;
+    const onWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      const delta = -event.deltaY * 0.004;
+      setZoom((z) => clampZoom(z + delta));
+    };
+    node.addEventListener("wheel", onWheel, { passive: false });
+    return () => node.removeEventListener("wheel", onWheel);
+  }, [clampZoom]);
   const [billToNameDraft, setBillToNameDraft] = useState(billToName);
   const [billToDetailDraft, setBillToDetailDraft] = useState(billToDetail);
   useEffect(() => {
@@ -1124,6 +1146,37 @@ export function PulseInvoiceDocument({
         ) : (
           <View style={{ flex: 1 }} />
         )}
+        <View style={styles.zoomGroup}>
+          <Pressable
+            style={[styles.zoomBtn, zoom <= 0.5 && styles.zoomBtnDisabled]}
+            onPress={zoomOut}
+            disabled={zoom <= 0.5}
+            accessibilityRole="button"
+            accessibilityLabel="Zoom out preview"
+            hitSlop={4}
+          >
+            <Text style={styles.zoomBtnText}>−</Text>
+          </Pressable>
+          <Pressable
+            style={styles.zoomPctBtn}
+            onPress={resetZoom}
+            accessibilityRole="button"
+            accessibilityLabel="Reset preview zoom to 100%"
+            hitSlop={4}
+          >
+            <Text style={styles.zoomPctText}>{Math.round(zoom * 100)}%</Text>
+          </Pressable>
+          <Pressable
+            style={[styles.zoomBtn, zoom >= 2 && styles.zoomBtnDisabled]}
+            onPress={zoomIn}
+            disabled={zoom >= 2}
+            accessibilityRole="button"
+            accessibilityLabel="Zoom in preview"
+            hitSlop={4}
+          >
+            <Text style={styles.zoomBtnText}>+</Text>
+          </Pressable>
+        </View>
         {settingsHidden ? null : settingsUnderBack ? (
           <Pressable
             style={[styles.settingsUnderBack, styles.settingsInRow, settingsOpen && { borderColor: Theme.primary }]}
@@ -1170,7 +1223,10 @@ export function PulseInvoiceDocument({
       </Modal>
       ) : null}
 
-      <View style={[styles.work, (settingsInline || (a4Pages && settingsOpen)) && !settingsHidden && styles.workRow]}>
+      <View
+        ref={previewViewportRef}
+        style={[styles.work, (settingsInline || (a4Pages && settingsOpen)) && !settingsHidden && styles.workRow]}
+      >
       {settingsInline && !settingsHidden ? <SettingsBody inline /> : null}
       {a4Pages && settingsOpen && !settingsHidden ? <SettingsBody column /> : null}
       <ScrollView
@@ -1676,7 +1732,7 @@ export function PulseInvoiceDocument({
         </View>
           );
           return (
-            <A4Frame key={`page-${pageIndex}`} scale={a4Pages ? pageScale : 1}>
+            <A4Frame key={`page-${pageIndex}`} scale={a4Pages ? pageScale * zoom : zoom}>
               {sheet}
             </A4Frame>
           );
@@ -2606,6 +2662,45 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   settingsText: { fontSize: 11, fontWeight: "500", color: Theme.textPrimaryDark },
+  zoomGroup: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: Theme.cardWhite,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+    borderRadius: 10,
+    overflow: "hidden",
+    height: 36,
+  },
+  zoomBtn: {
+    width: 30,
+    height: 36,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  zoomBtnDisabled: { opacity: 0.35 },
+  zoomBtnText: {
+    fontSize: 16,
+    fontWeight: "500",
+    color: Theme.textPrimaryDark,
+    lineHeight: 18,
+  },
+  zoomPctBtn: {
+    paddingHorizontal: 6,
+    height: 36,
+    alignItems: "center",
+    justifyContent: "center",
+    borderLeftWidth: StyleSheet.hairlineWidth,
+    borderRightWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.borderLight,
+  },
+  zoomPctText: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: Theme.textSecondary,
+    minWidth: 34,
+    textAlign: "center",
+  },
   settingsIcon: {
     width: 44,
     height: 44,

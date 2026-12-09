@@ -22,6 +22,7 @@ Invoice-only work, split out of `sneha/V1.0.21`. Driver / PulsePilot / Play Stor
 - Made **Terms & conditions** directly editable inline on the invoice paper so users can add client-specific terms alongside `RCM INVOICE`.
 - Made **Item description** directly editable in the trip invoice table (with the LR/detail line kept underneath), so custom description layouts requested by clients can be typed in and persist into Preview, Draft save, and Issue. Manual Invoice flow is unchanged.
 - Changed the default tax rate for new Manual Invoice lines and the manual draft fallback from 18% to 0%, so users fill in tax details as required.
+- Tax Invoice preview: zoom **−** / **%** / **+** controls (50%–200%) and touchpad pinch-to-zoom (Ctrl/⌘ + wheel) on the paper; zoom only scales the preview, not the page layout.
 - Invoice Book **Trips** tab always refetches billable trips on open/focus (`staleTime: 0`, refetch on mount/focus), so updated trip details show instead of a 5-minute-old cache. Issued invoices stay frozen.
 - Tax Invoice paper: **Bill to** client name and details are editable inline on drafts (read-only on issued invoices). Edits are local to the paper for now; they are not yet persisted to the invoice record.
 - Manual Invoice line items: typing an SKU no longer copies into Item description when Description is empty; the SKU stays in its own field and the description falls back to `Line item`.

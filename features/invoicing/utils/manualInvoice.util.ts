@@ -22,7 +22,7 @@ export function emptyManualInvoiceLine(id?: string): ManualInvoiceLineDraft {
     qty: "1",
     rate: "",
     discount: "0",
-    taxRate: "18",
+    taxRate: "0",
   };
 }
 

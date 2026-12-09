@@ -21,6 +21,7 @@ Invoice-only work, split out of `sneha/V1.0.21`. Driver / PulsePilot / Play Stor
 - Moved **Consignor** and **Consignee** out of the line-items table into a single, aligned 2-column header row under Bill to / Invoice date, freeing horizontal space in the items table while keeping both editable and persisted.
 - Made **Terms & conditions** directly editable inline on the invoice paper so users can add client-specific terms alongside `RCM INVOICE`.
 - Made **Item description** directly editable in the trip invoice table (with the LR/detail line kept underneath), so custom description layouts requested by clients can be typed in and persist into Preview, Draft save, and Issue. Manual Invoice flow is unchanged.
+- Changed the default tax rate for new Manual Invoice lines and the manual draft fallback from 18% to 0%, so users fill in tax details as required.
 
 ## Why
 

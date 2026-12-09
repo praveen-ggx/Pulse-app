@@ -939,7 +939,7 @@ export function InvoicingExecuteScreen({
       paymentTerms: manualTerms,
       notes: manualPo || null,
       includeGst: true,
-      gstRate: Number.isFinite(gstRate) ? gstRate : 18,
+      gstRate: Number.isFinite(gstRate) ? gstRate : 0,
     });
   }, [
     composeMode,

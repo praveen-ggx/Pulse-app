@@ -37,7 +37,6 @@ import {
 } from '@/features/invoicing/services/invoicePreviewModel.service';
 import { fetchInvoiceSettlementFacts } from '@/features/invoicing/services/invoiceSettlementFacts.service';
 import {
-  clearManualInvoicePreview,
   peekManualInvoicePreview,
 } from '@/features/invoicing/utils/manualInvoicePreviewBridge.util';
 import { resolveInvoiceLineParties } from '@/features/invoicing/utils/invoiceLineParties.util';
@@ -116,17 +115,6 @@ export default function InvoicePdfPreviewScreen() {
     ? formatInvoicePreviewDate(params.previewDate)
     : formatInvoicePreviewDate(new Date());
   const isManualPreview = params.previewMode === 'manual';
-  const [manualDraft] = useState<InvoiceDraftModel | null>(() =>
-    isManualPreview ? peekManualInvoicePreview() : null,
-  );
-
-  useEffect(() => {
-    if (!isManualPreview) return;
-    return () => {
-      clearManualInvoicePreview();
-    };
-  }, [isManualPreview]);
-
   const parsedIncludeGst = params.includeGst === 'true';
   const parsedGstRate = Number.parseFloat(params.gstRate || '0') || 0;
   const parsedIncludeFuel = params.includeFuel === 'true';
@@ -134,8 +122,18 @@ export default function InvoicePdfPreviewScreen() {
   const parsedAdditionalCharges = safeJsonArray<AdditionalCharge>(params.additionalCharges);
   const parsedSelectedTripIds = safeJsonArray<string>(params.selectedTripIds);
 
+  // Use stashed draft (survives refresh via sessionStorage on web) when present.
+  // Do NOT clear on unmount effect cleanup — React 18 StrictMode double-invokes
+  // cleanup on initial mount and would wipe the stash before render.
+  const manualDraft = useMemo<InvoiceDraftModel | null>(() => {
+    if (isManualPreview || parsedSelectedTripIds.length === 0) {
+      return peekManualInvoicePreview();
+    }
+    return null;
+  }, [isManualPreview, parsedSelectedTripIds.length]);
+
   const { data: allTrips = [], isLoading: isLoadingTrips, isError: isErrorTrips, error: errorTrips } =
-    useInvoicingExecuteTripsQuery(isManualPreview ? null : workspaceId);
+    useInvoicingExecuteTripsQuery(manualDraft ? null : workspaceId);
 
   const tripsById = useMemo(() => {
     const map = new Map<string, InvoicingTripView>();
@@ -276,19 +274,31 @@ export default function InvoicePdfPreviewScreen() {
       null,
   });
 
+  const handleBack = () => {
+    if (router.canGoBack()) {
+      router.back();
+      return;
+    }
+    router.replace(ROUTES.INVOICING_EXECUTE as never);
+  };
+
+  const goToInvoiceBook = () => {
+    router.replace(ROUTES.INVOICING_EXECUTE as never);
+  };
+
   if (!allowed) {
     return (
       <View style={[styles.blocked, { paddingTop: insets.top + 24, paddingBottom: insets.bottom }]}>
         <Text style={styles.blockedTitle}>Not available</Text>
         <Text style={styles.blockedBody}>Your account does not have access to execute invoices.</Text>
-        <Pressable style={styles.blockedBtn} onPress={() => router.back()}>
+        <Pressable style={styles.blockedBtn} onPress={goToInvoiceBook}>
           <Text style={styles.blockedBtnText}>Go back</Text>
         </Pressable>
       </View>
     );
   }
 
-  if (!workspaceId || (!isManualPreview && isLoadingTrips)) {
+  if (!workspaceId || (!manualDraft && isLoadingTrips)) {
     return (
       <CenteredLoadingView
         message={!workspaceId ? 'Loading workspace...' : 'Loading trips...'}
@@ -296,12 +306,12 @@ export default function InvoicePdfPreviewScreen() {
     );
   }
 
-  if (!isManualPreview && isErrorTrips) {
+  if (!manualDraft && isErrorTrips) {
     return (
       <View style={[styles.blocked, { paddingTop: insets.top + 24 }]}>
         <Text style={styles.blockedTitle}>Could not load trips</Text>
         <Text style={styles.blockedBody}>{errorTrips instanceof Error ? errorTrips.message : 'Unknown error'}</Text>
-        <Pressable style={styles.blockedBtn} onPress={() => router.back()}>
+        <Pressable style={styles.blockedBtn} onPress={goToInvoiceBook}>
           <Text style={styles.blockedBtnText}>Go back</Text>
         </Pressable>
       </View>
@@ -319,20 +329,12 @@ export default function InvoicePdfPreviewScreen() {
             ? 'Open Preview again from the manual invoice form.'
             : 'Please select at least one approved trip to generate an invoice preview.'}
         </Text>
-        <Pressable style={styles.blockedBtn} onPress={() => router.back()}>
+        <Pressable style={styles.blockedBtn} onPress={goToInvoiceBook}>
           <Text style={styles.blockedBtnText}>Go back</Text>
         </Pressable>
       </View>
     );
   }
-
-  const handleBack = () => {
-    if (router.canGoBack()) {
-      router.back();
-      return;
-    }
-    router.replace(ROUTES.INVOICING_EXECUTE_CREATE as never);
-  };
 
   return (
     <View style={[styles.studio, { paddingTop: insets.top }]}>

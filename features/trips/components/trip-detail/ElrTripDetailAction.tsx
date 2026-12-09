@@ -43,7 +43,7 @@ import {
   renderElrPreviewToPdfBlob,
 } from "@/features/trips/services/elrPdf.util";
 import { generateOrOpenElr, findStoredElr } from "@/features/trips/services/elrGenerate.service";
-import { loadElrLogoImage } from "@/features/trips/services/elrLogo.service";
+import { loadElrLogoImage, resolveElrOrgLogoUrl } from "@/features/trips/services/elrLogo.service";
 import {
   elrVehicleChangedSinceSnapshot,
   isElrAfterLoadingStage,
@@ -130,8 +130,23 @@ export function ElrTripDetailAction({
   };
   // Download the logo while the form is open, so Preview does not wait for it.
   useQuery({ ...logoQueryOptions, enabled: formOpen && logoUrl.length > 0 });
+  /** Signed/public https URL for HTML preview img — same path as workspace profile. */
+  const withResolvedLogo = async (snapshot: ElrSnapshot): Promise<ElrSnapshot> => {
+    const raw = (snapshot.transporter.logoUrl ?? source.transporterLogoUrl ?? "").trim();
+    if (!raw) return snapshot;
+    try {
+      const https = await resolveElrOrgLogoUrl(raw);
+      if (!https) return snapshot;
+      return {
+        ...snapshot,
+        transporter: { ...snapshot.transporter, logoUrl: https },
+      };
+    } catch {
+      return snapshot;
+    }
+  };
   const logoForPdf = async (snapshot: ElrSnapshot) => {
-    const url = (snapshot.transporter.logoUrl ?? "").trim();
+    const url = (snapshot.transporter.logoUrl ?? source.transporterLogoUrl ?? "").trim();
     if (!url) return null;
     try {
       return await queryClient.fetchQuery({
@@ -237,7 +252,7 @@ export function ElrTripDetailAction({
     }
     setFormOpen(false);
     setPreviewNeedsSave(false);
-    setPreview(result.snapshot);
+    setPreview(await withResolvedLogo(result.snapshot));
     if (!result.alreadyExisted) {
       queryClient.setQueryData(["q", "trips", "elr-draft", tripId], null);
       void clearElrDraft(tripId);
@@ -252,7 +267,7 @@ export function ElrTripDetailAction({
     if (hasExisting && storedSnapshot) {
       setFormOpen(false);
       setPreviewNeedsSave(false);
-      setPreview(storedSnapshot);
+      void withResolvedLogo(storedSnapshot).then(setPreview);
       return;
     }
     if (!loadingStage) {
@@ -292,7 +307,11 @@ export function ElrTripDetailAction({
     setFormOpen(false);
     setBusy(true);
     try {
-      const logo = await logoForPdf(built.snapshot);
+      const [snapshotForPreview, logo] = await Promise.all([
+        withResolvedLogo(built.snapshot),
+        logoForPdf(built.snapshot),
+      ]);
+      setPreview(snapshotForPreview);
       try {
         pdfBytesRef.current = {
           lrNumber: built.snapshot.lrNumber,
@@ -479,7 +498,7 @@ export function ElrTripDetailAction({
             onPress={() => {
               setFormOpen(false);
               setPreviewNeedsSave(false);
-              setPreview(storedSnapshot);
+              void withResolvedLogo(storedSnapshot).then(setPreview);
             }}
             accessibilityRole="button"
             accessibilityLabel="View E-LR"

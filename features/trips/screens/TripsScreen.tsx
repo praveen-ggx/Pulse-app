@@ -124,7 +124,6 @@ import {
 import { useTripsHubSearch } from "@/features/trips/hooks/useTripsHubSearch";
 import { useTripsIndentCodeSearch } from "@/features/trips/hooks/useTripsIndentCodeSearch";
 import type { ElrTripSource } from "@/features/trips/services/elrSnapshot.util";
-import { resolveOrgLogoPublicUrl } from "@/lib/avatarUpload";
 import type { TripAdjustment } from "@/features/trips/services/tripAdjustments";
 import {
     loadHubPodReceiptFlags,
@@ -415,7 +414,8 @@ function hubElrSourceFromTrip(
     organizationId: trip.organization_id,
     viewerOrganizationId: org?.id ?? null,
     transporterName: org?.name ?? trip.organization_name ?? null,
-    transporterLogoUrl: resolveOrgLogoPublicUrl(org?.logo_url),
+    // Raw logo_url — E-LR resolves public org-assets or signed userprofiles paths.
+    transporterLogoUrl: org?.logo_url ?? null,
     clientName: trip.client_name,
     clientId: trip.client_id,
     vehicleId: trip.vehicle_id ?? trip.owner_vehicle_id,

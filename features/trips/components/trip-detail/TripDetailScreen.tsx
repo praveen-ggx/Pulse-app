@@ -57,7 +57,6 @@ import {
   readVaultPickerAsset,
 } from "@/features/trips/components/trip-detail/vaultPickerFile.util";
 import type { ElrTripSource } from "@/features/trips/services/elrSnapshot.util";
-import { resolveOrgLogoPublicUrl } from "@/lib/avatarUpload";
 import { SimCompletionTimeField } from "@/features/trips/components/trip-detail/SimCompletionTimeField";
 import {
   simulateGroundOpsPickupStatus,
@@ -6876,7 +6875,7 @@ export default function TripDetailScreen({
                   organizationId: trip.organization_id,
                   viewerOrganizationId: currentOrganization?.id ?? null,
                   transporterName: currentOrganization?.name ?? null,
-                  transporterLogoUrl: resolveOrgLogoPublicUrl(currentOrganization?.logo_url),
+                  transporterLogoUrl: currentOrganization?.logo_url ?? null,
                   clientName: trip.client_name,
                   clientId: trip.client_id,
                   vehicleId: trip.vehicle_id ?? trip.owner_vehicle_id,
@@ -7019,7 +7018,7 @@ export default function TripDetailScreen({
                   organizationId: trip.organization_id,
                   viewerOrganizationId: currentOrganization?.id ?? null,
                   transporterName: currentOrganization?.name ?? null,
-                  transporterLogoUrl: resolveOrgLogoPublicUrl(currentOrganization?.logo_url),
+                  transporterLogoUrl: currentOrganization?.logo_url ?? null,
                   clientName: trip.client_name,
                   clientId: trip.client_id,
                   vehicleId: trip.vehicle_id ?? trip.owner_vehicle_id,
@@ -10261,7 +10260,7 @@ export default function TripDetailScreen({
                 viewerOrganizationId: currentOrganization?.id ?? null,
                 transporterName:
                   currentOrganization?.name ?? detail.trip.organization_name ?? null,
-                transporterLogoUrl: resolveOrgLogoPublicUrl(currentOrganization?.logo_url),
+                transporterLogoUrl: currentOrganization?.logo_url ?? null,
                 clientName: detail.displayClientName ?? detail.trip.client_name,
                 clientId: detail.trip.client_id,
                 vehicleId: detail.trip.vehicle_id ?? detail.trip.owner_vehicle_id,

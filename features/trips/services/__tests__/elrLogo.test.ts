@@ -34,8 +34,25 @@ jest.mock("jspdf", () => {
   };
 });
 
+jest.mock("@/lib/avatarUpload", () => ({
+  resolveOrgLogoPublicUrl: jest.fn((raw: string | null | undefined) => {
+    const value = (raw ?? "").trim();
+    if (value.includes("org-logos/")) {
+      return `https://cdn.example/public/${value.replace(/^.*org-logos\//, "org-logos/")}`;
+    }
+    return null;
+  }),
+  getSignedAvatarUrl: jest.fn(async (path: string) => {
+    if (path.includes("org-logo-")) {
+      return `https://cdn.example/signed/${path}`;
+    }
+    return null;
+  }),
+}));
+
+import { resolveOrgLogoPublicUrl, getSignedAvatarUrl } from "@/lib/avatarUpload";
 import { elrLogoImageFromDataUrl, generateElrPdfBytes } from "@/features/trips/services/elrPdf.util";
-import { loadElrLogoImage } from "@/features/trips/services/elrLogo.service";
+import { loadElrLogoImage, resolveElrOrgLogoUrl } from "@/features/trips/services/elrLogo.service";
 import type { ElrSnapshot } from "@/features/trips/services/elrSnapshot.util";
 
 // 1x1 PNG
@@ -88,5 +105,21 @@ describe("E-LR logo image", () => {
     } finally {
       global.fetch = realFetch;
     }
+  });
+
+  it("resolves workspace-style userprofiles org-logo paths (GOGOVAN)", async () => {
+    const path =
+      "69511b88-aaaa-bbbb-cccc-dddddddddddd/org-logo-5b471ecb-eeee-ffff-1111-222222222222-1.jpg";
+    await expect(resolveElrOrgLogoUrl(path)).resolves.toBe(
+      `https://cdn.example/signed/${path}`,
+    );
+    expect(getSignedAvatarUrl).toHaveBeenCalledWith(path);
+    expect(resolveOrgLogoPublicUrl).toHaveBeenCalledWith(path);
+  });
+
+  it("keeps public org-assets logos without signing", async () => {
+    await expect(
+      resolveElrOrgLogoUrl("org-logos/acme.png"),
+    ).resolves.toBe("https://cdn.example/public/org-logos/acme.png");
   });
 });

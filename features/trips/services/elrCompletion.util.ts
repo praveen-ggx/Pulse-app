@@ -32,6 +32,22 @@ export type ElrGstChoice = "" | "registered" | "unregistered";
 export type ElrWeightUnit = "" | "kg" | "tons";
 export type ElrSourceDocumentType = "" | (typeof ELR_SOURCE_DOCUMENT_TYPES)[number]["id"];
 
+/** One more invoice / challan after the first. Same fields as the first one. */
+export type ElrDraftSourceDocument = {
+  type: ElrSourceDocumentType;
+  number: string;
+  date: string;
+  /** Optional, 12 digits each. */
+  ewayBillNumbers: string[];
+};
+
+/** Up to 10 documents per receipt (first + 9 more), and up to 10 e-way bills per document. */
+export const ELR_MAX_EXTRA_ENTRIES = 9;
+
+export function emptyElrDraftSourceDocument(): ElrDraftSourceDocument {
+  return { type: "", number: "", date: "", ewayBillNumbers: [] };
+}
+
 export type ElrCompletionDraft = {
   consignorName: string;
   consignorAddress: string;
@@ -67,8 +83,12 @@ export type ElrCompletionDraft = {
   sourceDocumentNumber: string;
   sourceDocumentDate: string;
   goodsValue: string;
-  freight: string;
+  /** First e-way bill of document 1. */
   ewayBillNumber: string;
+  /** More e-way bills of document 1. */
+  extraEwayBillNumbers: string[];
+  /** Documents after the first one, each with its own e-way bill. */
+  extraSourceDocuments: ElrDraftSourceDocument[];
   orderReference: string;
   driverName: string;
   driverLicense: string;
@@ -115,8 +135,9 @@ export function emptyElrCompletionDraft(): ElrCompletionDraft {
     sourceDocumentNumber: "",
     sourceDocumentDate: "",
     goodsValue: "",
-    freight: "",
     ewayBillNumber: "",
+    extraSourceDocuments: [],
+    extraEwayBillNumbers: [],
     orderReference: "",
     driverName: "",
     driverLicense: "",
@@ -143,9 +164,6 @@ export function draftFromTripSource(source: ElrTripSource): ElrCompletionDraft {
   if (source.loadTons != null && Number.isFinite(source.loadTons) && source.loadTons > 0) {
     draft.weight = String(source.loadTons);
     draft.weightUnit = "tons";
-  }
-  if (source.freight != null && Number.isFinite(source.freight) && source.freight > 0) {
-    draft.freight = String(source.freight);
   }
   return draft;
 }
@@ -446,13 +464,61 @@ export function validateElrCompletion(draft: ElrCompletionDraft): ElrFieldIssue[
       message: draft.goodsValue.trim() ? "Enter a positive amount" : "Required",
     });
   }
+  const documentNumbers = new Set<string>();
+  const primaryNumber = draft.sourceDocumentNumber.trim().toUpperCase();
+  if (primaryNumber) documentNumbers.add(primaryNumber);
+  draft.extraSourceDocuments.forEach((document, index) => {
+    const n = index + 2;
+    const field = `extraSourceDocuments.${index}`;
+    if (!document.type) {
+      issues.push({ field: `${field}.type`, label: `Source document ${n} type`, message: "Required" });
+    }
+    const number = document.number.trim();
+    if (!number) {
+      issues.push({ field: `${field}.number`, label: `Source document ${n} number`, message: "Required" });
+    } else if (documentNumbers.has(number.toUpperCase())) {
+      issues.push({ field: `${field}.number`, label: `Source document ${n} number`, message: "Already added" });
+    } else {
+      documentNumbers.add(number.toUpperCase());
+    }
+    if (!validDate(document.date.trim())) {
+      issues.push({
+        field: `${field}.date`,
+        label: `Source document ${n} date`,
+        message: document.date.trim() ? "Use DD/MM/YYYY" : "Required",
+      });
+    }
+  });
   const eway = draft.ewayBillNumber.trim();
   if (eway && !/^\d{12}$/.test(eway)) {
     issues.push({ field: "ewayBillNumber", label: "E-way bill number", message: "Use 12 digits" });
   }
-  if (draft.freight.trim() && positiveNumber(draft.freight) == null) {
-    issues.push({ field: "freight", label: "Freight", message: "Enter a positive amount" });
-  }
+  const ewayNumbers = new Set<string>(eway && /^\d{12}$/.test(eway) ? [eway] : []);
+  // The first e-way box of each document may stay empty; any box added after it must be filled.
+  const checkEway = (value: string, field: string, label: string, optional: boolean) => {
+    const number = value.trim();
+    if (!number && optional) return;
+    if (!/^\d{12}$/.test(number)) {
+      issues.push({ field, label, message: number ? "Use 12 digits" : "Enter 12 digits or remove" });
+    } else if (ewayNumbers.has(number)) {
+      issues.push({ field, label, message: "Already added" });
+    } else {
+      ewayNumbers.add(number);
+    }
+  };
+  draft.extraEwayBillNumbers.forEach((value, index) => {
+    checkEway(value, `extraEwayBillNumbers.${index}`, `Document 1 e-way bill ${index + 2}`, false);
+  });
+  draft.extraSourceDocuments.forEach((document, docIndex) => {
+    document.ewayBillNumbers.forEach((value, index) => {
+      checkEway(
+        value,
+        `extraSourceDocuments.${docIndex}.ewayBillNumbers.${index}`,
+        `Document ${docIndex + 2} e-way bill ${index + 1}`,
+        index === 0,
+      );
+    });
+  });
   return issues;
 }
 
@@ -482,6 +548,10 @@ function partySnapshot(
   };
 }
 
+function cleanEways(values: readonly string[]): string[] {
+  return values.map((value) => value.trim()).filter(Boolean);
+}
+
 export function buildCompletedElrSnapshot(input: {
   source: ElrTripSource;
   draft: ElrCompletionDraft;
@@ -506,7 +576,14 @@ export function buildCompletedElrSnapshot(input: {
   const quantity = positiveNumber(draft.quantity)!;
   const weight = positiveNumber(draft.weight)!;
   const goodsValue = positiveNumber(draft.goodsValue)!;
-  const freight = draft.freight.trim() ? positiveNumber(draft.freight) : null;
+  const extraDocuments = draft.extraSourceDocuments.map((document) => ({
+    type: document.type as Exclude<ElrSourceDocumentType, "">,
+    number: document.number.trim(),
+    date: canonicalDate(document.date.trim()) ?? document.date.trim(),
+    ...(cleanEways(document.ewayBillNumbers).length > 0
+      ? { ewayBillNumbers: cleanEways(document.ewayBillNumbers) }
+      : {}),
+  }));
   const weightTons = draft.weightUnit === "tons" ? weight : weight / 1000;
   const snapshot: ElrSnapshot = {
     ...identity.snapshot,
@@ -530,15 +607,20 @@ export function buildCompletedElrSnapshot(input: {
       draft.consigneeGst,
       draft.consigneeGstin,
     ),
-    transporter: partySnapshot(
-      draft.transporterName,
-      draft.transporterAddress,
-      draft.transporterCity,
-      draft.transporterState,
-      draft.transporterPin,
-      draft.transporterGst,
-      draft.transporterGstin,
-    ),
+    transporter: {
+      ...partySnapshot(
+        draft.transporterName,
+        draft.transporterAddress,
+        draft.transporterCity,
+        draft.transporterState,
+        draft.transporterPin,
+        draft.transporterGst,
+        draft.transporterGstin,
+      ),
+      ...(identity.snapshot.transporter.logoUrl
+        ? { logoUrl: identity.snapshot.transporter.logoUrl }
+        : {}),
+    },
     vehicle: {
       ...identity.snapshot.vehicle,
       type: draft.vehicleType.trim(),
@@ -563,18 +645,16 @@ export function buildCompletedElrSnapshot(input: {
         number: draft.sourceDocumentNumber.trim(),
         date: canonicalDate(draft.sourceDocumentDate.trim()) ?? draft.sourceDocumentDate.trim(),
       },
-      ...(freight != null ? { freight } : {}),
-      ...(text(input.source.freightBasis)
-        ? { freightBasis: text(input.source.freightBasis) }
-        : {}),
+      ...(extraDocuments.length > 0 ? { additionalSourceDocuments: extraDocuments } : {}),
     },
   };
   const orderReference = draft.orderReference.trim();
-  const eway = draft.ewayBillNumber.trim();
-  if (orderReference || eway) {
+  const firstDocEways = cleanEways([draft.ewayBillNumber, ...draft.extraEwayBillNumbers]);
+  if (orderReference || firstDocEways.length > 0) {
     snapshot.references = {
       ...(orderReference ? { orderNumber: orderReference } : {}),
-      ...(eway ? { ewayBillNumber: eway } : {}),
+      ...(firstDocEways.length > 0 ? { ewayBillNumber: firstDocEways[0] } : {}),
+      ...(firstDocEways.length > 1 ? { additionalEwayBillNumbers: firstDocEways.slice(1) } : {}),
     };
   }
   const license = draft.driverLicense.trim();
@@ -697,9 +777,6 @@ export function mergeStoredElrIntoDraft(
   if (!next.goodsValue && snapshot.commercial?.goodsValue != null) {
     next.goodsValue = String(snapshot.commercial.goodsValue);
   }
-  if (!next.freight && snapshot.commercial?.freight != null) {
-    next.freight = String(snapshot.commercial.freight);
-  }
   if (!next.sourceDocumentType && snapshot.commercial?.sourceDocument?.type) {
     next.sourceDocumentType = snapshot.commercial.sourceDocument.type;
   }
@@ -707,6 +784,17 @@ export function mergeStoredElrIntoDraft(
   next.sourceDocumentDate = use(next.sourceDocumentDate, snapshot.commercial?.sourceDocument?.date);
   next.orderReference = use(next.orderReference, snapshot.references?.orderNumber);
   next.ewayBillNumber = use(next.ewayBillNumber, snapshot.references?.ewayBillNumber);
+  if (next.extraSourceDocuments.length === 0 && snapshot.commercial?.additionalSourceDocuments?.length) {
+    next.extraSourceDocuments = snapshot.commercial.additionalSourceDocuments.map((document) => ({
+      type: document.type,
+      number: document.number,
+      date: document.date,
+      ewayBillNumbers: [...(document.ewayBillNumbers ?? [])],
+    }));
+  }
+  if (next.extraEwayBillNumbers.length === 0 && snapshot.references?.additionalEwayBillNumbers?.length) {
+    next.extraEwayBillNumbers = [...snapshot.references.additionalEwayBillNumbers];
+  }
   next.driverName = use(next.driverName, snapshot.driver?.name);
   next.driverLicense = use(next.driverLicense, snapshot.driver?.license);
   return next;

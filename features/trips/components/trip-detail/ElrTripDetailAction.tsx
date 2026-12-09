@@ -43,6 +43,7 @@ import {
   renderElrPreviewToPdfBlob,
 } from "@/features/trips/services/elrPdf.util";
 import { generateOrOpenElr, findStoredElr } from "@/features/trips/services/elrGenerate.service";
+import { loadElrLogoImage } from "@/features/trips/services/elrLogo.service";
 import {
   elrVehicleChangedSinceSnapshot,
   isElrAfterLoadingStage,
@@ -121,6 +122,27 @@ export function ElrTripDetailAction({
   const [draftSaved, setDraftSaved] = useState(false);
   const pdfBytesRef = useRef<{ lrNumber: string; bytes: ArrayBuffer } | null>(null);
   const insets = useSafeAreaInsets();
+  const logoUrl = (source.transporterLogoUrl ?? "").trim();
+  const logoQueryOptions = {
+    queryKey: ["q", "trips", "elr-logo", logoUrl] as const,
+    queryFn: () => loadElrLogoImage(logoUrl),
+    staleTime: Infinity,
+  };
+  // Download the logo while the form is open, so Preview does not wait for it.
+  useQuery({ ...logoQueryOptions, enabled: formOpen && logoUrl.length > 0 });
+  const logoForPdf = async (snapshot: ElrSnapshot) => {
+    const url = (snapshot.transporter.logoUrl ?? "").trim();
+    if (!url) return null;
+    try {
+      return await queryClient.fetchQuery({
+        ...logoQueryOptions,
+        queryKey: ["q", "trips", "elr-logo", url] as const,
+        queryFn: () => loadElrLogoImage(url),
+      });
+    } catch {
+      return null;
+    }
+  };
   const storedSnapshot = existingQuery.data?.snapshot ?? seededStored?.snapshot ?? null;
   const storedIsComplete = storedSnapshot != null && isCompleteElrSnapshot(storedSnapshot);
   const incompleteStored = storedSnapshot != null && !storedIsComplete;
@@ -244,8 +266,8 @@ export function ElrTripDetailAction({
     openCompletion();
   };
 
-  const openPreview = () => {
-    if (!draft) return;
+  const openPreview = async () => {
+    if (!draft || busy) return;
     const built = buildCompletedElrSnapshot({
       source,
       draft,
@@ -253,10 +275,13 @@ export function ElrTripDetailAction({
     });
     if (!built.ok) return;
     pdfBytesRef.current = null;
+    setBusy(true);
+    const logo = await logoForPdf(built.snapshot);
+    setBusy(false);
     try {
       pdfBytesRef.current = {
         lrNumber: built.snapshot.lrNumber,
-        bytes: generateElrPdfBytes(built.snapshot),
+        bytes: generateElrPdfBytes(built.snapshot, { logo }),
       };
     } catch {
       pdfBytesRef.current = null;
@@ -335,7 +360,8 @@ export function ElrTripDetailAction({
       try {
         blob = await renderElrPreviewToPdfBlob(html);
       } catch {
-        blob = new Blob([generateElrPdfBytes(snapshot)], { type: "application/pdf" });
+        const logo = await logoForPdf(snapshot);
+        blob = new Blob([generateElrPdfBytes(snapshot, { logo })], { type: "application/pdf" });
       }
       if (mode === "share" && typeof navigator !== "undefined" && navigator.share) {
         const file = new File([blob], fileName, { type: "application/pdf" });
@@ -621,7 +647,7 @@ export function ElrTripDetailAction({
           }
           onPreview={() => {
             if (draft) void persistDraft(draft);
-            openPreview();
+            void openPreview();
           }}
         />
       ) : null}

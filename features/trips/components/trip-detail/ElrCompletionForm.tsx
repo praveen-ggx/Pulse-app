@@ -21,11 +21,14 @@ import Theme from "@/constants/Theme";
 import Layout from "@/constants/Layout";
 import { VehicleTypeCatalogField } from "@/features/vehicles/components/VehicleTypeCatalogField";
 import {
+  ELR_MAX_EXTRA_ENTRIES,
   ELR_QUANTITY_UNITS,
   ELR_SOURCE_DOCUMENT_TYPES,
+  emptyElrDraftSourceDocument,
   splitElrRoutePlace,
   validateElrCompletion,
   type ElrCompletionDraft,
+  type ElrDraftSourceDocument,
   type ElrGstChoice,
   type ElrSourceDocumentType,
   type ElrWeightUnit,
@@ -91,6 +94,18 @@ export function ElrCompletionForm({
   };
   const [showErrors, setShowErrors] = useState(false);
   const ready = issues.length === 0;
+  /** Errors for added invoice / e-way rows (field ids like `extraSourceDocuments.0.number`). */
+  const problemAt = (field: string, value: string) => {
+    const issue = issues.find((item) => item.field === field);
+    if (!issue) return undefined;
+    return showErrors || value.trim() ? issue.message : undefined;
+  };
+  const updateExtraDocument = (index: number, patch: Partial<ElrDraftSourceDocument>) =>
+    set({
+      extraSourceDocuments: draft.extraSourceDocuments.map((document, i) =>
+        i === index ? { ...document, ...patch } : document,
+      ),
+    });
 
   if (!visible) return null;
 
@@ -362,7 +377,10 @@ export function ElrCompletionForm({
             error={problem("goodsValue")}
           />
         </Section>
-        <Section title="Source document" fill={wide}>
+        <Section title="Source documents" fill={wide}>
+          {draft.extraSourceDocuments.length > 0 ? (
+            <Text style={styles.entryTitle}>Document 1</Text>
+          ) : null}
           <View style={styles.field}>
             <Text style={styles.fieldLabel}>Source document type *</Text>
             <Choices
@@ -401,6 +419,89 @@ export function ElrCompletionForm({
               error={problem("sourceDocumentDate")}
             />
           </View>
+          <EwayBillList
+            values={[draft.ewayBillNumber, ...draft.extraEwayBillNumbers]}
+            onChange={(next) =>
+              set({ ewayBillNumber: next[0] ?? "", extraEwayBillNumbers: next.slice(1) })
+            }
+            errorFor={(index, value) =>
+              index === 0
+                ? value.trim()
+                  ? issueFor("ewayBillNumber")?.message
+                  : undefined
+                : problemAt(`extraEwayBillNumbers.${index - 1}`, value)
+            }
+          />
+          {draft.extraSourceDocuments.map((document, index) => {
+            const field = `extraSourceDocuments.${index}`;
+            const typeError = showErrors
+              ? issues.find((item) => item.field === `${field}.type`)?.message
+              : undefined;
+            return (
+              <View key={field} style={styles.entry}>
+                <EntryHeader
+                  title={`Document ${index + 2}`}
+                  onRemove={() =>
+                    set({
+                      extraSourceDocuments: draft.extraSourceDocuments.filter((_, i) => i !== index),
+                    })
+                  }
+                />
+                <View style={styles.field}>
+                  <Text style={styles.fieldLabel}>Source document type *</Text>
+                  <Choices
+                    options={ELR_SOURCE_DOCUMENT_TYPES.map((item) => item.label)}
+                    value={
+                      ELR_SOURCE_DOCUMENT_TYPES.find((item) => item.id === document.type)?.label ?? ""
+                    }
+                    onChange={(label) => {
+                      const match = ELR_SOURCE_DOCUMENT_TYPES.find((item) => item.label === label);
+                      updateExtraDocument(index, {
+                        type: (match?.id ?? "") as ElrSourceDocumentType,
+                      });
+                    }}
+                  />
+                  <Text style={typeError ? styles.error : styles.note} numberOfLines={1}>
+                    {typeError || " "}
+                  </Text>
+                </View>
+                <View style={paired ? styles.columns : undefined}>
+                  <Field
+                    label="Source document number"
+                    share={paired}
+                    value={document.number}
+                    onChangeText={(number) => updateExtraDocument(index, { number })}
+                    error={problemAt(`${field}.number`, document.number)}
+                  />
+                  <DateField
+                    label="Source document date"
+                    share={paired}
+                    value={document.date}
+                    onChange={(date) => updateExtraDocument(index, { date })}
+                    error={problemAt(`${field}.date`, document.date)}
+                  />
+                </View>
+                <EwayBillList
+                  values={document.ewayBillNumbers}
+                  onChange={(ewayBillNumbers) => updateExtraDocument(index, { ewayBillNumbers })}
+                  errorFor={(row, value) => problemAt(`${field}.ewayBillNumbers.${row}`, value)}
+                />
+              </View>
+            );
+          })}
+          {draft.extraSourceDocuments.length < ELR_MAX_EXTRA_ENTRIES ? (
+            <AddEntryButton
+              label="Add document"
+              onPress={() =>
+                set({
+                  extraSourceDocuments: [
+                    ...draft.extraSourceDocuments,
+                    emptyElrDraftSourceDocument(),
+                  ],
+                })
+              }
+            />
+          ) : null}
         </Section>
         <Section title="Additional details" fill={wide}>
           <View style={paired ? styles.columns : undefined}>
@@ -431,19 +532,6 @@ export function ElrCompletionForm({
               note={noteFor("orderReference", "order", false)}
             />
             <Field
-              label="Freight"
-              share={paired}
-              optional
-              value={draft.freight}
-              onChangeText={(freight) => set({ freight })}
-              keyboardType="decimal-pad"
-              note={noteFor("freight", "trip", false)}
-              error={draft.freight.trim() ? issueFor("freight")?.message : undefined}
-              locked={locked.has("freight")}
-            />
-          </View>
-          <View style={paired ? styles.columns : undefined}>
-            <Field
               label="HSN"
               share={paired}
               optional
@@ -451,17 +539,6 @@ export function ElrCompletionForm({
               onChangeText={(hsn) => set({ hsn: hsn.replace(/\D/g, "").slice(0, 8) })}
               keyboardType="number-pad"
               error={draft.hsn.trim() ? issueFor("hsn")?.message : undefined}
-            />
-            <Field
-              label="E-way bill number"
-              share={paired}
-              optional
-              value={draft.ewayBillNumber}
-              onChangeText={(ewayBillNumber) =>
-                set({ ewayBillNumber: ewayBillNumber.replace(/\D/g, "").slice(0, 12) })
-              }
-              keyboardType="number-pad"
-              error={draft.ewayBillNumber.trim() ? issueFor("ewayBillNumber")?.message : undefined}
             />
           </View>
         </Section>
@@ -526,6 +603,94 @@ function Section({
       <Text style={styles.sectionTitle}>{title}</Text>
       {children}
     </View>
+  );
+}
+
+function EntryHeader({ title, onRemove }: { title: string; onRemove: () => void }) {
+  return (
+    <View style={styles.entryHeader}>
+      <Text style={styles.entryTitle}>{title}</Text>
+      <TouchableOpacity
+        onPress={onRemove}
+        style={styles.entryRemove}
+        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+        accessibilityRole="button"
+        accessibilityLabel={`Remove ${title}`}
+      >
+        <Text style={styles.entryRemoveText}>Remove</Text>
+      </TouchableOpacity>
+    </View>
+  );
+}
+
+/** E-way bills of one document. The first box is optional; added boxes must be filled or removed. */
+function EwayBillList({
+  values,
+  onChange,
+  errorFor,
+}: {
+  values: string[];
+  onChange: (next: string[]) => void;
+  errorFor: (index: number, value: string) => string | undefined;
+}) {
+  const rows = values.length > 0 ? values : [""];
+  const update = (index: number, value: string) =>
+    onChange(rows.map((current, i) => (i === index ? value.replace(/\D/g, "").slice(0, 12) : current)));
+  return (
+    <View>
+      {rows.map((value, index) => (
+        <View key={`eway-${index}`} style={styles.ewayRow}>
+          <Field
+            label={index === 0 ? "E-way bill number" : `E-way bill ${index + 1}`}
+            share
+            optional={index === 0}
+            value={value}
+            onChangeText={(next) => update(index, next)}
+            keyboardType="number-pad"
+            error={errorFor(index, value)}
+          />
+          {index > 0 ? (
+            <TouchableOpacity
+              onPress={() => onChange(rows.filter((_, i) => i !== index))}
+              style={styles.ewayRemove}
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+              accessibilityRole="button"
+              accessibilityLabel={`Remove e-way bill ${index + 1}`}
+            >
+              <Text style={styles.entryRemoveText}>Remove</Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
+      ))}
+      {rows.length <= ELR_MAX_EXTRA_ENTRIES ? (
+        <AddEntryButton variant="link" label="Add e-way bill" onPress={() => onChange([...rows, ""])} />
+      ) : null}
+    </View>
+  );
+}
+
+/** Small add control. `link` is a plain text link (used inside a document); default is a compact pill. */
+function AddEntryButton({
+  label,
+  onPress,
+  variant = "pill",
+}: {
+  label: string;
+  onPress: () => void;
+  variant?: "pill" | "link";
+}) {
+  const link = variant === "link";
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      style={link ? styles.addLink : styles.addEntry}
+      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+    >
+      <FontAwesome name="plus" size={9} color={Theme.primary} />
+      <Text style={styles.addEntryText}>{label}</Text>
+    </TouchableOpacity>
   );
 }
 
@@ -964,6 +1129,44 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     backgroundColor: Theme.surface,
   },
+  entry: {
+    marginTop: 12,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: Theme.borderLight,
+  },
+  entryHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  entryTitle: { fontSize: 11, fontWeight: "600", color: Theme.textPrimaryDark, marginTop: 6 },
+  entryRemove: { minHeight: 32, justifyContent: "center", paddingHorizontal: 4 },
+  ewayRow: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
+  ewayRemove: { marginTop: 24, minHeight: 34, justifyContent: "center", paddingHorizontal: 4 },
+  entryRemoveText: { fontSize: 11, fontWeight: "600", color: Theme.negative },
+  addEntry: {
+    marginTop: 12,
+    minHeight: 28,
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 10,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: Theme.borderLight,
+    backgroundColor: Theme.surface,
+  },
+  addLink: {
+    marginTop: 2,
+    minHeight: 22,
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  addEntryText: { fontSize: 11, fontWeight: "600", color: Theme.primary },
   note: { marginTop: 3, minHeight: 13, fontSize: 10, lineHeight: 13, color: Theme.textMuted },
   error: { marginTop: 3, minHeight: 13, fontSize: 10, lineHeight: 13, color: Theme.negative },
   choices: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 2 },

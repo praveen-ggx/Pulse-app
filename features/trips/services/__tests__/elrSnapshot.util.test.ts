@@ -61,8 +61,6 @@ const source: ElrTripSource = {
   pickupDate: "2026-09-29",
   loadType: "Coils",
   loadTons: 12,
-  freight: 15000,
-  freightBasis: "fixed",
   indentId: "IND045",
   generatedAt: "2026-09-29T08:00:00.000Z",
 };
@@ -90,7 +88,7 @@ describe("buildElrSnapshot", () => {
       description: "Coils",
       weightTons: 12,
     });
-    expect(built.snapshot.commercial?.freight).toBe(15000);
+    expect(built.snapshot.commercial).toBeUndefined();
     expect("consignee" in built.snapshot).toBe(false);
   });
 
@@ -101,8 +99,6 @@ describe("buildElrSnapshot", () => {
       driverPhone: null,
       loadType: null,
       loadTons: null,
-      freight: null,
-      freightBasis: null,
       indentId: null,
     });
     expect(built.ok).toBe(true);

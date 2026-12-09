@@ -240,6 +240,8 @@ type Props = {
   ) => void;
   /** Inline edit Qty directly in the table before issue. */
   onLineQtyChange?: (lineId: string, qty: string) => void;
+  /** Inline edit Item description directly in the table on trip invoices (omitted on manual/issued). */
+  onLineDescriptionChange?: (lineId: string, description: string) => void;
   readOnly?: boolean;
   totals: PulseInvoiceTotal[];
   notice?: string | null;
@@ -389,6 +391,7 @@ export function PulseInvoiceDocument({
   onNotes,
   onLinePartiesChange,
   onLineQtyChange,
+  onLineDescriptionChange,
   readOnly = false,
   totals,
   notice,
@@ -1445,7 +1448,19 @@ export function PulseInvoiceDocument({
               <View key={`${line.id}-${numberFrom + index}`} style={[styles.tableRow, template === "statement" && index % 2 === 1 && { backgroundColor: Theme.surface }]}>
                 <View style={styles.colNum}><Text style={styles.td}>{numberFrom + index + 1}</Text></View>
                 <View style={styles.colDesc}>
-                  <Text style={styles.td}>{line.description}</Text>
+                  {!readOnly && !settingsHidden && onLineDescriptionChange ? (
+                    <TextInput
+                      value={line.description}
+                      onChangeText={(next) => onLineDescriptionChange(line.id, next)}
+                      multiline
+                      placeholder="Item description"
+                      placeholderTextColor={Theme.textMuted}
+                      style={styles.descInput}
+                      accessibilityLabel="Item description"
+                    />
+                  ) : (
+                    <Text style={styles.td}>{line.description}</Text>
+                  )}
                   {line.detail ? <Text style={styles.detail}>{line.detail}</Text> : null}
                 </View>
                 <View style={styles.colQty}>
@@ -1574,8 +1589,8 @@ export function PulseInvoiceDocument({
               value={printedTerms}
             />
           ) : (
-            <View style={styles.inlineTermsWrap}>
-              <Text style={styles.noteLabel}>Terms & conditions</Text>
+            <View style={[styles.printBlock, styles.inlineTermsWrap]}>
+              <Text style={styles.kickerFlat}>Terms & conditions</Text>
               <TextInput
                 value={printedTerms}
                 onChangeText={(value) => setDetail("terms", value)}
@@ -2969,7 +2984,7 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   numberHint: { fontSize: 10, fontWeight: "500", color: Theme.textMuted },
-  extraItemsWrap: { marginTop: 10, gap: 6 },
+  extraItemsWrap: { marginTop: 10, marginHorizontal: 16, gap: 6 },
   extraItemRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   extraItemInput: {
     height: 30,
@@ -2999,6 +3014,21 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "500",
     textAlign: "right",
+  },
+  descInput: {
+    width: "100%",
+    minWidth: 0,
+    minHeight: 26,
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+    borderRadius: 5,
+    borderWidth: 1,
+    borderColor: Theme.borderLight,
+    backgroundColor: Theme.cardWhite,
+    color: Theme.textPrimaryDark,
+    fontSize: 12,
+    fontWeight: "500",
+    lineHeight: 17,
   },
   extraItemAmt: { width: 96, textAlign: "right" },
   extraItemRemove: {

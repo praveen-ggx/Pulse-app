@@ -20,6 +20,7 @@ Invoice-only work, split out of `sneha/V1.0.21`. Driver / PulsePilot / Play Stor
 - Extra line items (`+ Add line item` with Description, Qty, Rate) and inline editable **Qty** in the trip invoice table, wired into `additionalCharges` so totals, Preview, Draft save, and Issue stay in sync without affecting Manual Invoice.
 - Moved **Consignor** and **Consignee** out of the line-items table into a single, aligned 2-column header row under Bill to / Invoice date, freeing horizontal space in the items table while keeping both editable and persisted.
 - Made **Terms & conditions** directly editable inline on the invoice paper so users can add client-specific terms alongside `RCM INVOICE`.
+- Made **Item description** directly editable in the trip invoice table (with the LR/detail line kept underneath), so custom description layouts requested by clients can be typed in and persist into Preview, Draft save, and Issue. Manual Invoice flow is unchanged.
 
 ## Why
 

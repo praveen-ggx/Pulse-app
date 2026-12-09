@@ -179,6 +179,7 @@ export function InvoicePreviewPanel({
     Record<string, { consignor: string; consignee: string }>
   >({});
   const [qtyEdits, setQtyEdits] = useState<Record<string, string>>({});
+  const [descriptionEdits, setDescriptionEdits] = useState<Record<string, string>>({});
   const [revising, setRevising] = useState(false);
   const [reasonOpen, setReasonOpen] = useState(false);
   const [convertOpen, setConvertOpen] = useState(false);
@@ -721,6 +722,7 @@ export function InvoicePreviewPanel({
   useEffect(() => {
     setPartyEdits({});
     setQtyEdits({});
+    setDescriptionEdits({});
   }, [documentLineIds.join("|"), draft?.client.client_id, draft?.preview_date]);
   const selectedTripKeySet = useMemo(() => {
     const keys = new Set<string>();
@@ -756,7 +758,7 @@ export function InvoicePreviewPanel({
       selectedTripKeySet.has(id);
     return {
       id,
-      description: line.description,
+      description: descriptionEdits[id] ?? line.description,
       detail: freightLineDetail(line, draft?.shipment.trips ?? []),
       consignor: edited?.consignor ?? parties.consignor,
       consignee: edited?.consignee ?? parties.consignee,
@@ -773,6 +775,11 @@ export function InvoicePreviewPanel({
     return draft.lines.map((line, index) => {
       const id = documentLineIds[index];
       const edited = id ? partyEdits[id] : undefined;
+      const editedDesc = id ? descriptionEdits[id] : undefined;
+      const description =
+        editedDesc != null && editedDesc.trim().length > 0
+          ? editedDesc.trim()
+          : line.description;
       const resolved = resolveInvoiceLineParties(line, {
         client: draft.client,
         trips: draft.shipment.trips,
@@ -783,17 +790,19 @@ export function InvoicePreviewPanel({
       const consignee = (edited?.consignee ?? resolved.consignee).trim() || null;
       if (
         (line.consignor ?? null) === consignor &&
-        (line.consignee ?? null) === consignee
+        (line.consignee ?? null) === consignee &&
+        line.description === description
       ) {
         return line;
       }
       return {
         ...line,
+        description,
         consignor,
         consignee,
       };
     });
-  }, [documentLineIds, draft, partyEdits]);
+  }, [descriptionEdits, documentLineIds, draft, partyEdits]);
   const storedIssuerLines =
     issuedLock?.issuerLines.length
       ? issuedLock.issuerLines
@@ -1023,10 +1032,17 @@ export function InvoicePreviewPanel({
               }
         }
         onLineQtyChange={
-          paperLocked || readOnly || externalDraft
+          paperLocked || readOnly
             ? undefined
             : (lineId, qty) => {
                 setQtyEdits((prev) => ({ ...prev, [lineId]: qty }));
+              }
+        }
+        onLineDescriptionChange={
+          paperLocked || readOnly
+            ? undefined
+            : (lineId, description) => {
+                setDescriptionEdits((prev) => ({ ...prev, [lineId]: description }));
               }
         }
         readOnly={readOnly}

@@ -37,8 +37,7 @@ export function buildManualInvoiceLines(
       const rate = Number(draft.rate);
       const discount = Number(draft.discount || 0);
       const taxRate = Number(draft.taxRate);
-      const description =
-        draft.description.trim() || draft.sku.trim() || "Line item";
+      const description = draft.description.trim() || "Line item";
       if (!Number.isFinite(qty) || qty <= 0) return null;
       if (!Number.isFinite(rate) || rate < 0) return null;
       const taxable = round2(Math.max(0, qty * rate - (Number.isFinite(discount) ? discount : 0)));

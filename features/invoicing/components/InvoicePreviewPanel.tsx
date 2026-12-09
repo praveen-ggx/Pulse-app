@@ -44,6 +44,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Alert, Modal, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useInvoiceNumberPlan } from "@/features/invoicing/hooks/useInvoiceNumberPlan";
 import { checkInvoiceNumberAvailability } from "@/features/invoicing/services/invoiceNumbering.service";
+import { downloadFinancePdf } from "@/features/invoicing/utils/financeDocumentOutput.util";
 import { useInvoiceWorkspaceBilling } from "@/features/invoicing/hooks/useInvoiceWorkspaceBilling";
 import { invoiceLinesForNoteSplit } from "@/features/invoicing/services/invoiceCnDn.service";
 import {
@@ -920,6 +921,75 @@ export function InvoicePreviewPanel({
         .join("\n")
     : "";
 
+  const handleDownloadIssuedPdf = () => {
+    if (!draft) return;
+    const esc = (v: string) =>
+      v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    const issuerTitle =
+      draft.issuer.businessName || issuer?.businessName || "Tax Invoice";
+    const rowsHtml = documentLines
+      .map(
+        (line, idx) =>
+          `<tr>
+            <td>${idx + 1}</td>
+            <td><strong>${esc(line.description)}</strong>${line.detail ? `<div class="sub">${esc(line.detail)}</div>` : ""}</td>
+            <td class="num">${esc(line.qty)}</td>
+            <td class="num">${esc(line.rate)}</td>
+            <td class="num">${esc(line.amount)}</td>
+          </tr>`,
+      )
+      .join("");
+    const totalsHtml = (taxDisplay?.rows ?? [])
+      .map(
+        (row) =>
+          `<tr><td class="lbl">${esc(row.label)}</td><td class="num">${esc(row.value)}</td></tr>`,
+      )
+      .join("");
+    const consignor = documentLines.find((l) => l.consignor.trim())?.consignor ?? "";
+    const consignee = documentLines.find((l) => l.consignee.trim())?.consignee ?? "";
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(invoiceNumberLabel)}</title>
+      <style>
+        body{font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;color:#111827;margin:28px;font-size:12px;}
+        .head{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #4A2C2A;padding-bottom:14px;margin-bottom:14px;}
+        .issuer{font-size:16px;font-weight:700;margin-bottom:4px;}
+        .muted{color:#6B7280;white-space:pre-line;line-height:1.45;}
+        .title{font-size:20px;font-weight:700;color:#4A2C2A;text-align:right;}
+        .meta{display:flex;justify-content:space-between;gap:20px;margin-bottom:14px;}
+        .parties{display:flex;gap:20px;border-top:1px solid #E5E7EB;padding-top:10px;margin-bottom:14px;}
+        .col{flex:1;}
+        .kicker{font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:#6B7280;margin-bottom:3px;}
+        table{width:100%;border-collapse:collapse;margin-top:8px;}
+        th{background:#4A2C2A;color:#fff;text-align:left;padding:8px;font-size:11px;}
+        td{padding:8px;border-bottom:1px solid #E5E7EB;vertical-align:top;}
+        .num{text-align:right;white-space:nowrap;}
+        .sub{font-size:11px;color:#6B7280;margin-top:2px;}
+        .totals{width:280px;margin-left:auto;margin-top:14px;}
+        .totals td{border:none;padding:4px 6px;}
+        .totals .lbl{color:#6B7280;}
+        .bal td{background:#F3F4F6;font-weight:700;font-size:13px;padding:8px 6px;}
+      </style></head><body>
+      <div class="head">
+        <div><div class="issuer">${esc(issuerTitle)}</div><div class="muted">${esc(issuerDetail)}</div></div>
+        <div><div class="title">Tax Invoice</div><div class="muted" style="text-align:right"># ${esc(invoiceNumberLabel)}</div></div>
+      </div>
+      <div class="meta">
+        <div class="col"><div class="kicker">Bill to</div><div style="font-weight:700;font-size:13px">${esc(customerLabel)}</div><div class="muted">${esc(billToDetail)}</div></div>
+        <div class="col" style="max-width:220px">
+          <div><span class="muted">Invoice date: </span><strong>${esc(invoiceDateLabel)}</strong></div>
+          <div><span class="muted">Terms: </span><strong>${esc(paymentTerms || "—")}</strong></div>
+          <div><span class="muted">Due date: </span><strong>${esc(dueDateLabel)}</strong></div>
+        </div>
+      </div>
+      ${consignor || consignee ? `<div class="parties"><div class="col"><div class="kicker">Consignor</div><div>${esc(consignor || "—")}</div></div><div class="col"><div class="kicker">Consignee</div><div>${esc(consignee || "—")}</div></div></div>` : ""}
+      <table><thead><tr><th>#</th><th>Item description</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Amount</th></tr></thead><tbody>${rowsHtml}</tbody></table>
+      <table class="totals">${totalsHtml}<tr class="bal"><td>Balance due</td><td class="num">${esc(money(payableAmount))}</td></tr></table>
+      ${notes.trim() ? `<div style="margin-top:16px"><div class="kicker">Notes</div><div class="muted">${esc(notes)}</div></div>` : ""}
+      </body></html>`;
+    void downloadFinancePdf(html, invoiceNumberLabel).catch((err) => {
+      Alert.alert("Download", err instanceof Error ? err.message : "Could not download invoice PDF.");
+    });
+  };
+
   return (
     <>
       {revisingIssued ? (
@@ -1019,6 +1089,7 @@ export function InvoicePreviewPanel({
               }
             : undefined
         }
+        onDownload={paperLocked && draft ? handleDownloadIssuedPdf : undefined}
         billToName={customerLabel}
         billToDetail={billToDetail}
         lines={documentLines}

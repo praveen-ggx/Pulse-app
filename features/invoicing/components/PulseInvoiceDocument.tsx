@@ -299,6 +299,8 @@ type Props = {
   toolbarLabel?: string;
   leading?: ReactNode;
   onRevise?: () => void;
+  /** Issued invoice PDF download action. */
+  onDownload?: () => void;
   /** Sits on the right of the action row. Used for capture payment on an issued invoice. */
   footerEnd?: ReactNode;
   /** Keeps Manual Invoice form RCM toggle in sync when the paper chip is used. */
@@ -418,6 +420,7 @@ export function PulseInvoiceDocument({
   toolbarLabel,
   leading,
   onRevise,
+  onDownload,
   footerEnd = null,
   onReverseChargeChange,
 }: Props) {
@@ -1627,7 +1630,7 @@ export function PulseInvoiceDocument({
       </ScrollView>
       </View>
 
-      {onPreview || onSave || onRevise || onIssue || onConvert || footerEnd ? (
+      {onPreview || onSave || onRevise || onDownload || onIssue || onConvert || footerEnd ? (
       <View style={styles.actions}>
         {onPreview ? (
           <Pressable style={styles.actionBtn} onPress={onPreview} accessibilityRole="button">
@@ -1642,6 +1645,16 @@ export function PulseInvoiceDocument({
         {onRevise ? (
           <Pressable style={styles.actionBtn} onPress={onRevise} accessibilityRole="button" accessibilityLabel="Revise invoice">
             <Text style={styles.secondaryText}>Revise</Text>
+          </Pressable>
+        ) : null}
+        {onDownload ? (
+          <Pressable
+            style={[styles.actionBtn, styles.actionPrimary, { backgroundColor: accent }]}
+            onPress={onDownload}
+            accessibilityRole="button"
+            accessibilityLabel="Download invoice PDF"
+          >
+            <Text style={styles.primaryText}>Download</Text>
           </Pressable>
         ) : null}
         {onConvert ? (

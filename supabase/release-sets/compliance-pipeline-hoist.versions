@@ -1,0 +1,7 @@
+# Compliance pipeline list (list_compliance_ops_pipeline_keyset) answers the caller's
+# membership / Ground Ops / warehouse questions once per call instead of once per trip,
+# and builds trip JSON only for the page. Same rows, totals and masking; ~6-16x faster.
+# Prod 3 Dec 2026: this RPC was ~28% of DB time during the memory/swap stalls.
+# Function replace only (CREATE OR REPLACE): no table, data or grant changes.
+# sha256 f6a05bcf63ec4498517aee4f8a3659f56cf9653c8ae3d5a8b144ff1afff7f3ea  20271203101930_compliance_pipeline_hoist_permission_checks.sql
+20271203101930

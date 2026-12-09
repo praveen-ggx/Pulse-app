@@ -892,6 +892,9 @@ export const neoStyles = StyleSheet.create({
     flex: 1,
     alignItems: "center",
   },
+  heroMetricLr: {
+    minWidth: 0,
+  },
   heroMetricDivider: {
     width: 1,
     height: 26,
@@ -910,6 +913,10 @@ export const neoStyles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "900",
     fontStyle: "italic",
+  },
+  heroMetricLrValue: {
+    alignSelf: "stretch",
+    textAlign: "center",
   },
   heroMetricSub: {
     marginTop: 4,

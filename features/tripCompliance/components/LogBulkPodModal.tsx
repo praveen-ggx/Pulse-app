@@ -8,6 +8,8 @@ import Theme from "@/constants/Theme";
 import { useAuth } from "@/contexts/AuthContext";
 import {
   listBulkPodParties,
+  listBulkPodTripsByIds,
+  listBulkPodTripsByLr,
   listBulkPodTripsForParty,
   type BulkPodPartyKind,
   type BulkPodTripRow,
@@ -65,6 +67,8 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type Step = "method" | "details" | "party" | "trips" | "capture";
+/** Supplier / driver pick a party first; "lr" finds trips directly by LR number. */
+type BulkPodSearchKind = BulkPodPartyKind | "lr";
 type ConfirmKind = "log" | "validate" | null;
 type PendingDelete =
   | { scope: "shared"; id: string; fileName: string }
@@ -201,8 +205,9 @@ export function LogBulkPodModal({
   const queryClient = useQueryClient();
   const [step, setStep] = useState<Step>("method");
   const [method, setMethod] = useState<HardCopyPodReceiptMethod | null>(null);
-  const [kind, setKind] = useState<BulkPodPartyKind>("supplier");
+  const [kind, setKind] = useState<BulkPodSearchKind>("supplier");
   const [partyId, setPartyId] = useState<string | null>(null);
+  const [lrPickedIds, setLrPickedIds] = useState<string[]>([]);
   const [partyQuery, setPartyQuery] = useState("");
   const [tripQuery, setTripQuery] = useState("");
   const [courierName, setCourierName] = useState("");
@@ -228,6 +233,7 @@ export function LogBulkPodModal({
     setMethod(null);
     setKind("supplier");
     setPartyId(null);
+    setLrPickedIds([]);
     setPartyQuery("");
     setTripQuery("");
     setCourierName("");
@@ -248,9 +254,17 @@ export function LogBulkPodModal({
     setPendingDelete(null);
   }, [visible]);
 
+  const tripNumberOf = useCallback(
+    (summary: ComplianceTripSummary) => getTripDisplayNumber(summary.trip, organizationId),
+    [organizationId],
+  );
   const parties = useMemo(
-    () => listBulkPodParties(summaries, kind, supplierNameByTripId),
+    () => (kind === "lr" ? [] : listBulkPodParties(summaries, kind, supplierNameByTripId)),
     [kind, summaries, supplierNameByTripId],
+  );
+  const lrMatches = useMemo(
+    () => (kind === "lr" ? listBulkPodTripsByLr(summaries, partyQuery, supplierNameByTripId, tripNumberOf) : []),
+    [kind, partyQuery, summaries, supplierNameByTripId, tripNumberOf],
   );
   const visibleParties = useMemo(() => {
     const q = partyQuery.trim().toLowerCase();
@@ -261,14 +275,10 @@ export function LogBulkPodModal({
 
   const trips = useMemo(
     () =>
-      listBulkPodTripsForParty(
-        summaries,
-        kind,
-        partyId ?? "",
-        supplierNameByTripId,
-        (summary) => getTripDisplayNumber(summary.trip, organizationId),
-      ),
-    [kind, organizationId, partyId, summaries, supplierNameByTripId],
+      kind === "lr"
+        ? listBulkPodTripsByIds(summaries, lrPickedIds, tripNumberOf)
+        : listBulkPodTripsForParty(summaries, kind, partyId ?? "", supplierNameByTripId, tripNumberOf),
+    [kind, lrPickedIds, partyId, summaries, supplierNameByTripId, tripNumberOf],
   );
 
   const visibleTrips = useMemo(() => {
@@ -510,7 +520,7 @@ export function LogBulkPodModal({
                       ? "Who received the POD and when."
                       : "Shared courier, AWB, and dates for this batch."
                     : step === "party"
-                      ? "Choose the supplier or driver."
+                      ? "Choose the supplier or driver, or find trips by LR number."
                       : step === "trips"
                         ? "Search a trip, then attach its POD. LR and the upload sit on the same row."
                         : `Photograph the POD for trip ${Math.min(captureIndex + 1, captureTrips.length)} of ${captureTrips.length}, then move to the next.`}
@@ -547,7 +557,7 @@ export function LogBulkPodModal({
                 </Pressable>
               </View>
               <Text style={styles.empty}>
-                Next you will pick the supplier or driver, select the trips, then capture a POD on each trip.
+                Next you will pick the supplier or driver (or search by LR number), select the trips, then capture a POD on each trip.
               </Text>
             </View>
           ) : null}
@@ -555,19 +565,21 @@ export function LogBulkPodModal({
           {step === "party" ? (
             <View style={styles.body}>
               <View style={styles.kindRow}>
-                {(["supplier", "driver"] as const).map((next) => (
+                {(["supplier", "driver", "lr"] as const).map((next) => (
                   <Pressable
                     key={next}
                     onPress={() => {
                       setKind(next);
                       setPartyId(null);
+                      setLrPickedIds([]);
+                      setPartyQuery("");
                     }}
                     style={[styles.kindChip, kind === next && styles.kindChipOn]}
                     accessibilityRole="button"
                     accessibilityState={{ selected: kind === next }}
                   >
                     <Text style={[styles.kindText, kind === next && styles.kindTextOn]}>
-                      {next === "supplier" ? "Supplier" : "Driver"}
+                      {next === "supplier" ? "Supplier" : next === "driver" ? "Driver" : "LR number"}
                     </Text>
                   </Pressable>
                 ))}
@@ -575,10 +587,56 @@ export function LogBulkPodModal({
               <TextInput
                 value={partyQuery}
                 onChangeText={setPartyQuery}
-                placeholder={kind === "supplier" ? "Search supplier" : "Search driver"}
+                placeholder={
+                  kind === "supplier" ? "Search supplier" : kind === "driver" ? "Search driver" : "Search LR number"
+                }
                 placeholderTextColor={Theme.textMuted}
                 style={styles.search}
+                autoCapitalize={kind === "lr" ? "characters" : "sentences"}
+                autoCorrect={kind !== "lr"}
+                accessibilityLabel={kind === "lr" ? "Search trips by LR number" : undefined}
               />
+              {kind === "lr" ? (
+                <ScrollView style={styles.list} keyboardShouldPersistTaps="handled">
+                  {lrPickedIds.length > 0 ? (
+                    <Text style={styles.section}>
+                      {lrPickedIds.length} trip{lrPickedIds.length === 1 ? "" : "s"} picked
+                    </Text>
+                  ) : null}
+                  {!partyQuery.trim() ? (
+                    <Text style={styles.empty}>Type an LR number to find its trip.</Text>
+                  ) : lrMatches.length === 0 ? (
+                    <Text style={styles.empty}>No trip still missing a hard-copy POD has that LR number.</Text>
+                  ) : (
+                    lrMatches.map((row) => {
+                      const selected = lrPickedIds.includes(row.tripId);
+                      return (
+                        <Pressable
+                          key={row.tripId}
+                          onPress={() =>
+                            setLrPickedIds((current) =>
+                              current.includes(row.tripId)
+                                ? current.filter((id) => id !== row.tripId)
+                                : [...current, row.tripId],
+                            )
+                          }
+                          style={[styles.row, selected && styles.rowOn]}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected }}
+                        >
+                          <View style={styles.rowCopy}>
+                            <Text style={styles.rowTitle}>LR {row.lrLabel}</Text>
+                            <Text style={styles.rowMeta}>
+                              {row.tripNumber} · {row.partyName} · {row.route}
+                            </Text>
+                          </View>
+                          <View style={[styles.tick, selected && styles.tickOn]} />
+                        </Pressable>
+                      );
+                    })
+                  )}
+                </ScrollView>
+              ) : (
               <ScrollView style={styles.list} keyboardShouldPersistTaps="handled">
                 {visibleParties.length === 0 ? (
                   <Text style={styles.empty}>No parties with trips still missing a hard-copy POD.</Text>
@@ -605,6 +663,7 @@ export function LogBulkPodModal({
                   })
                 )}
               </ScrollView>
+              )}
             </View>
           ) : null}
 
@@ -920,7 +979,7 @@ export function LogBulkPodModal({
                 />
                 <RegistryPrimaryButton
                   label="Next"
-                  disabled={!partyId}
+                  disabled={kind === "lr" ? lrPickedIds.length === 0 : !partyId}
                   onPress={() => setStep("trips")}
                   style={compact ? styles.footerBtn : undefined}
                 />

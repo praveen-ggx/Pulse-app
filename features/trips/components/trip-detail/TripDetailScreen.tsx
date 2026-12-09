@@ -7714,12 +7714,13 @@ export default function TripDetailScreen({
                       </Text>
                     </View>
                     <View style={neoStyles.heroMetricDivider} />
-                    <View style={neoStyles.heroMetric}>
+                    <View style={[neoStyles.heroMetric, neoStyles.heroMetricLr]}>
                       <Text style={neoStyles.heroMetricLabel}>LR No</Text>
                       <Text
-                        style={neoStyles.heroMetricValue}
-                        numberOfLines={1}
-                        ellipsizeMode="tail"
+                        style={[
+                          neoStyles.heroMetricValue,
+                          neoStyles.heroMetricLrValue,
+                        ]}
                       >
                         {heroLrNumber || "—"}
                       </Text>

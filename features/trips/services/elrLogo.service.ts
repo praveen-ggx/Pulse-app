@@ -2,6 +2,8 @@ import { getSignedAvatarUrl, resolveOrgLogoPublicUrl } from "@/lib/avatarUpload"
 import { elrLogoImageFromDataUrl, type ElrLogoImage } from "@/features/trips/services/elrPdf.util";
 
 const LOGO_TIMEOUT_MS = 8000;
+/** Org logos are JPEG; transparent PNG uploads become solid black. Treat near-black as empty. */
+const NEAR_BLACK = 40;
 
 /**
  * Same logo the workspace profile shows.
@@ -30,6 +32,59 @@ function blobToDataUrl(blob: Blob): Promise<string> {
   });
 }
 
+function loadHtmlImage(dataUrl: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const ImageCtor = globalThis.Image;
+    if (typeof ImageCtor !== "function") {
+      reject(new Error("No Image constructor"));
+      return;
+    }
+    const img = new ImageCtor();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("Logo decode failed"));
+    img.src = dataUrl;
+  });
+}
+
+/**
+ * JPEG org logos often have a solid black square behind a circular mark
+ * (transparency was lost on upload). Make near-black pixels transparent so
+ * the E-LR white paper shows through — no layout redesign.
+ */
+export async function scrubElrLogoBlackBackground(dataUrl: string): Promise<string> {
+  const raw = (dataUrl ?? "").trim();
+  if (!raw.startsWith("data:image/")) return raw;
+  try {
+    if (typeof document === "undefined" || typeof document.createElement !== "function") {
+      return raw;
+    }
+    const img = await loadHtmlImage(raw);
+    const width = img.naturalWidth || img.width;
+    const height = img.naturalHeight || img.height;
+    if (!(width > 0 && height > 0)) return raw;
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return raw;
+    ctx.drawImage(img, 0, 0);
+    const imageData = ctx.getImageData(0, 0, width, height);
+    const pixels = imageData.data;
+    let cleared = 0;
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i]! < NEAR_BLACK && pixels[i + 1]! < NEAR_BLACK && pixels[i + 2]! < NEAR_BLACK) {
+        pixels[i + 3] = 0;
+        cleared += 1;
+      }
+    }
+    if (cleared === 0) return raw;
+    ctx.putImageData(imageData, 0, 0);
+    return canvas.toDataURL("image/png");
+  } catch {
+    return raw;
+  }
+}
+
 /**
  * Downloads the organisation logo for the E-LR PDF.
  * Any failure (no logo, slow network, unsupported format) returns null so the
@@ -47,7 +102,9 @@ export async function loadElrLogoImage(url: string | null | undefined): Promise<
     const load = (async () => {
       const response = await fetch(href);
       if (!response.ok) return null;
-      return elrLogoImageFromDataUrl(await blobToDataUrl(await response.blob()));
+      const original = await blobToDataUrl(await response.blob());
+      const scrubbed = await scrubElrLogoBlackBackground(original);
+      return elrLogoImageFromDataUrl(scrubbed);
     })().catch(() => null);
     return await Promise.race([load, timeout]);
   } catch {

@@ -195,7 +195,10 @@ export function elrPreviewModel(snapshot: ElrSnapshot): {
 
 function safeLogoUrl(value: string | null | undefined): string | undefined {
   const url = (value ?? "").trim();
-  return /^https?:\/\//i.test(url) ? url : undefined;
+  // https for live storage; data:image for scrubbed PNG (JPEG logo black fill removed).
+  if (/^https?:\/\//i.test(url)) return url;
+  if (/^data:image\/(png|jpeg|jpg);base64,/i.test(url)) return url;
+  return undefined;
 }
 
 function rowsHtml(rows: ElrPreviewRow[]): string {

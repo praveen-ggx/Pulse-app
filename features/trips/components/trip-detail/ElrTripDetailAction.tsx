@@ -130,21 +130,6 @@ export function ElrTripDetailAction({
   };
   // Download the logo while the form is open, so Preview does not wait for it.
   useQuery({ ...logoQueryOptions, enabled: formOpen && logoUrl.length > 0 });
-  /** Signed/public https URL for HTML preview img — same path as workspace profile. */
-  const withResolvedLogo = async (snapshot: ElrSnapshot): Promise<ElrSnapshot> => {
-    const raw = (snapshot.transporter.logoUrl ?? source.transporterLogoUrl ?? "").trim();
-    if (!raw) return snapshot;
-    try {
-      const https = await resolveElrOrgLogoUrl(raw);
-      if (!https) return snapshot;
-      return {
-        ...snapshot,
-        transporter: { ...snapshot.transporter, logoUrl: https },
-      };
-    } catch {
-      return snapshot;
-    }
-  };
   const logoForPdf = async (snapshot: ElrSnapshot) => {
     const url = (snapshot.transporter.logoUrl ?? source.transporterLogoUrl ?? "").trim();
     if (!url) return null;
@@ -156,6 +141,31 @@ export function ElrTripDetailAction({
       });
     } catch {
       return null;
+    }
+  };
+  /**
+   * Prefer scrubbed PNG data URL (black JPEG fill removed) for HTML preview.
+   * Fall back to signed/public https if canvas scrub is unavailable.
+   */
+  const withResolvedLogo = async (snapshot: ElrSnapshot): Promise<ElrSnapshot> => {
+    const raw = (snapshot.transporter.logoUrl ?? source.transporterLogoUrl ?? "").trim();
+    if (!raw) return snapshot;
+    try {
+      const logo = await logoForPdf(snapshot);
+      if (logo?.dataUrl) {
+        return {
+          ...snapshot,
+          transporter: { ...snapshot.transporter, logoUrl: logo.dataUrl },
+        };
+      }
+      const https = await resolveElrOrgLogoUrl(raw);
+      if (!https) return snapshot;
+      return {
+        ...snapshot,
+        transporter: { ...snapshot.transporter, logoUrl: https },
+      };
+    } catch {
+      return snapshot;
     }
   };
   const storedSnapshot = existingQuery.data?.snapshot ?? seededStored?.snapshot ?? null;

@@ -52,7 +52,11 @@ jest.mock("@/lib/avatarUpload", () => ({
 
 import { resolveOrgLogoPublicUrl, getSignedAvatarUrl } from "@/lib/avatarUpload";
 import { elrLogoImageFromDataUrl, generateElrPdfBytes } from "@/features/trips/services/elrPdf.util";
-import { loadElrLogoImage, resolveElrOrgLogoUrl } from "@/features/trips/services/elrLogo.service";
+import {
+  loadElrLogoImage,
+  resolveElrOrgLogoUrl,
+  scrubElrLogoBlackBackground,
+} from "@/features/trips/services/elrLogo.service";
 import type { ElrSnapshot } from "@/features/trips/services/elrSnapshot.util";
 
 // 1x1 PNG
@@ -121,5 +125,10 @@ describe("E-LR logo image", () => {
     await expect(
       resolveElrOrgLogoUrl("org-logos/acme.png"),
     ).resolves.toBe("https://cdn.example/public/org-logos/acme.png");
+  });
+
+  it("leaves the logo unchanged when canvas scrub is unavailable (Jest)", async () => {
+    const dataUrl = `data:image/png;base64,${PNG_BASE64}`;
+    await expect(scrubElrLogoBlackBackground(dataUrl)).resolves.toBe(dataUrl);
   });
 });

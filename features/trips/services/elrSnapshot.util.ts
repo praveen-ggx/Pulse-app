@@ -12,6 +12,16 @@ export type ElrParty = {
   gstin?: string;
   /** Set only when the operator marked the party registered or unregistered. */
   gstStatus?: "registered" | "unregistered";
+  /** Transporter only: public URL of the organisation logo printed in the header. */
+  logoUrl?: string;
+};
+
+export type ElrSourceDocument = {
+  type: "tax_invoice" | "bill_of_supply" | "delivery_challan" | "other";
+  number: string;
+  date: string;
+  /** E-way bills for this document. Only on added documents; document 1 uses `references`. */
+  ewayBillNumbers?: string[];
 };
 
 export type ElrSnapshot = {
@@ -46,19 +56,19 @@ export type ElrSnapshot = {
     weightTons?: number;
     hsn?: string;
   };
+  /** Client rate is never stored here. Older receipts may still carry `freight` in JSON; it is not printed. */
   commercial?: {
-    freight?: number;
-    freightBasis?: string;
     goodsValue?: number;
-    sourceDocument?: {
-      type: "tax_invoice" | "bill_of_supply" | "delivery_challan" | "other";
-      number: string;
-      date: string;
-    };
+    sourceDocument?: ElrSourceDocument;
+    /** Invoices / challans after the first one. */
+    additionalSourceDocuments?: ElrSourceDocument[];
   };
   references?: {
     orderNumber?: string;
+    /** First e-way bill of document 1. Added documents carry their own. */
     ewayBillNumber?: string;
+    /** More e-way bills of document 1. */
+    additionalEwayBillNumbers?: string[];
   };
   trip: {
     tripId: string;
@@ -75,6 +85,8 @@ export type ElrTripSource = {
   organizationId?: string | null;
   viewerOrganizationId?: string | null;
   transporterName?: string | null;
+  /** Public URL of the issuing organisation's logo. */
+  transporterLogoUrl?: string | null;
   clientId?: string | null;
   clientName?: string | null;
   /** Authoritative assignment. A plate without this id is not a vehicle assignment. */
@@ -93,8 +105,6 @@ export type ElrTripSource = {
   pickupDate?: string | null;
   loadType?: string | null;
   loadTons?: number | null;
-  freight?: number | null;
-  freightBasis?: string | null;
   indentId?: string | null;
   /** Indent row id, used only to look up an order reference. */
   indentRecordId?: string | null;
@@ -242,18 +252,14 @@ export function buildElrSnapshot(source: ElrTripSource): ElrBuildResult {
       ? source.loadTons
       : undefined;
   const indentId = optionalPartyField(source.indentId);
-  const freightBasis = optionalPartyField(source.freightBasis);
-  const freight =
-    source.freight != null && Number.isFinite(source.freight)
-      ? source.freight
-      : undefined;
+  const logoUrl = optionalPartyField(source.transporterLogoUrl);
 
   const snapshot: ElrSnapshot = {
     tripId,
     lrNumber: elrNumberFromTripNumber(tripNumber),
     generatedAt: source.generatedAt ?? new Date().toISOString(),
     consignor: { name: consignorName },
-    transporter: { name: transporterName },
+    transporter: { name: transporterName, ...(logoUrl ? { logoUrl } : {}) },
     vehicle: {
       ...(vehicleId ? { id: vehicleId } : {}),
       registrationNumber: vehicle,
@@ -276,12 +282,6 @@ export function buildElrSnapshot(source: ElrTripSource): ElrBuildResult {
     snapshot.cargo = {
       ...(description ? { description } : {}),
       ...(weight != null ? { weightTons: weight } : {}),
-    };
-  }
-  if (freight != null || freightBasis) {
-    snapshot.commercial = {
-      ...(freight != null ? { freight } : {}),
-      ...(freightBasis ? { freightBasis } : {}),
     };
   }
   return { ok: true, snapshot };
@@ -369,25 +369,46 @@ export function elrDocumentLines(snapshot: ElrSnapshot): string[] {
   if (snapshot.commercial?.goodsValue != null) {
     lines.push(`Goods value: ${snapshot.commercial.goodsValue}`);
   }
-  if (snapshot.commercial?.sourceDocument) {
-    lines.push(
-      `Source document: ${snapshot.commercial.sourceDocument.number} ${snapshot.commercial.sourceDocument.date}`,
-    );
-  }
-  if (snapshot.commercial?.freight != null) {
-    lines.push(`Freight: ${snapshot.commercial.freight}`);
-  }
-  if (snapshot.commercial?.freightBasis) {
-    lines.push(`Freight basis: ${snapshot.commercial.freightBasis}`);
+  for (const document of elrSourceDocuments(snapshot)) {
+    lines.push(`Source document: ${document.number} ${document.date}`);
   }
   if (snapshot.trip.indentId) lines.push(`Indent: ${snapshot.trip.indentId}`);
   if (snapshot.references?.orderNumber) {
     lines.push(`Order: ${snapshot.references.orderNumber}`);
   }
-  if (snapshot.references?.ewayBillNumber) {
-    lines.push(`E-way bill: ${snapshot.references.ewayBillNumber}`);
+  for (const eway of elrEwayBillNumbers(snapshot)) {
+    lines.push(`E-way bill: ${eway}`);
   }
   return lines;
+}
+
+/** All invoices / challans on the receipt, first one first. */
+export function elrSourceDocuments(snapshot: Pick<ElrSnapshot, "commercial">): ElrSourceDocument[] {
+  const first = snapshot.commercial?.sourceDocument;
+  return [
+    ...(first ? [first] : []),
+    ...(snapshot.commercial?.additionalSourceDocuments ?? []),
+  ];
+}
+
+/** E-way bills grouped by document: index 0 is document 1. */
+export function elrEwayBillsByDocument(
+  snapshot: Pick<ElrSnapshot, "references" | "commercial">,
+): string[][] {
+  const first = snapshot.references?.ewayBillNumber;
+  return [
+    [...(first ? [first] : []), ...(snapshot.references?.additionalEwayBillNumbers ?? [])],
+    ...(snapshot.commercial?.additionalSourceDocuments ?? []).map((document) => [
+      ...(document.ewayBillNumbers ?? []),
+    ]),
+  ];
+}
+
+/** All e-way bill numbers on the receipt, in document order. */
+export function elrEwayBillNumbers(
+  snapshot: Pick<ElrSnapshot, "references" | "commercial">,
+): string[] {
+  return elrEwayBillsByDocument(snapshot).flat();
 }
 
 function formatPartyAddress(party: ElrParty): string {

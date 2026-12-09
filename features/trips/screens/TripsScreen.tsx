@@ -406,7 +406,7 @@ function historyTripDueState(
 
 function hubElrSourceFromTrip(
   trip: TripRow,
-  org: { id?: string | null; name?: string | null } | null,
+  org: { id?: string | null; name?: string | null; logo_url?: string | null } | null,
 ): ElrTripSource {
   return {
     tripId: trip.id,
@@ -414,6 +414,8 @@ function hubElrSourceFromTrip(
     organizationId: trip.organization_id,
     viewerOrganizationId: org?.id ?? null,
     transporterName: org?.name ?? trip.organization_name ?? null,
+    // Raw logo_url — E-LR resolves public org-assets or signed userprofiles paths.
+    transporterLogoUrl: org?.logo_url ?? null,
     clientName: trip.client_name,
     clientId: trip.client_id,
     vehicleId: trip.vehicle_id ?? trip.owner_vehicle_id,
@@ -425,7 +427,6 @@ function hubElrSourceFromTrip(
     pickupDate: trip.pickup_date,
     loadType: trip.load_type,
     loadTons: trip.load_tons,
-    freight: trip.client_price,
     indentId: trip.indent_reference_code ?? trip.indent_id,
     indentRecordId: trip.indent_id,
     tripStatus: trip.status,

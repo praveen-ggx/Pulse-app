@@ -1,4 +1,4 @@
-# sneha/V1.0.22-invoice
+# sneha/V1.0.22
 
 ## What
 
@@ -33,5 +33,10 @@ None.
 
 ## Tested
 
-- Invoicing unit tests (`npx jest features/invoicing app/invoicing`): see verification below.
+- Invoicing unit tests (`npx jest features/invoicing app/invoicing`): 70 suites, 472 tests passing.
+- Full `npx jest --ci --silent`: 7009 tests passing. One suite (`SupplierVendorOnboardingVault.tds.test.tsx`) hit a 5s timeout under full-suite load; it passes when run alone (6/6). This branch does not touch suppliers.
+- `npm run test:navigation-policy`: 69 tests passing.
+- `ci-baseline` lint 96/96, cycles 98/98, lib-files 178/178 (no regression).
+- `ci-baseline typecheck`: not completed locally (machine runs out of time/memory). CI is the gate.
+- `git diff --check`: clean.
 - Not clicked through end to end.

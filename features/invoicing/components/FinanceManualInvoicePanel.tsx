@@ -154,25 +154,60 @@ export function FinanceManualInvoicePanel({
                     <Field label="SKU" value={line.sku} onChange={(sku) => patch(line.id, { sku })} placeholder="SKU" />
                   </View>
                   <View style={styles.flex}>
-                    <Field
-                      label="HSN/SAC"
-                      value={line.hsnSac}
-                      onChange={(hsnSac) =>
-                        patch(line.id, {
-                          // India HSN/SAC is digits only (4–8). Strip letters so the
-                          // preview/invoice never silently drop a junk value.
-                          hsnSac: hsnSac.replace(/\D/g, "").slice(0, 8),
-                        })
-                      }
-                      keyboard="number-pad"
-                      placeholder="e.g. 996511"
-                      hint={
-                        line.hsnSac.length > 0 &&
-                        (line.hsnSac.length < 4 || line.hsnSac.length > 8)
-                          ? "Enter 4–8 digits"
-                          : undefined
-                      }
-                    />
+                    <View style={styles.field}>
+                      <View style={styles.codeLabelRow}>
+                        <Text style={styles.label}>Code</Text>
+                        <View style={styles.codeTypeToggle}>
+                          {(["HSN", "SAC"] as const).map((kind) => {
+                            const active =
+                              (line.codeType ?? (line.hsnSac.startsWith("99") ? "SAC" : "HSN")) === kind;
+                            return (
+                              <Pressable
+                                key={kind}
+                                style={[styles.codeTypePill, active && styles.codeTypePillOn]}
+                                onPress={() => patch(line.id, { codeType: kind })}
+                                accessibilityRole="button"
+                                accessibilityState={{ selected: active }}
+                                accessibilityLabel={`Use ${kind} code`}
+                              >
+                                <Text style={[styles.codeTypeText, active && styles.codeTypeTextOn]}>
+                                  {kind}
+                                </Text>
+                              </Pressable>
+                            );
+                          })}
+                        </View>
+                      </View>
+                      <TextInput
+                        style={styles.input}
+                        value={line.hsnSac}
+                        onChangeText={(raw) => {
+                          const upper = raw.toUpperCase();
+                          const nextCodeType = upper.includes("SAC")
+                            ? "SAC"
+                            : upper.includes("HSN")
+                              ? "HSN"
+                              : line.codeType;
+                          const digits = raw.replace(/\D/g, "").slice(0, 8);
+                          patch(line.id, {
+                            hsnSac: digits,
+                            ...(nextCodeType ? { codeType: nextCodeType } : {}),
+                          });
+                        }}
+                        placeholder={
+                          (line.codeType ?? (line.hsnSac.startsWith("99") ? "SAC" : "HSN")) === "SAC"
+                            ? "e.g. 996511"
+                            : "e.g. 8471"
+                        }
+                        placeholderTextColor={Theme.textMuted}
+                        keyboardType="default"
+                        accessibilityLabel="HSN or SAC code"
+                      />
+                      {line.hsnSac.length > 0 &&
+                      (line.hsnSac.length < 4 || line.hsnSac.length > 8) ? (
+                        <Text style={styles.fieldHint}>Enter 4–8 digits</Text>
+                      ) : null}
+                    </View>
                   </View>
                 </View>
                 <View style={styles.row}>
@@ -536,6 +571,28 @@ const styles = StyleSheet.create({
     fontWeight: "400",
     color: Theme.warning ?? Theme.textMuted,
   },
+  codeLabelRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 6,
+    marginBottom: 4,
+  },
+  codeTypeToggle: { flexDirection: "row", alignItems: "center", gap: 4 },
+  codeTypePill: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.border,
+    backgroundColor: Theme.cardWhite,
+  },
+  codeTypePillOn: {
+    backgroundColor: Theme.primary,
+    borderColor: Theme.primary,
+  },
+  codeTypeText: { fontSize: 10, fontWeight: "600", color: Theme.textMuted },
+  codeTypeTextOn: { color: Theme.textOnPrimary },
   input: {
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: Theme.border,

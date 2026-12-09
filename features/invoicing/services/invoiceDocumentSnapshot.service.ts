@@ -46,6 +46,8 @@ export type InvoiceLineSnapshot = {
   taxable_value: number;
   line_type: InvoiceLineType;
   hsn_sac: string | null;
+  /** Optional HSN (goods) vs SAC (services) label for invoice display. */
+  code_type?: 'HSN' | 'SAC' | null;
   tax_rate: number | null;
   /** Optional party labels for Tax Invoice columns (JSON line_items). */
   consignor?: string | null;

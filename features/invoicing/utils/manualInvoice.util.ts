@@ -7,6 +7,8 @@ export type ManualInvoiceLineDraft = {
   description: string;
   sku: string;
   hsnSac: string;
+  /** Distinguishes HSN (goods) vs SAC (services) per line item. */
+  codeType?: "HSN" | "SAC";
   qty: string;
   rate: string;
   discount: string;
@@ -50,6 +52,7 @@ export function buildManualInvoiceLines(
         taxable_value: taxable,
         line_type: "goods",
         hsn_sac: normalizeHsnSac(draft.hsnSac),
+        ...(draft.codeType ? { code_type: draft.codeType } : {}),
         tax_rate: Number.isFinite(taxRate) ? taxRate : null,
       };
     })

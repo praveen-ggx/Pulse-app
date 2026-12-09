@@ -129,11 +129,13 @@ export function freightLineDetail(
     trip_ref: string | null;
     unit: string;
     hsn_sac?: string | null;
+    code_type?: 'HSN' | 'SAC' | null;
   },
   trips: readonly { trip_id: string; lr_number: string | null }[],
 ): string {
   const hsn = normalizeHsnSac(line.hsn_sac);
-  const hsnLabel = hsn ? `HSN ${hsn}` : '';
+  const codePrefix = line.code_type === 'SAC' ? 'SAC' : 'HSN';
+  const hsnLabel = hsn ? `${codePrefix} ${hsn}` : '';
   if (line.line_type === 'freight') {
     const lr =
       trips.find((trip) => trip.trip_id === line.trip_ref)?.lr_number || '—';

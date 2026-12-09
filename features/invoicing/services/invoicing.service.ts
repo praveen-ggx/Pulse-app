@@ -14,6 +14,8 @@ import {
   withIssuedInvoiceOverlay,
 } from "@/features/pod-reconciliation/services/podReconciliationService";
 import {
+  fetchHardPodTripIdsViaRpc,
+  isTripDocumentBatchUuid,
   loadLrPodIndexByTripIds,
   tripIsDeliveredStatus,
   tripPodIsReceived,
@@ -376,11 +378,10 @@ async function fetchPhysicalPodReceivedAtByIds(
   return found;
 }
 
-export async function fetchDigitalPodTripIdsForInvoice(
+async function fetchDigitalPodTripIdsViaRest(
   tripIds: string[],
-): Promise<Set<string>> {
-  const found = new Set<string>();
-  if (tripIds.length === 0) return found;
+  found: Set<string>,
+): Promise<void> {
   for (let i = 0; i < tripIds.length; i += POD_IN_CHUNK) {
     const chunk = tripIds.slice(i, i + POD_IN_CHUNK);
     const { data, error } = await supabase()
@@ -393,6 +394,36 @@ export async function fetchDigitalPodTripIdsForInvoice(
       const id = str((row as { trip_id?: string | null }).trip_id);
       if (id) found.add(id);
     }
+  }
+}
+
+export async function fetchDigitalPodTripIdsForInvoice(
+  tripIds: string[],
+): Promise<Set<string>> {
+  const found = new Set<string>();
+  const unique = Array.from(new Set(tripIds.map((id) => str(id).trim()).filter(Boolean)));
+  if (unique.length === 0) return found;
+
+  const rpcIds = unique.filter(isTripDocumentBatchUuid);
+  const restOnlyIds = unique.filter((id) => !isTripDocumentBatchUuid(id));
+
+  // RPC-first for UUID trips only. Do not use loadLrPodIndexByTripIds —
+  // that treats soft_pod as POD. Non-UUID preview ids stay on REST so a
+  // successful RPC cannot mark them as missing POD.
+  if (rpcIds.length > 0) {
+    try {
+      const viaRpc = await fetchHardPodTripIdsViaRpc(rpcIds);
+      if (viaRpc) {
+        for (const id of viaRpc) found.add(id);
+      } else {
+        await fetchDigitalPodTripIdsViaRest(rpcIds, found);
+      }
+    } catch (e) {
+      throw toAppError(e);
+    }
+  }
+  if (restOnlyIds.length > 0) {
+    await fetchDigitalPodTripIdsViaRest(restOnlyIds, found);
   }
   return found;
 }

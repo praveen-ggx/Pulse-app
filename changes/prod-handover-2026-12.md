@@ -159,3 +159,21 @@ V1 PR #217. No migrations.
 - **POD changes refresh only the affected trip** (V1 PR #221). A hard-copy POD update used to refresh the whole Compliance list. It now refreshes just that trip, and skips it when nothing POD-related changed.
 - **Supplier name on Hold / Declined by finance cards** (V1 PR #225). Those cards showed no supplier because the names were loaded only for the visible tab. Now loaded for these cards too.
 - **No migrations. Rollback:** publish the previous Netlify deploy (`bcd88fba3`).
+
+## 14. Database: release set `compliance-pipeline-hoist` (2026-12-09)
+
+- **Why:** Prod 3 Dec: the database server ran out of memory and froze. `list_compliance_ops_pipeline_keyset` was ~28% of all database time because it re-checked membership / Ground Ops / warehouses for every trip, twice per call. It now answers those once per call and builds trip JSON only for the page. Same rows, totals, masking and Ground Ops warehouse limits.
+- **Migration:** `20271203101930` (V1 PR #219). Function replace only — no table, data or grant changes. Release set `compliance-pipeline-hoist` with pinning test.
+- **Apply:** schema before code for this release. `MIGRATION_APPLY_CONFIRM=compliance-pipeline-hoist npm run db:push-set -- compliance-pipeline-hoist` after dry-run. Never plain `db push`.
+- **Rollback:** publish the previous Netlify deploy for the app. The function can stay (additive replace).
+
+## 15. App: debit delete, bulk POD by LR, trip header LRs, morning clock, Lost POD mail date (2026-12-09)
+
+V1 PRs #228, #216, #218, #229. App only (after the hoist migration above).
+- **Delete a logged debit charge** (#228): each charge on the POD Verification card has Delete; last charge → "No debit".
+- **Log Bulk POD by LR number** (#228): search trips that still need a hard-copy POD by LR (spaces/dashes/slashes ignored).
+- **Every LR on the trip header** (#216): LR No wraps instead of cutting off after one line.
+- **Morning completion times** (#218): the simulate-completion clock keeps AM when a morning time is still after the previous stage.
+- **Lost POD = Mail Confirm Date** (#229): Lost receipt asks for Mail Confirm Date, not Received time.
+- **Not in this release:** #230 (E-LR, still open), #205 (Gowtham, CI red), #192/#193 (Vasanth, CI red / old runs).
+- **Rollback:** publish the previous Netlify deploy (`bd5e9aaae`).

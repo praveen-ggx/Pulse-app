@@ -572,9 +572,12 @@ export function InvoicingExecuteScreen({
   }, [composeMode, createParams.draft, draftInvoices, manualDraftId]);
 
   useEffect(() => {
-    if (invoiceSurface !== "issued") return;
-    void refetchIssued();
-  }, [invoiceSurface, refetchIssued]);
+    if (invoiceSurface === "issued") {
+      void refetchIssued();
+    } else if (invoiceSurface === "trips") {
+      void refetch();
+    }
+  }, [invoiceSurface, refetch, refetchIssued]);
 
   const softCopyTripIds = useMemo(
     () =>

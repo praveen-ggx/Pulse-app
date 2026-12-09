@@ -34,8 +34,29 @@ jest.mock("jspdf", () => {
   };
 });
 
+jest.mock("@/lib/avatarUpload", () => ({
+  resolveOrgLogoPublicUrl: jest.fn((raw: string | null | undefined) => {
+    const value = (raw ?? "").trim();
+    if (value.includes("org-logos/")) {
+      return `https://cdn.example/public/${value.replace(/^.*org-logos\//, "org-logos/")}`;
+    }
+    return null;
+  }),
+  getSignedAvatarUrl: jest.fn(async (path: string) => {
+    if (path.includes("org-logo-")) {
+      return `https://cdn.example/signed/${path}`;
+    }
+    return null;
+  }),
+}));
+
+import { resolveOrgLogoPublicUrl, getSignedAvatarUrl } from "@/lib/avatarUpload";
 import { elrLogoImageFromDataUrl, generateElrPdfBytes } from "@/features/trips/services/elrPdf.util";
-import { loadElrLogoImage } from "@/features/trips/services/elrLogo.service";
+import {
+  loadElrLogoImage,
+  resolveElrOrgLogoUrl,
+  scrubElrLogoBlackBackground,
+} from "@/features/trips/services/elrLogo.service";
 import type { ElrSnapshot } from "@/features/trips/services/elrSnapshot.util";
 
 // 1x1 PNG
@@ -87,6 +108,75 @@ describe("E-LR logo image", () => {
       await expect(loadElrLogoImage("file:///logo.png")).resolves.toBeNull();
     } finally {
       global.fetch = realFetch;
+    }
+  });
+
+  it("resolves workspace-style userprofiles org-logo paths (GOGOVAN)", async () => {
+    const path =
+      "69511b88-aaaa-bbbb-cccc-dddddddddddd/org-logo-5b471ecb-eeee-ffff-1111-222222222222-1.jpg";
+    await expect(resolveElrOrgLogoUrl(path)).resolves.toBe(
+      `https://cdn.example/signed/${path}`,
+    );
+    expect(getSignedAvatarUrl).toHaveBeenCalledWith(path);
+    expect(resolveOrgLogoPublicUrl).toHaveBeenCalledWith(path);
+  });
+
+  it("keeps public org-assets logos without signing", async () => {
+    await expect(
+      resolveElrOrgLogoUrl("org-logos/acme.png"),
+    ).resolves.toBe("https://cdn.example/public/org-logos/acme.png");
+  });
+
+  it("leaves the logo unchanged when canvas scrub is unavailable (Jest)", async () => {
+    const dataUrl = `data:image/png;base64,${PNG_BASE64}`;
+    await expect(scrubElrLogoBlackBackground(dataUrl)).resolves.toBe(dataUrl);
+  });
+
+  it("replaces border-connected black with white when canvas is available", async () => {
+    // 2x2: three black + one cyan — black touching border must clear.
+    const pixels = new Uint8ClampedArray([
+      0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 140, 190, 255,
+    ]);
+    const canvas = {
+      width: 0,
+      height: 0,
+      getContext: () => ({
+        drawImage: () => undefined,
+        getImageData: () => ({ data: pixels, width: 2, height: 2 }),
+        putImageData: (next: { data: Uint8ClampedArray }) => {
+          pixels.set(next.data);
+        },
+      }),
+      toDataURL: () => "data:image/png;base64,scrubbed",
+    };
+    const prevDocument = global.document;
+    const prevImage = global.Image;
+    // @ts-expect-error test shim
+    global.document = {
+      createElement: () => canvas,
+    };
+    // @ts-expect-error test shim
+    global.Image = class {
+      width = 2;
+      height = 2;
+      naturalWidth = 2;
+      naturalHeight = 2;
+      onload: null | (() => void) = null;
+      onerror: null | (() => void) = null;
+      set src(_v: string) {
+        queueMicrotask(() => this.onload?.());
+      }
+    };
+    try {
+      await expect(scrubElrLogoBlackBackground(`data:image/png;base64,${PNG_BASE64}`)).resolves.toBe(
+        "data:image/png;base64,scrubbed",
+      );
+      // black corners → white; cyan kept
+      expect(Array.from(pixels.slice(0, 4))).toEqual([255, 255, 255, 255]);
+      expect(Array.from(pixels.slice(12, 16))).toEqual([0, 140, 190, 255]);
+    } finally {
+      global.document = prevDocument;
+      global.Image = prevImage;
     }
   });
 });

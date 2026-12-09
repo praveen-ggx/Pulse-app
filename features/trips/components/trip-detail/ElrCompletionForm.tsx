@@ -24,6 +24,7 @@ import {
   ELR_MAX_EXTRA_ENTRIES,
   ELR_QUANTITY_UNITS,
   ELR_SOURCE_DOCUMENT_TYPES,
+  buildCompletedElrSnapshot,
   emptyElrDraftSourceDocument,
   splitElrRoutePlace,
   validateElrCompletion,
@@ -33,6 +34,7 @@ import {
   type ElrSourceDocumentType,
   type ElrWeightUnit,
 } from "@/features/trips/services/elrCompletion.util";
+import type { ElrTripSource } from "@/features/trips/services/elrSnapshot.util";
 
 type FieldKey = keyof ElrCompletionDraft;
 
@@ -41,6 +43,9 @@ type Props = {
   tripNumber: string;
   vehicleNumber: string;
   draft: ElrCompletionDraft;
+  /** When set, Preview readiness also checks trip identity (date, plate, workspace). */
+  source?: ElrTripSource;
+  generatedBy?: string | null;
   prefilled: FieldKey[];
   lockedFields: FieldKey[];
   busy: boolean;
@@ -58,6 +63,8 @@ export function ElrCompletionForm({
   tripNumber,
   vehicleNumber,
   draft,
+  source,
+  generatedBy,
   prefilled,
   lockedFields,
   busy,
@@ -77,6 +84,9 @@ export function ElrCompletionForm({
   const paired = width >= 520;
   const partyWide = cols >= 2;
   const issues = validateElrCompletion(draft);
+  const snapshotGate = source
+    ? buildCompletedElrSnapshot({ source, draft, generatedBy })
+    : null;
   const locked = new Set(lockedFields);
   const set = (patch: Partial<ElrCompletionDraft>) => {
     const next = { ...draft, ...patch };
@@ -93,7 +103,14 @@ export function ElrCompletionForm({
     return undefined;
   };
   const [showErrors, setShowErrors] = useState(false);
-  const ready = issues.length === 0;
+  const ready = snapshotGate ? snapshotGate.ok : issues.length === 0;
+  const remainingLabel = ready
+    ? "Ready to preview"
+    : snapshotGate && !snapshotGate.ok && issues.length === 0
+      ? snapshotGate.missing[0]
+        ? `Missing: ${snapshotGate.missing[0]}`
+        : "Cannot preview yet"
+      : `${issues.length} required fields remaining`;
   /** Errors for added invoice / e-way rows (field ids like `extraSourceDocuments.0.number`). */
   const problemAt = (field: string, value: string) => {
     const issue = issues.find((item) => item.field === field);
@@ -564,9 +581,7 @@ export function ElrCompletionForm({
             <Text style={styles.draftBtnText}>Discard</Text>
           </TouchableOpacity>
         ) : null}
-        <Text style={styles.remaining}>
-          {ready ? "Ready to preview" : `${issues.length} required fields remaining`}
-        </Text>
+        <Text style={styles.remaining}>{remainingLabel}</Text>
         <TouchableOpacity
           style={[styles.previewBtn, (!ready || busy) && styles.previewOff]}
           disabled={!ready || busy}

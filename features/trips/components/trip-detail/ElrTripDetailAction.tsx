@@ -123,24 +123,48 @@ export function ElrTripDetailAction({
   const pdfBytesRef = useRef<{ lrNumber: string; bytes: ArrayBuffer } | null>(null);
   const insets = useSafeAreaInsets();
   const logoUrl = (source.transporterLogoUrl ?? "").trim();
+  // v2-scrub: bust cache from pre-scrub loads that still showed the black JPEG plate.
   const logoQueryOptions = {
-    queryKey: ["q", "trips", "elr-logo", logoUrl] as const,
+    queryKey: ["q", "trips", "elr-logo", "v2-scrub", logoUrl] as const,
     queryFn: () => loadElrLogoImage(logoUrl),
     staleTime: Infinity,
   };
   // Download the logo while the form is open, so Preview does not wait for it.
   useQuery({ ...logoQueryOptions, enabled: formOpen && logoUrl.length > 0 });
   const logoForPdf = async (snapshot: ElrSnapshot) => {
-    const url = (snapshot.transporter.logoUrl ?? "").trim();
+    const url = (snapshot.transporter.logoUrl ?? source.transporterLogoUrl ?? "").trim();
     if (!url) return null;
     try {
       return await queryClient.fetchQuery({
         ...logoQueryOptions,
-        queryKey: ["q", "trips", "elr-logo", url] as const,
+        queryKey: ["q", "trips", "elr-logo", "v2-scrub", url] as const,
         queryFn: () => loadElrLogoImage(url),
       });
     } catch {
       return null;
+    }
+  };
+  /**
+   * Only the scrubbed PNG/JPEG data URL — never the raw storage https URL.
+   * Raw GOGOVAN JPEGs are a black plate; showing that URL reintroduces the box.
+   */
+  const withResolvedLogo = async (snapshot: ElrSnapshot): Promise<ElrSnapshot> => {
+    const raw = (snapshot.transporter.logoUrl ?? source.transporterLogoUrl ?? "").trim();
+    if (!raw) return snapshot;
+    try {
+      const logo = await logoForPdf(snapshot);
+      if (!logo?.dataUrl) {
+        return {
+          ...snapshot,
+          transporter: { name: snapshot.transporter.name },
+        };
+      }
+      return {
+        ...snapshot,
+        transporter: { ...snapshot.transporter, logoUrl: logo.dataUrl },
+      };
+    } catch {
+      return snapshot;
     }
   };
   const storedSnapshot = existingQuery.data?.snapshot ?? seededStored?.snapshot ?? null;
@@ -237,7 +261,7 @@ export function ElrTripDetailAction({
     }
     setFormOpen(false);
     setPreviewNeedsSave(false);
-    setPreview(result.snapshot);
+    setPreview(await withResolvedLogo(result.snapshot));
     if (!result.alreadyExisted) {
       queryClient.setQueryData(["q", "trips", "elr-draft", tripId], null);
       void clearElrDraft(tripId);
@@ -252,7 +276,7 @@ export function ElrTripDetailAction({
     if (hasExisting && storedSnapshot) {
       setFormOpen(false);
       setPreviewNeedsSave(false);
-      setPreview(storedSnapshot);
+      void withResolvedLogo(storedSnapshot).then(setPreview);
       return;
     }
     if (!loadingStage) {
@@ -273,22 +297,41 @@ export function ElrTripDetailAction({
       draft,
       generatedBy: uploadedBy,
     });
-    if (!built.ok) return;
-    pdfBytesRef.current = null;
-    setBusy(true);
-    const logo = await logoForPdf(built.snapshot);
-    setBusy(false);
-    try {
-      pdfBytesRef.current = {
-        lrNumber: built.snapshot.lrNumber,
-        bytes: generateElrPdfBytes(built.snapshot, { logo }),
-      };
-    } catch {
-      pdfBytesRef.current = null;
+    if (!built.ok) {
+      // Form "ready" only checks draft fields. Snapshot also needs trip identity
+      // (date, plate, workspace). Tell the user — never fail silently.
+      Alert.alert(
+        "Cannot preview E-LR",
+        built.missing.length > 0
+          ? `Fix or complete:\n${built.missing.map((item) => `• ${item}`).join("\n")}`
+          : "Missing required trip information.",
+      );
+      return;
     }
+    pdfBytesRef.current = null;
+    // Open the preview immediately. Logo/PDF bytes can finish in the background
+    // so a slow org logo (up to 8s) does not look like a dead Preview button.
     setPreviewNeedsSave(true);
     setPreview(built.snapshot);
     setFormOpen(false);
+    setBusy(true);
+    try {
+      const [snapshotForPreview, logo] = await Promise.all([
+        withResolvedLogo(built.snapshot),
+        logoForPdf(built.snapshot),
+      ]);
+      setPreview(snapshotForPreview);
+      try {
+        pdfBytesRef.current = {
+          lrNumber: built.snapshot.lrNumber,
+          bytes: generateElrPdfBytes(built.snapshot, { logo }),
+        };
+      } catch {
+        pdfBytesRef.current = null;
+      }
+    } finally {
+      setBusy(false);
+    }
   };
 
   const closePreview = () => {
@@ -464,7 +507,7 @@ export function ElrTripDetailAction({
             onPress={() => {
               setFormOpen(false);
               setPreviewNeedsSave(false);
-              setPreview(storedSnapshot);
+              void withResolvedLogo(storedSnapshot).then(setPreview);
             }}
             accessibilityRole="button"
             accessibilityLabel="View E-LR"
@@ -616,6 +659,8 @@ export function ElrTripDetailAction({
           tripNumber={(source.tripNumber ?? "").trim()}
           vehicleNumber={plate}
           draft={draft}
+          source={source}
+          generatedBy={uploadedBy}
           prefilled={elrPrefilledFields(source, prefillQuery.data ?? {})}
           lockedFields={[]}
           editingExisting={hasExisting}

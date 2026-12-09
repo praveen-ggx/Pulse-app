@@ -195,7 +195,10 @@ export function elrPreviewModel(snapshot: ElrSnapshot): {
 
 function safeLogoUrl(value: string | null | undefined): string | undefined {
   const url = (value ?? "").trim();
-  return /^https?:\/\//i.test(url) ? url : undefined;
+  // https for live storage; data:image for scrubbed PNG (JPEG logo black fill removed).
+  if (/^https?:\/\//i.test(url)) return url;
+  if (/^data:image\/(png|jpeg|jpg);base64,/i.test(url)) return url;
+  return undefined;
 }
 
 function rowsHtml(rows: ElrPreviewRow[]): string {
@@ -270,6 +273,7 @@ const ELR_SHEET_CSS = `
       max-width: ${LOGO_MAX_W}px;
       object-fit: contain;
       flex: 0 0 auto;
+      background: #fff;
     }
     .elr-sheet .kicker {
       margin: 0 0 6px;

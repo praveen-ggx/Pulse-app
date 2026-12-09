@@ -273,22 +273,37 @@ export function ElrTripDetailAction({
       draft,
       generatedBy: uploadedBy,
     });
-    if (!built.ok) return;
-    pdfBytesRef.current = null;
-    setBusy(true);
-    const logo = await logoForPdf(built.snapshot);
-    setBusy(false);
-    try {
-      pdfBytesRef.current = {
-        lrNumber: built.snapshot.lrNumber,
-        bytes: generateElrPdfBytes(built.snapshot, { logo }),
-      };
-    } catch {
-      pdfBytesRef.current = null;
+    if (!built.ok) {
+      // Form "ready" only checks draft fields. Snapshot also needs trip identity
+      // (date, plate, workspace). Tell the user — never fail silently.
+      Alert.alert(
+        "Cannot preview E-LR",
+        built.missing.length > 0
+          ? `Fix or complete:\n${built.missing.map((item) => `• ${item}`).join("\n")}`
+          : "Missing required trip information.",
+      );
+      return;
     }
+    pdfBytesRef.current = null;
+    // Open the preview immediately. Logo/PDF bytes can finish in the background
+    // so a slow org logo (up to 8s) does not look like a dead Preview button.
     setPreviewNeedsSave(true);
     setPreview(built.snapshot);
     setFormOpen(false);
+    setBusy(true);
+    try {
+      const logo = await logoForPdf(built.snapshot);
+      try {
+        pdfBytesRef.current = {
+          lrNumber: built.snapshot.lrNumber,
+          bytes: generateElrPdfBytes(built.snapshot, { logo }),
+        };
+      } catch {
+        pdfBytesRef.current = null;
+      }
+    } finally {
+      setBusy(false);
+    }
   };
 
   const closePreview = () => {
@@ -616,6 +631,8 @@ export function ElrTripDetailAction({
           tripNumber={(source.tripNumber ?? "").trim()}
           vehicleNumber={plate}
           draft={draft}
+          source={source}
+          generatedBy={uploadedBy}
           prefilled={elrPrefilledFields(source, prefillQuery.data ?? {})}
           lockedFields={[]}
           editingExisting={hasExisting}

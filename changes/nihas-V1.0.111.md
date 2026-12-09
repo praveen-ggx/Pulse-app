@@ -18,3 +18,4 @@
 
 ## E-LR form: smaller add buttons (Nihas review, 8 Dec)
 - "+ Add e-way bill" is now a small text link inside each document. "+ Add document" is a compact pill. Both keep a larger invisible tap area for mobile.
+- Preview E-LR: open the preview immediately (do not wait on the logo), and show an alert when trip identity blocks preview instead of a silent no-op.

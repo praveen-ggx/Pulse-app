@@ -1,0 +1,37 @@
+# sneha/V1.0.22-invoice
+
+## What
+
+Invoice-only work, split out of `sneha/V1.0.21`. Driver / PulsePilot / Play Store work is kept on `sneha/driver-backup`.
+
+- Invoice Book trip list shows and searches the real operational Trip ID (e.g. `…GOGTRIP001`); full ID readable in the Trip/LR column; LR No shows the number only.
+- Invoice Book layout: 50/50 trip table | preview, ~42/58 split with A4 paper scaled to the pane, Trips/Drafts/Issued tabs in the left pane, horizontal-scroll compact trip table so POD is reachable, denser toolbar, creation stepper and filter chips.
+- Trip rows / PDF: no raw `trips.notes` audit lines, no vehicle subtitle; search/date/completion filters clear on client switch.
+- Finance book pages (Receivables, Ledger, Credits, Reconciliation, Reports, Client Details): full-width work pane when preview is closed; Receivable KPI cards, aging segment, Filter sheet; Reports overview and aging table; Client Details chrome and profile typography; compact action chips.
+- Manual invoice: left-pane invoice and due dates sync with the preview and open a calendar picker; payment terms sync both ways; Net 90 chip; Custom payment terms (days field, e.g. Net 21).
+- Manual invoice actions: Preview opens the PDF preview; Save/Convert persist even when tax is incomplete; Convert lands on Drafts with the new draft selected; Drafts issue/save manual drafts via manual persist; HSN gates Issue only.
+- Drafts: manual drafts hydrate line items into the paper; trip drafts restore reserved trips and persist `line_items`; Issue from Drafts no longer forces the 5% GSTIN gate on zero-tax drafts; `draftId` only passed when it holds the selected trips.
+- Tax Invoice paper: HSN/SAC under each item; `ea` unit hidden unless it is a real unit; RCM toggle with `TAX PAYABLE ON REVERSE CHARGE-YES` (Notes) and `RCM INVOICE` (Terms); RCM / Notes / Terms editable; invoice detail popup has one Done button.
+- Consignor / Consignee columns on the paper and PDF preview; editable on drafts; persisted to `line_items`; resolved for saved/issued rebuilds.
+- Create-invoice page (`/invoicing-execute/create`): top-nav offset so **← Pending Billing** is visible; **← Back** on the draft paper.
+- Preview (`/invoicing/pdf-preview`): Consignor/Consignee shown; stashed draft kept in `sessionStorage` so refresh does not show "No trips selected"; empty-state **Go back** goes to Invoice Book; badge reads Preview, not Issued.
+
+## Why
+
+Keep the invoice work reviewable on its own branch so it can be handed off and merged without the driver app changes.
+
+## Areas
+
+- `features/invoicing/**`, `app/invoicing/pdf-preview.tsx`
+- `components/InvoicePdf.types.ts`, `components/InvoicePdf.web.tsx`
+- `features/trips/components/TripCompletionFilterBar.tsx` (Invoice Book toolbar)
+- `features/clients/components/desktop/*`, `features/party/components/*`, `features/network/components/desktop/networkDesktopHub.styles.ts` (Client Details chrome used by `InvoiceClientDetailsPanel`)
+
+## Migrations
+
+None.
+
+## Tested
+
+- Invoicing unit tests (`npx jest features/invoicing app/invoicing`): see verification below.
+- Not clicked through end to end.

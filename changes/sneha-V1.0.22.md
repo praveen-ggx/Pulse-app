@@ -49,6 +49,9 @@ None.
 - Invoicing unit tests (`npx jest features/invoicing app/invoicing`): 70 suites, 472 tests passing.
 - Full `npx jest --ci --silent`: 992 suites passed (1 skipped), 7010 tests passed (4 skipped), 0 failed.
 - `npm run test:navigation-policy`: 69 tests passing.
+- Qty on the invoice paper is editable on drafts and on issued invoices (revise mode). Qty × rate sets the line amount; tax and total are recomputed from the lines, and the draft, issue and revision save those totals. Issue accepts a Qty change because freight is checked against each trip's rate, not its quantity.
+- Duplicate invoice-number check matches the exact number (`%` and `_` are escaped).
+- `npx jest features/invoicing`: 73 suites, 488 tests passing.
 - `ci-baseline` lint 96/96, cycles 98/98, lib-files 178/178 (no regression).
 - `ci-baseline typecheck`: 320 vs baseline 338 (no regression, 18 fewer errors). `.github/ci-baseline.json` not changed in this PR.
 - `git diff --check nihas/V1..HEAD`: clean.

@@ -50,6 +50,8 @@ import {
   invoiceSelectionClientIdentityError,
   isTripEligibleForInvoicePodPolicy,
 } from "@/features/invoicing/utils/invoicePodEnforcement.util";
+import { invoiceIssueCheckAmounts } from "@/features/invoicing/utils/invoiceLineQty.util";
+import type { InvoiceLineSnapshot } from "@/features/invoicing/services/invoiceDocumentSnapshot.service";
 import type { InvoicePodPolicy } from "@/features/invoicing/utils/invoicePodPolicy.util";
 
 export type TripStatus =
@@ -867,6 +869,13 @@ export interface InvoicePayload {
     issuer: unknown;
     client: unknown;
     tax: unknown;
+    totals?: {
+      subtotal: number;
+      cgst: number;
+      sgst: number;
+      igst: number;
+      totalAmount: number;
+    };
   };
 }
 
@@ -1087,17 +1096,42 @@ export async function executeInvoiceCreation(
       typeof calc?.totalAmount === "number" && Number.isFinite(calc.totalAmount)
         ? calc.totalAmount
         : computed.totalAmount;
-    const amountMismatch = invoiceAmountMismatch({
-      tripAmounts,
-      additionalCharges: payload?.additionalCharges,
-      includeFuel: payload?.includeFuel,
-      fuelRate: payload?.fuelRate,
-      subtotal,
-      sgst: sgstAmount,
-      cgst: cgstAmount,
-      igst: igstAmount,
-      totalAmount,
-    });
+    const documentLines = payload?.document?.lines;
+    const amountMismatch =
+      Array.isArray(documentLines) && documentLines.length > 0
+        ? (() => {
+            // The paper's lines are what gets billed. Freight may differ from the
+            // trip price only by Qty; every other line is taken as priced.
+            const check = invoiceIssueCheckAmounts(
+              documentLines as InvoiceLineSnapshot[],
+              rows.map((row, index) => ({
+                id: str((row as { id?: string | null }).id),
+                amount: tripAmounts[index] ?? 0,
+              })),
+            );
+            return invoiceAmountMismatch({
+              tripAmounts: check.tripAmounts,
+              additionalCharges: [{ amount: check.extrasTotal }],
+              includeFuel: false,
+              fuelRate: 0,
+              subtotal,
+              sgst: sgstAmount,
+              cgst: cgstAmount,
+              igst: igstAmount,
+              totalAmount,
+            });
+          })()
+        : invoiceAmountMismatch({
+            tripAmounts,
+            additionalCharges: payload?.additionalCharges,
+            includeFuel: payload?.includeFuel,
+            fuelRate: payload?.fuelRate,
+            subtotal,
+            sgst: sgstAmount,
+            cgst: cgstAmount,
+            igst: igstAmount,
+            totalAmount,
+          });
     if (amountMismatch) throw new Error(amountMismatch);
 
     const clientIds = Array.from(

@@ -54,6 +54,10 @@ import {
 } from "@/features/invoicing/utils/financeInvoicePreview.util";
 import { stashManualInvoicePreview } from "@/features/invoicing/utils/manualInvoicePreviewBridge.util";
 import { resolveInvoiceLineParties } from "@/features/invoicing/utils/invoiceLineParties.util";
+import {
+  applyInvoiceLineQtyEdits,
+  invoiceLineEditId,
+} from "@/features/invoicing/utils/invoiceLineQty.util";
 import { PAYMENT_TERM_PRESETS } from "@/features/invoicing/utils/paymentTermDays.util";
 import type { InvoiceDraftSaveSnapshot } from "@/features/invoicing/services/invoiceDraft.service";
 import type { IssuedInvoiceListRow } from "@/features/invoicing/services/invoiceList.service";
@@ -179,6 +183,7 @@ export function InvoicePreviewPanel({
   const [partyEdits, setPartyEdits] = useState<
     Record<string, { consignor: string; consignee: string }>
   >({});
+  const [qtyEdits, setQtyEdits] = useState<Record<string, string>>({});
   const [descriptionEdits, setDescriptionEdits] = useState<Record<string, string>>({});
   const [revising, setRevising] = useState(false);
   const [reasonOpen, setReasonOpen] = useState(false);
@@ -352,7 +357,7 @@ export function InvoicePreviewPanel({
     };
   }, [issuer, workspaceBilling.billing]);
 
-  const draft = useMemo(() => {
+  const baseDraft = useMemo(() => {
     if (externalDraft) return externalDraft;
     if (!billingIssuer || billingTrips.length === 0) return null;
     return buildInvoiceDraftModel({
@@ -376,6 +381,12 @@ export function InvoicePreviewPanel({
     previewDate,
     externalDraft,
   ]);
+
+  // Typed Qty flows into the lines, tax and total the paper, save and issue all use.
+  const draft = useMemo(
+    () => (baseDraft ? applyInvoiceLineQtyEdits(baseDraft, qtyEdits) : null),
+    [baseDraft, qtyEdits],
+  );
 
   useEffect(() => {
     if (!frozen || !externalDraft) return;
@@ -711,16 +722,12 @@ export function InvoicePreviewPanel({
       ? draft?.lines ?? []
       : invoiceLinesForNoteSplit(draft?.lines ?? [], showSplit);
   const documentLineIds = useMemo(
-    () =>
-      sourceLines.map((line, index) =>
-        line.line_type === "freight"
-          ? line.trip_id || line.trip_ref || `freight-${index}`
-          : `${line.line_type}-${index}`,
-      ),
+    () => sourceLines.map((line, index) => invoiceLineEditId(line, index)),
     [sourceLines],
   );
   useEffect(() => {
     setPartyEdits({});
+    setQtyEdits({});
     setDescriptionEdits({});
   }, [documentLineIds.join("|"), draft?.client.client_id, draft?.preview_date]);
   const selectedTripKeySet = useMemo(() => {
@@ -742,8 +749,6 @@ export function InvoicePreviewPanel({
         })
       : { consignor: "", consignee: "" };
     const edited = partyEdits[id];
-    // Qty is read-only on the paper: amounts always come from the saved line,
-    // so the line amounts, subtotal, tax and total stay in agreement.
     const canAdjustTripCnDn =
       !readOnly &&
       !frozen &&
@@ -755,7 +760,8 @@ export function InvoicePreviewPanel({
       detail: freightLineDetail(line, draft?.shipment.trips ?? []),
       consignor: edited?.consignor ?? parties.consignor,
       consignee: edited?.consignee ?? parties.consignee,
-      qty: String(line.qty),
+      // Show the typed text while editing so an empty field can be retyped.
+      qty: qtyEdits[id] ?? String(line.qty),
       rate: money(line.rate),
       amount: money(line.taxable_value),
       actionLabel: canAdjustTripCnDn ? "CN/DN" : undefined,
@@ -853,6 +859,13 @@ export function InvoicePreviewPanel({
       paymentTerms,
       document: {
         lines: linesWithPartyEdits.length > 0 ? linesWithPartyEdits : draft.lines,
+        totals: {
+          subtotal: draft.tax.taxable_base,
+          cgst: draft.tax.cgst_amount,
+          sgst: draft.tax.sgst_amount,
+          igst: draft.tax.igst_amount,
+          totalAmount: reverseCharge ? draft.tax.taxable_base : draft.tax.total_amount,
+        },
         issuer: {
           legal_name: draft.issuer.businessName,
           detail: issuedLock?.issuerLines ?? [],
@@ -1092,6 +1105,13 @@ export function InvoicePreviewPanel({
             ? undefined
             : (lineId, parties) => {
                 setPartyEdits((prev) => ({ ...prev, [lineId]: parties }));
+              }
+        }
+        onLineQtyChange={
+          readOnly || (paperLocked && !revisingIssued)
+            ? undefined
+            : (lineId, qty) => {
+                setQtyEdits((prev) => ({ ...prev, [lineId]: qty }));
               }
         }
         onLineDescriptionChange={

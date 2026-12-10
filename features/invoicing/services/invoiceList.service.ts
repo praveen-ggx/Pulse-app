@@ -141,6 +141,14 @@ export async function saveIssuedInvoiceRevision(args: {
     issuer: unknown;
     client: unknown;
     tax: unknown;
+    /** Totals shown on the paper; saved to the invoice amount columns. */
+    totals?: {
+      subtotal: number;
+      cgst: number;
+      sgst: number;
+      igst: number;
+      totalAmount: number;
+    };
   };
 }): Promise<{ error: Error | null }> {
   const reason = args.reason.trim();
@@ -160,6 +168,11 @@ export async function saveIssuedInvoiceRevision(args: {
     issuer_snapshot?: unknown;
     client_snapshot?: unknown;
     tax_snapshot?: unknown;
+    subtotal?: number;
+    cgst_amount?: number;
+    sgst_amount?: number;
+    igst_amount?: number;
+    total_amount?: number;
   } = {
     notes,
     payment_terms: args.paymentTerms.trim() || null,
@@ -169,6 +182,15 @@ export async function saveIssuedInvoiceRevision(args: {
     patch.issuer_snapshot = args.document.issuer;
     patch.client_snapshot = args.document.client;
     patch.tax_snapshot = args.document.tax;
+    const totals = args.document.totals;
+    if (totals) {
+      // Without these, a changed line would show new line amounts but keep the old total.
+      patch.subtotal = totals.subtotal;
+      patch.cgst_amount = totals.cgst;
+      patch.sgst_amount = totals.sgst;
+      patch.igst_amount = totals.igst;
+      patch.total_amount = totals.totalAmount;
+    }
   }
   const { error } = await supabase()
     .from("invoices")

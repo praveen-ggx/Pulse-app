@@ -44,6 +44,7 @@ export async function saveInvoiceDraft(args: {
   /** Frozen once inserted. Later sequence edits do not update this row. */
   invoiceNumber?: string | null;
   lineItems?: import("@/features/invoicing/services/invoiceDocumentSnapshot.service").InvoiceLineSnapshot[] | null;
+  clientSnapshot?: Record<string, unknown> | null;
 }): Promise<{ error: Error | null; draftId?: string; draftNumber?: string }> {
   try {
     guardInvoiceWrite();
@@ -64,6 +65,7 @@ export async function saveInvoiceDraft(args: {
         financial_year: "DRAFT",
         client_id: args.clientId,
         client_name: args.clientName,
+        ...(args.clientSnapshot ? { client_snapshot: args.clientSnapshot } : {}),
         invoice_date: invoiceDate,
         trip_ids: args.tripIds,
         invoice_source: "trip",
@@ -155,6 +157,7 @@ export async function saveInvoiceDraftOnce(
             ? args.invoiceNumber.trim()
             : undefined,
         lineItems: args.lineItems ?? null,
+        clientSnapshot: args.clientSnapshot ?? undefined,
         invoiceSource: "trip",
       });
       if (updated.error) return { error: updated.error };
@@ -187,6 +190,9 @@ export type InvoiceDraftSaveSnapshot = {
   invoiceDate?: string;
   /** Persisted so Drafts preview still shows lines when live trips are filtered out. */
   lineItems?: import("@/features/invoicing/services/invoiceDocumentSnapshot.service").InvoiceLineSnapshot[];
+  /** Edited Bill to client name and snapshot from the invoice paper. */
+  clientName?: string;
+  clientSnapshot?: Record<string, unknown>;
 };
 
 export async function updateInvoiceDraft(args: {
@@ -207,6 +213,7 @@ export async function updateInvoiceDraft(args: {
   igstAmount?: number;
   totalAmount?: number;
   lineItems?: import("@/features/invoicing/services/invoiceDocumentSnapshot.service").InvoiceLineSnapshot[] | null;
+  clientSnapshot?: Record<string, unknown> | null;
   invoiceSource?: string | null;
 }): Promise<{ error: Error | null }> {
   try {
@@ -229,6 +236,7 @@ export async function updateInvoiceDraft(args: {
     if (args.igstAmount !== undefined) patch.igst_amount = args.igstAmount;
     if (args.totalAmount !== undefined) patch.total_amount = args.totalAmount;
     if (args.lineItems !== undefined) patch.line_items = args.lineItems;
+    if (args.clientSnapshot !== undefined) patch.client_snapshot = args.clientSnapshot;
     if (args.invoiceSource !== undefined) patch.invoice_source = args.invoiceSource;
     if (Object.keys(patch).length === 0) return { error: null };
     const { data, error } = await supabase()

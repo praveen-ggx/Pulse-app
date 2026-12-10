@@ -230,6 +230,8 @@ type Props = {
   logoUrl?: string | null;
   billToName: string;
   billToDetail: string;
+  onBillToNameChange?: (name: string) => void;
+  onBillToDetailChange?: (detail: string) => void;
   lines: PulseInvoiceLine[];
   notes: string;
   onNotes?: (value: string) => void;
@@ -388,6 +390,8 @@ export function PulseInvoiceDocument({
   logoUrl = null,
   billToName,
   billToDetail,
+  onBillToNameChange,
+  onBillToDetailChange,
   lines,
   notes,
   onNotes,
@@ -1359,7 +1363,10 @@ export function PulseInvoiceDocument({
                       <TextInput
                         style={styles.billNameInput}
                         value={billToNameDraft}
-                        onChangeText={setBillToNameDraft}
+                        onChangeText={(next) => {
+                          setBillToNameDraft(next);
+                          onBillToNameChange?.(next);
+                        }}
                         placeholder="Client name"
                         placeholderTextColor={Theme.textMuted}
                         accessibilityLabel="Bill to client name"
@@ -1367,7 +1374,10 @@ export function PulseInvoiceDocument({
                       <TextInput
                         style={styles.billDetailInput}
                         value={billToDetailDraft}
-                        onChangeText={setBillToDetailDraft}
+                        onChangeText={(next) => {
+                          setBillToDetailDraft(next);
+                          onBillToDetailChange?.(next);
+                        }}
                         placeholder="Phone, address, GSTIN"
                         placeholderTextColor={Theme.textMuted}
                         multiline
@@ -1401,7 +1411,10 @@ export function PulseInvoiceDocument({
                   <TextInput
                     style={styles.billNameInput}
                     value={billToNameDraft}
-                    onChangeText={setBillToNameDraft}
+                    onChangeText={(next) => {
+                      setBillToNameDraft(next);
+                      onBillToNameChange?.(next);
+                    }}
                     placeholder="Client name"
                     placeholderTextColor={Theme.textMuted}
                     accessibilityLabel="Bill to client name"
@@ -1409,7 +1422,10 @@ export function PulseInvoiceDocument({
                   <TextInput
                     style={styles.billDetailInput}
                     value={billToDetailDraft}
-                    onChangeText={setBillToDetailDraft}
+                    onChangeText={(next) => {
+                      setBillToDetailDraft(next);
+                      onBillToDetailChange?.(next);
+                    }}
                     placeholder="Phone, address, GSTIN"
                     placeholderTextColor={Theme.textMuted}
                     multiline

@@ -185,6 +185,8 @@ export function InvoicePreviewPanel({
   >({});
   const [qtyEdits, setQtyEdits] = useState<Record<string, string>>({});
   const [descriptionEdits, setDescriptionEdits] = useState<Record<string, string>>({});
+  const [billToNameEdit, setBillToNameEdit] = useState<string | null>(null);
+  const [billToDetailEdit, setBillToDetailEdit] = useState<string | null>(null);
   const [revising, setRevising] = useState(false);
   const [reasonOpen, setReasonOpen] = useState(false);
   const [convertOpen, setConvertOpen] = useState(false);
@@ -542,6 +544,7 @@ export function InvoicePreviewPanel({
       }
       stashManualInvoicePreview({
         ...externalDraft,
+        client: effectiveClient ?? externalDraft.client,
         payment_terms: paymentTerms || externalDraft.payment_terms,
         notes: notes || externalDraft.notes,
         lines:
@@ -570,6 +573,7 @@ export function InvoicePreviewPanel({
     if (draft) {
       stashManualInvoicePreview({
         ...draft,
+        client: effectiveClient ?? draft.client,
         invoice_number_label: invoiceNumberLabel,
         payment_terms: paymentTerms || draft.payment_terms,
         notes: notes || draft.notes,
@@ -626,6 +630,31 @@ export function InvoicePreviewPanel({
     !draft ||
     draft.tax.status === "blocked";
 
+  const effectiveClient = draft
+    ? {
+        ...draft.client,
+        legal_name:
+          billToNameEdit != null && billToNameEdit.trim()
+            ? billToNameEdit.trim()
+            : draft.client.legal_name,
+        display_name:
+          billToNameEdit != null && billToNameEdit.trim()
+            ? billToNameEdit.trim()
+            : draft.client.display_name,
+        billing_address:
+          billToDetailEdit != null ? billToDetailEdit : draft.client.billing_address,
+        ...(billToDetailEdit != null ? { phone: null, gstin: null } : {}),
+      }
+    : null;
+  const savedClientSnapshot = draft
+    ? {
+        legal_name: effectiveClient?.legal_name ?? draft.client.legal_name,
+        gstin: draft.client.gstin,
+        billing_address:
+          billToDetailEdit != null ? billToDetailEdit : draft.client.billing_address,
+      }
+    : undefined;
+
   const handleIssueInvoice = () => {
     if (issueBlocked || !draft) return;
     if (externalDraft && onIssueExternal) {
@@ -646,7 +675,7 @@ export function InvoicePreviewPanel({
       includeFuel,
       fuelRate,
       additionalCharges: invoiceOnlyCharges(additionalCharges),
-      clientName: activeClient ?? undefined,
+      clientName: (billToNameEdit?.trim() || activeClient) ?? undefined,
       calculations: {
         subtotal: draft.tax.taxable_base,
         sgst: draft.tax.sgst_amount,
@@ -666,7 +695,7 @@ export function InvoicePreviewPanel({
             legal_name: workspaceBilling.billing.legalName || draft.issuer.businessName,
             detail: workspaceBilling.issuerLines,
           },
-          client: {
+          client: savedClientSnapshot ?? {
             legal_name: draft.client.legal_name,
             gstin: draft.client.gstin,
             billing_address: draft.client.billing_address,
@@ -700,10 +729,12 @@ export function InvoicePreviewPanel({
       ? externalDraft?.invoice_number_label || draft?.invoice_number_label || "Draft"
       : draft?.invoice_number_label || "Draft");
   const customerLabel =
-    draft?.client.legal_name ||
-    draft?.client.display_name ||
-    activeClient ||
-    "Select a customer…";
+    billToNameEdit != null
+      ? billToNameEdit
+      : draft?.client.legal_name ||
+        draft?.client.display_name ||
+        activeClient ||
+        "Select a customer…";
   const invoiceDateIso = paperDateOverride ?? resolveInvoicePaperDate({
     draftPreviewDate: draft?.preview_date,
     panelPreviewDate: previewDate,
@@ -729,6 +760,8 @@ export function InvoicePreviewPanel({
     setPartyEdits({});
     setQtyEdits({});
     setDescriptionEdits({});
+    setBillToNameEdit(null);
+    setBillToDetailEdit(null);
   }, [documentLineIds.join("|"), draft?.client.client_id, draft?.preview_date]);
   const selectedTripKeySet = useMemo(() => {
     const keys = new Set<string>();
@@ -870,7 +903,7 @@ export function InvoicePreviewPanel({
           legal_name: draft.issuer.businessName,
           detail: issuedLock?.issuerLines ?? [],
         },
-        client: {
+        client: savedClientSnapshot ?? {
           legal_name: draft.client.legal_name,
           gstin: draft.client.gstin,
           billing_address: draft.client.billing_address,
@@ -909,6 +942,8 @@ export function InvoicePreviewPanel({
       totalAmount: reverseCharge ? draft.tax.taxable_base : draft.tax.total_amount,
       tripIds: selectedTrips.map((trip) => trip.internal_id).filter(Boolean),
       lineItems: linesWithPartyEdits.length > 0 ? linesWithPartyEdits : draft.lines,
+      clientName: billToNameEdit?.trim() || undefined,
+      clientSnapshot: savedClientSnapshot,
       // Persist custom edited invoice number (if non-conflicting), or existing DRAFT/ serial.
       invoiceNumber:
         customInvoiceNumber && !invoiceNumberConflict
@@ -920,11 +955,14 @@ export function InvoicePreviewPanel({
             : undefined,
     };
   };
-  const billToDetail = draft
-    ? [draft.client.billing_address, draft.client.gstin ? `GSTIN ${draft.client.gstin}` : "", draft.client.phone]
-        .filter(Boolean)
-        .join("\n")
-    : "";
+  const billToDetail =
+    billToDetailEdit != null
+      ? billToDetailEdit
+      : draft
+        ? [draft.client.billing_address, draft.client.gstin ? `GSTIN ${draft.client.gstin}` : "", draft.client.phone]
+            .filter(Boolean)
+            .join("\n")
+        : "";
 
   const handleDownloadIssuedPdf = () => {
     if (!draft) return;
@@ -1097,6 +1135,12 @@ export function InvoicePreviewPanel({
         onDownload={paperLocked && draft ? handleDownloadIssuedPdf : undefined}
         billToName={customerLabel}
         billToDetail={billToDetail}
+        onBillToNameChange={
+          readOnly || (paperLocked && !revisingIssued) ? undefined : setBillToNameEdit
+        }
+        onBillToDetailChange={
+          readOnly || (paperLocked && !revisingIssued) ? undefined : setBillToDetailEdit
+        }
         lines={documentLines}
         notes={notes}
         onNotes={paperLocked || readOnly ? undefined : setNotes}

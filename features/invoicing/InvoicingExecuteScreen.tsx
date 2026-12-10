@@ -1764,7 +1764,8 @@ export function InvoicingExecuteScreen({
       const saved = await saveInvoiceDraftOnce({
         orgId: invoiceOrgId,
         clientId,
-        clientName: activeClientLabel,
+        clientName: snapshot?.clientName?.trim() || activeClientLabel,
+        clientSnapshot: snapshot?.clientSnapshot ?? null,
         createdBy: user?.uid ?? profile?.uid ?? null,
         activeDraftId,
         ...amounts,

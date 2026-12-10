@@ -155,6 +155,7 @@ export function SuppliersTab({
       list = list.filter(
         (r) =>
           (r.name || "").toLowerCase().includes(q) ||
+          (r.contactPerson || "").toLowerCase().includes(q) ||
           (r.subline || "").toLowerCase().includes(q),
       );
     }
@@ -195,6 +196,15 @@ export function SuppliersTab({
   }
   const hasSuppliers = filteredRows.length > 0;
   if (!hasSuppliers && viewTab !== "analytics") {
+    if (q) {
+      return (
+        <View style={styles.emptySearchWrap}>
+          <Text style={styles.emptySearchText}>
+            No suppliers match "{searchQuery.trim()}"
+          </Text>
+        </View>
+      );
+    }
     return (
       <ScrollView
         contentContainerStyle={[
@@ -685,6 +695,17 @@ const styles = StyleSheet.create({
     alignSelf: "stretch",
     paddingTop: 4,
     paddingBottom: 8,
+  },
+  emptySearchWrap: {
+    paddingVertical: 32,
+    paddingHorizontal: 16,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  emptySearchText: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: Theme.textMuted,
   },
   emptyText: {
     fontSize: 10,

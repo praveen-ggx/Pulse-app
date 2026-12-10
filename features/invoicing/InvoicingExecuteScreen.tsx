@@ -1028,6 +1028,16 @@ export function InvoicingExecuteScreen({
       (sum, line) => sum + (Number(line.taxable_value) || 0),
       0,
     );
+    const draftClientRecord =
+      selectedDraft.client_snapshot &&
+      typeof selectedDraft.client_snapshot === "object" &&
+      !Array.isArray(selectedDraft.client_snapshot)
+        ? (selectedDraft.client_snapshot as Record<string, unknown>)
+        : null;
+    const draftClientName =
+      typeof draftClientRecord?.legal_name === "string" && draftClientRecord.legal_name.trim()
+        ? draftClientRecord.legal_name.trim()
+        : selectedDraft.client_name;
     return buildSavedInvoicePreviewModel({
       issuer,
       invoiceNumber: selectedDraft.invoice_number?.startsWith("DRAFT/")
@@ -1038,11 +1048,14 @@ export function InvoicingExecuteScreen({
       notes: selectedDraft.notes ?? null,
       client: {
         client_id: selectedDraft.client_id,
-        legal_name: selectedDraft.client_name,
-        display_name: selectedDraft.client_name ?? "Client",
-        gstin: null,
+        legal_name: draftClientName,
+        display_name: draftClientName ?? "Client",
+        gstin: typeof draftClientRecord?.gstin === "string" ? draftClientRecord.gstin : null,
         pan: null,
-        billing_address: null,
+        billing_address:
+          typeof draftClientRecord?.billing_address === "string"
+            ? draftClientRecord.billing_address
+            : null,
         state: null,
         email: null,
         contact_person: null,
@@ -1791,7 +1804,8 @@ export function InvoicingExecuteScreen({
               invoice_date: amounts.invoiceDate ?? existing?.invoice_date ?? new Date().toISOString().slice(0, 10),
               due_date: existing?.due_date ?? null,
               client_id: clientId,
-              client_name: activeClientLabel,
+              client_name: snapshot.clientName?.trim() || activeClientLabel,
+              client_snapshot: snapshot.clientSnapshot ?? existing?.client_snapshot ?? null,
               total_amount: snapshot.totalAmount,
               status: "draft" as const,
               trip_ids: tripIds,

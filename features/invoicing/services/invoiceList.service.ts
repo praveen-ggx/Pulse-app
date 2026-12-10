@@ -208,7 +208,7 @@ export async function fetchDraftInvoicesForOrg(
     const { data, error } = await supabase()
       .from("invoices")
       .select(
-        "id, invoice_number, invoice_date, due_date, client_id, client_name, total_amount, status, trip_ids, created_at, updated_at, notes, payment_terms, invoice_source, sales_order_id, line_items, subtotal, gst_rate, cgst_amount, sgst_amount, igst_amount",
+        "id, invoice_number, invoice_date, due_date, client_id, client_name, client_snapshot, total_amount, status, trip_ids, created_at, updated_at, notes, payment_terms, invoice_source, sales_order_id, line_items, subtotal, gst_rate, cgst_amount, sgst_amount, igst_amount",
       )
       .eq("org_id", orgId)
       .eq("status", "draft")
@@ -236,6 +236,7 @@ export async function fetchDraftInvoicesForOrg(
         due_date: str((row as { due_date?: unknown }).due_date) || null,
         client_id: str((row as { client_id?: unknown }).client_id) || null,
         client_name: str((row as { client_name?: unknown }).client_name) || null,
+        client_snapshot: (row as { client_snapshot?: unknown }).client_snapshot ?? null,
         total_amount: total,
         status: "draft",
         trip_ids: tripIds,

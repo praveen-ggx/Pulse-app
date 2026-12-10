@@ -46,7 +46,12 @@ export type InvoiceLineSnapshot = {
   taxable_value: number;
   line_type: InvoiceLineType;
   hsn_sac: string | null;
+  /** Optional HSN (goods) vs SAC (services) label for invoice display. */
+  code_type?: 'HSN' | 'SAC' | null;
   tax_rate: number | null;
+  /** Optional party labels for Tax Invoice columns (JSON line_items). */
+  consignor?: string | null;
+  consignee?: string | null;
 };
 
 /**
@@ -163,6 +168,8 @@ export function buildInvoiceLineSnapshot(input: {
   line_type: InvoiceLineType;
   hsn_sac?: string | null;
   tax_rate?: number | null;
+  consignor?: string | null;
+  consignee?: string | null;
 }): InvoiceLineSnapshot {
   const description = trimOrNull(input.description);
   const unit = trimOrNull(input.unit);
@@ -183,6 +190,8 @@ export function buildInvoiceLineSnapshot(input: {
     line_type: input.line_type,
     hsn_sac: trimOrNull(input.hsn_sac),
     tax_rate: input.tax_rate ?? null,
+    consignor: trimOrNull(input.consignor),
+    consignee: trimOrNull(input.consignee),
   };
 }
 
@@ -202,6 +211,8 @@ export function omitNonInvoiceLineFields(
     'line_type',
     'hsn_sac',
     'tax_rate',
+    'consignor',
+    'consignee',
   ];
   for (const key of allowed) {
     if (key in candidate && !TRACKING_DEBUG_FIELD_KEYS.has(key)) {

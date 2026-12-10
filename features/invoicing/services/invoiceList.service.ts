@@ -130,6 +130,11 @@ export async function fetchIssuedInvoicesForOrg(
   }
 }
 
+/**
+ * Revise an issued invoice. Only the narrative, party and presentation fields are
+ * saved. The amount columns (subtotal, GST, total) are never written here: an issued
+ * invoice's amount is final, and a wrong amount is corrected with a credit note.
+ */
 export async function saveIssuedInvoiceRevision(args: {
   orgId: string;
   invoiceId: string;
@@ -158,7 +163,6 @@ export async function saveIssuedInvoiceRevision(args: {
     payment_terms: string | null;
     line_items?: unknown;
     issuer_snapshot?: unknown;
-    client_snapshot?: unknown;
     tax_snapshot?: unknown;
   } = {
     notes,
@@ -167,7 +171,7 @@ export async function saveIssuedInvoiceRevision(args: {
   if (args.document) {
     patch.line_items = args.document.lines;
     patch.issuer_snapshot = args.document.issuer;
-    patch.client_snapshot = args.document.client;
+    // Bill to (client_snapshot), amounts, invoice number and date stay locked after issue.
     patch.tax_snapshot = args.document.tax;
   }
   const { error } = await supabase()
@@ -186,7 +190,7 @@ export async function fetchDraftInvoicesForOrg(
     const { data, error } = await supabase()
       .from("invoices")
       .select(
-        "id, invoice_number, invoice_date, due_date, client_id, client_name, total_amount, status, trip_ids, created_at, updated_at, notes, payment_terms, invoice_source, sales_order_id, line_items, subtotal, gst_rate, cgst_amount, sgst_amount, igst_amount",
+        "id, invoice_number, invoice_date, due_date, client_id, client_name, client_snapshot, total_amount, status, trip_ids, created_at, updated_at, notes, payment_terms, invoice_source, sales_order_id, line_items, subtotal, gst_rate, cgst_amount, sgst_amount, igst_amount",
       )
       .eq("org_id", orgId)
       .eq("status", "draft")
@@ -214,6 +218,7 @@ export async function fetchDraftInvoicesForOrg(
         due_date: str((row as { due_date?: unknown }).due_date) || null,
         client_id: str((row as { client_id?: unknown }).client_id) || null,
         client_name: str((row as { client_name?: unknown }).client_name) || null,
+        client_snapshot: (row as { client_snapshot?: unknown }).client_snapshot ?? null,
         total_amount: total,
         status: "draft",
         trip_ids: tripIds,

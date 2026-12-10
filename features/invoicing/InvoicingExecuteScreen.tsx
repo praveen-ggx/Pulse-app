@@ -66,6 +66,7 @@ import { buildInvoiceIssuerSnapshot } from "@/features/invoicing/services/invoic
 import {
   buildInvoiceDraftModelFromManualLines,
   formatInvoicePreviewDate,
+  indicativeDueDateFromPreview,
 } from "@/features/invoicing/services/invoicePreviewModel.service";
 import { useInvoiceDraftClientsQuery } from "@/features/invoicing/hooks/useInvoiceDraftClients";
 import {
@@ -88,6 +89,7 @@ import {
   type IssuedInvoiceListRow,
 } from "@/features/invoicing/services/invoiceList.service";
 import { invoiceSourceLabel } from "@/features/invoicing/utils/invoiceSource.util";
+import { issuedInvoicesForClient } from "@/features/invoicing/utils/issuedInvoiceMatch.util";
 import type { InvoiceLineSnapshot } from "@/features/invoicing/services/invoiceDocumentSnapshot.service";
 import { ROUTES } from "@/lib/routes";
 import { WebOverlayPortal } from "@/lib/webOverlayPortal";
@@ -228,6 +230,7 @@ function invoiceTripMatchesSearch(trip: InvoicingTripView, query: string): boole
   const freightLabel = freight.toLocaleString("en-IN");
   const haystack = [
     trip.id,
+    trip.booking_ref,
     trip.date,
     dateLabel,
     trip.lr_number,
@@ -351,9 +354,11 @@ type InvoiceBillingSurface = "pending" | "drafts" | "issued" | "ar" | "receipts"
 function InvoiceBillingSurfaceTabs({
   value,
   onChange,
+  counts,
 }: {
   value: InvoiceBillingSurface;
   onChange: (next: InvoiceBillingSurface) => void;
+  counts?: Partial<Record<"pending" | "drafts" | "issued", number>>;
 }) {
   return (
     <View style={styles.billingTabs} accessibilityRole="tablist">
@@ -365,6 +370,11 @@ function InvoiceBillingSurfaceTabs({
         ] as const
       ).map((tab) => {
         const isActive = value === tab.key;
+        const count = counts?.[tab.key];
+        const label =
+          typeof count === "number" && Number.isFinite(count)
+            ? `${tab.label} (${count})`
+            : tab.label;
         return (
           <Pressable
             key={tab.key}
@@ -372,10 +382,10 @@ function InvoiceBillingSurfaceTabs({
             onPress={() => onChange(tab.key)}
             accessibilityRole="tab"
             accessibilityState={{ selected: isActive }}
-            accessibilityLabel={tab.label}
+            accessibilityLabel={label}
           >
             <Text style={[styles.billingTabLabel, isActive && styles.billingTabLabelActive]}>
-              {tab.label}
+              {label}
             </Text>
             {isActive ? <View style={styles.billingTabUnderline} /> : null}
           </Pressable>
@@ -465,13 +475,15 @@ export function InvoicingExecuteScreen({
     invoiceClientIds,
   );
   const clientPolicies = clientPoliciesQuery.data;
+  // Prefer workspace scope (same as trips). org-only keys miss drafts saved under the workspace.
+  const invoiceOrgId = tripScopeId;
   const {
     data: issuedInvoices = [],
     isRefetching: issuedRefetching,
     refetch: refetchIssued,
-  } = useIssuedInvoicesQuery(orgId);
-  const { data: draftInvoices = [] } = useDraftInvoicesQuery(orgId);
-  const issueMutation = useExecuteInvoiceMutation(orgId);
+  } = useIssuedInvoicesQuery(invoiceOrgId);
+  const { data: draftInvoices = [], refetch: refetchDrafts } = useDraftInvoicesQuery(invoiceOrgId);
+  const issueMutation = useExecuteInvoiceMutation(invoiceOrgId);
   const issueInFlight = useRef(false);
   const issueIdempotencyRef = useRef<string | null>(null);
   const [activeDraftId, setActiveDraftId] = useState<string | null>(null);
@@ -518,6 +530,7 @@ export function InvoicingExecuteScreen({
   const [manualDueDate, setManualDueDate] = useState("");
   const [manualPo, setManualPo] = useState("");
   const [manualTerms, setManualTerms] = useState("Net 30");
+  const [manualRcmInvoice, setManualRcmInvoice] = useState(false);
   const [manualDraftId, setManualDraftId] = useState<string | null>(null);
   const [manualBusy, setManualBusy] = useState<"draft" | "issue" | null>(null);
   const manualIssueKey = useRef(
@@ -532,6 +545,13 @@ export function InvoicingExecuteScreen({
     if (compose === "manual") setComposeMode("manual");
     if (pathname.endsWith("/manual")) setComposeMode("manual");
   }, [createParams.compose, pathname]);
+
+  // Left-pane due date follows invoice date + terms (preview uses the same rule).
+  useEffect(() => {
+    if (composeMode !== "manual") return;
+    const next = indicativeDueDateFromPreview(manualInvoiceDate, manualTerms);
+    if (next) setManualDueDate(next);
+  }, [composeMode, manualInvoiceDate, manualTerms]);
 
   useEffect(() => {
     if (composeMode !== "manual") return;
@@ -552,9 +572,12 @@ export function InvoicingExecuteScreen({
   }, [composeMode, createParams.draft, draftInvoices, manualDraftId]);
 
   useEffect(() => {
-    if (invoiceSurface !== "issued") return;
-    void refetchIssued();
-  }, [invoiceSurface, refetchIssued]);
+    if (invoiceSurface === "issued") {
+      void refetchIssued();
+    } else if (invoiceSurface === "trips") {
+      void refetch();
+    }
+  }, [invoiceSurface, refetch, refetchIssued]);
 
   const softCopyTripIds = useMemo(
     () =>
@@ -633,7 +656,24 @@ export function InvoicingExecuteScreen({
   const [draftRestored, setDraftRestored] = useState(false);
   const [draftSavedAt, setDraftSavedAt] = useState<string | null>(null);
   const [editingClientId, setEditingClientId] = useState<string | null>(null);
+  const previousActiveClientRef = useRef<string | null>(null);
   const queryClient = useQueryClient();
+
+  // Trip search / leftover draft id must not stick when switching any client → client.
+  // First null→client assignment keeps draft-restored search; client→client clears it.
+  useEffect(() => {
+    const previous = previousActiveClientRef.current;
+    previousActiveClientRef.current = activeClient;
+    if (previous == null || previous === activeClient) return;
+    setSearchQuery("");
+    setAppliedSearch("");
+    setStartDate("");
+    setEndDate("");
+    setCompletionFilter("all");
+    setActiveDraftId(null);
+    setHeldInvoiceNumber(null);
+    setComposeMode("trips");
+  }, [activeClient]);
 
   const { width } = useWindowDimensions();
   /** Below this width: stacked mobile wizard (matches POD / preview column split). */
@@ -902,7 +942,7 @@ export function InvoicingExecuteScreen({
       paymentTerms: manualTerms,
       notes: manualPo || null,
       includeGst: true,
-      gstRate: Number.isFinite(gstRate) ? gstRate : 18,
+      gstRate: Number.isFinite(gstRate) ? gstRate : 0,
     });
   }, [
     composeMode,
@@ -925,61 +965,130 @@ export function InvoicingExecuteScreen({
   const draftPreviewTrips = useMemo(() => {
     if (!selectedDraft) return [];
     const wanted = new Set(selectedDraft.trip_ids ?? []);
-    return scopedTrips.filter(
+    if (wanted.size === 0) return [];
+    // Use the full invoicing trip list — Drafts preview must not depend on
+    // client/date filters that hide the reserved trips.
+    const pool = tripsForInvoice.length > 0 ? tripsForInvoice : scopedTrips;
+    return pool.filter(
       (trip) => wanted.has(trip.internal_id) || wanted.has(trip.id),
     );
-  }, [scopedTrips, selectedDraft]);
+  }, [scopedTrips, selectedDraft, tripsForInvoice]);
+
+  const selectedDraftIsManual = useMemo(() => {
+    if (!selectedDraft) return false;
+    if (invoiceSourceLabel(selectedDraft.invoice_source) === "Manual") return true;
+    // Older/partial rows may omit invoice_source but still be line-only manuals.
+    return (
+      (selectedDraft.trip_ids?.length ?? 0) === 0 &&
+      (parseSavedInvoiceLines(selectedDraft.line_items).length > 0 ||
+        Number(selectedDraft.total_amount) > 0)
+    );
+  }, [selectedDraft]);
 
   const draftFallbackModel = useMemo(() => {
-    if (!selectedDraft || !issuer || draftPreviewTrips.length > 0) return null;
-    const saved = parseSavedInvoiceLines(selectedDraft.line_items);
-    const amount = selectedDraft.subtotal ?? selectedDraft.total_amount;
+    if (!selectedDraft || !issuer) return null;
+    // Trip drafts with resolved trips use the live trip preview, not this fallback.
+    if (!selectedDraftIsManual && draftPreviewTrips.length > 0) return null;
+    const saved = parseSavedInvoiceLines(selectedDraft.line_items).filter(
+      (line) =>
+        (Number(line.taxable_value) || 0) > 0 || (Number(line.rate) || 0) > 0,
+    );
+    const amount =
+      Number(selectedDraft.subtotal) ||
+      Number(selectedDraft.total_amount) ||
+      0;
     const lines =
       saved.length > 0
         ? saved
-        : [
-            {
-              trip_id: null,
-              trip_ref: null,
-              description: `Freight · ${selectedDraft.trip_ids?.length ?? 0} trips`,
-              qty: 1,
-              unit: "ea",
-              rate: amount,
-              taxable_value: amount,
-              line_type: "freight" as const,
-              hsn_sac: null,
-              tax_rate: selectedDraft.gst_rate ?? null,
-            },
-          ];
+        : amount > 0
+          ? [
+              {
+                trip_id: null,
+                trip_ref: null,
+                description:
+                  selectedDraftIsManual
+                    ? selectedDraft.client_name
+                      ? `Manual invoice · ${selectedDraft.client_name}`
+                      : "Manual invoice line"
+                    : `Freight · ${selectedDraft.trip_ids?.length ?? 0} trips`,
+                qty: 1,
+                unit: "ea",
+                rate: amount,
+                taxable_value: amount,
+                line_type: (selectedDraftIsManual ? "goods" : "freight") as
+                  | "goods"
+                  | "freight",
+                hsn_sac: null,
+                tax_rate: selectedDraft.gst_rate ?? null,
+              },
+            ]
+          : [];
+    if (lines.length === 0) return null;
+    const lineSum = lines.reduce(
+      (sum, line) => sum + (Number(line.taxable_value) || 0),
+      0,
+    );
+    const draftClientRecord =
+      selectedDraft.client_snapshot &&
+      typeof selectedDraft.client_snapshot === "object" &&
+      !Array.isArray(selectedDraft.client_snapshot)
+        ? (selectedDraft.client_snapshot as Record<string, unknown>)
+        : null;
+    const draftClientName =
+      typeof draftClientRecord?.legal_name === "string" && draftClientRecord.legal_name.trim()
+        ? draftClientRecord.legal_name.trim()
+        : selectedDraft.client_name;
     return buildSavedInvoicePreviewModel({
       issuer,
       invoiceNumber: selectedDraft.invoice_number?.startsWith("DRAFT/")
         ? "Draft"
         : selectedDraft.invoice_number || "Draft",
-      invoiceDate: selectedDraft.invoice_date,
+      invoiceDate: selectedDraft.invoice_date || new Date().toISOString().slice(0, 10),
       paymentTerms: selectedDraft.payment_terms ?? null,
       notes: selectedDraft.notes ?? null,
       client: {
         client_id: selectedDraft.client_id,
-        legal_name: selectedDraft.client_name,
-        display_name: selectedDraft.client_name ?? "Client",
-        gstin: null,
+        legal_name: draftClientName,
+        display_name: draftClientName ?? "Client",
+        gstin: typeof draftClientRecord?.gstin === "string" ? draftClientRecord.gstin : null,
         pan: null,
-        billing_address: null,
+        billing_address:
+          typeof draftClientRecord?.billing_address === "string"
+            ? draftClientRecord.billing_address
+            : null,
         state: null,
         email: null,
         contact_person: null,
         phone: null,
       },
       lines,
-      subtotal: amount,
+      subtotal: amount || lineSum,
       gstRate: selectedDraft.gst_rate ?? 0,
       cgstAmount: selectedDraft.cgst_amount ?? 0,
       sgstAmount: selectedDraft.sgst_amount ?? 0,
       igstAmount: selectedDraft.igst_amount ?? 0,
-      totalAmount: selectedDraft.total_amount,
+      totalAmount: selectedDraft.total_amount || amount || lineSum,
+      documentKind: "draft",
     });
-  }, [draftPreviewTrips.length, issuer, selectedDraft]);
+  }, [draftPreviewTrips.length, issuer, selectedDraft, selectedDraftIsManual]);
+
+  const draftsManualExternalDraft = useMemo(() => {
+    if (!selectedDraft || !selectedDraftIsManual) return null;
+    if (
+      manualDraftId === selectedDraft.id &&
+      manualDraftModel &&
+      manualDraftModel.lines.length > 0
+    ) {
+      return manualDraftModel;
+    }
+    return draftFallbackModel;
+  }, [
+    draftFallbackModel,
+    manualDraftId,
+    manualDraftModel,
+    selectedDraft,
+    selectedDraftIsManual,
+  ]);
 
   const issuedPresentation = useMemo(
     () =>
@@ -1071,26 +1180,34 @@ export function InvoicingExecuteScreen({
 
   const persistManualInvoice = useCallback(
     async (mode: "draft" | "issue", options?: { openDrafts?: boolean; invoiceNumber?: string }) => {
-      if (!orgId || !selectedClientId || !manualClientName || !manualDraftModel || !activeWorkspace) {
-        Alert.alert("Manual Invoice", "Select a client and add valid lines.");
+      if (
+        !invoiceOrgId ||
+        !selectedClientId ||
+        !manualClientName ||
+        !manualDraftModel ||
+        !activeWorkspace
+      ) {
+        showAppAlert("Manual Invoice", "Select a client and add valid lines.");
         return;
       }
       if (manualBuiltLines.length === 0) {
-        Alert.alert("Manual Invoice", "Add at least one line with quantity and rate.");
+        showAppAlert("Manual Invoice", "Add at least one line with quantity and rate.");
         return;
       }
       if (mode === "issue") {
         const hsnBlock = invoiceHsnIssueBlock(manualBuiltLines);
         if (hsnBlock) {
-          Alert.alert("Manual Invoice", hsnBlock);
+          showAppAlert("Manual Invoice", hsnBlock);
           return;
         }
       }
       if (manualBusy) return;
       setManualBusy(mode);
       try {
+        const draftNumberHint =
+          options?.invoiceNumber?.startsWith("DRAFT/") ? options.invoiceNumber : undefined;
         const shared = {
-          orgId,
+          orgId: invoiceOrgId,
           clientId: selectedClientId,
           clientName: manualClientName,
           subtotal: manualDraftModel.tax.taxable_base,
@@ -1115,15 +1232,65 @@ export function InvoicingExecuteScreen({
           lineItems: manualBuiltLines,
           taxSnapshot: manualDraftModel.tax.snapshot,
           draftId: manualDraftId,
-          invoiceNumber: options?.invoiceNumber,
+          invoiceNumber: draftNumberHint,
           invoiceDate: manualInvoiceDate,
         };
         if (mode === "draft") {
           const res = await saveManualInvoiceDraft(shared);
           if (res.error) throw res.error;
-          setManualDraftId(res.draftId ?? manualDraftId);
-          if (options?.openDrafts) setInvoiceSurface("drafts");
-          Alert.alert("Manual Invoice", "Draft saved.");
+          const nextDraftId = res.draftId ?? manualDraftId;
+          if (!nextDraftId) {
+            throw new Error("Draft was not created. Try Save as draft again.");
+          }
+          setManualDraftId(nextDraftId);
+          setActiveDraftId(nextDraftId);
+          queryClient.setQueryData(
+            queryKeys.invoicing.drafts(invoiceOrgId),
+            (prev: typeof draftInvoices | undefined) => {
+              const list = Array.isArray(prev) ? prev : [];
+              const existing = list.find((row) => row.id === nextDraftId);
+              const row = {
+                id: nextDraftId,
+                invoice_number: res.draftNumber ?? existing?.invoice_number ?? "Draft",
+                invoice_date: manualInvoiceDate || existing?.invoice_date || null,
+                due_date: existing?.due_date ?? null,
+                client_id: selectedClientId,
+                client_name: manualClientName,
+                total_amount: manualDraftModel.tax.total_amount,
+                status: "draft" as const,
+                trip_ids: [] as string[],
+                created_at: existing?.created_at ?? new Date().toISOString(),
+                updated_at: new Date().toISOString(),
+                notes: manualPo || null,
+                payment_terms: manualTerms,
+                invoice_source: "manual",
+                sales_order_id: null,
+                sales_order_number: null,
+                line_items: manualBuiltLines,
+                subtotal: manualDraftModel.tax.taxable_base,
+                gst_rate: manualDraftModel.tax.gst_rate,
+                cgst_amount: manualDraftModel.tax.cgst_amount,
+                sgst_amount: manualDraftModel.tax.sgst_amount,
+                igst_amount: manualDraftModel.tax.igst_amount,
+              };
+              if (existing) {
+                return list.map((item) => (item.id === nextDraftId ? { ...item, ...row } : item));
+              }
+              return [row, ...list];
+            },
+          );
+          await queryClient.invalidateQueries({
+            queryKey: queryKeys.invoicing.drafts(invoiceOrgId),
+          });
+          await refetchDrafts();
+          if (options?.openDrafts) {
+            setFinanceBook("book");
+            setInvoiceSurface("drafts");
+            setComposeMode("manual");
+          }
+          showAppAlert("Draft saved", "Open it from Drafts to issue when ready.", {
+            tone: "success",
+          });
         } else {
           const res = await issueManualInvoice({
             ...shared,
@@ -1132,15 +1299,15 @@ export function InvoicingExecuteScreen({
           if (res.error) throw res.error;
           setComposeMode("trips");
           setInvoiceSurface("issued");
+          await queryClient.invalidateQueries({
+            queryKey: queryKeys.invoicing.issued(invoiceOrgId),
+          });
+          await queryClient.invalidateQueries({
+            queryKey: queryKeys.invoicing.drafts(invoiceOrgId),
+          });
         }
-        void queryClient.invalidateQueries({
-          queryKey: queryKeys.invoicing.drafts(orgId),
-        });
-        void queryClient.invalidateQueries({
-          queryKey: queryKeys.invoicing.issued(orgId),
-        });
       } catch (e) {
-        Alert.alert(
+        showAppAlert(
           "Manual Invoice",
           e instanceof Error ? e.message : String(e),
         );
@@ -1150,6 +1317,7 @@ export function InvoicingExecuteScreen({
     },
     [
       activeWorkspace,
+      invoiceOrgId,
       manualBuiltLines,
       manualBusy,
       manualClientName,
@@ -1158,9 +1326,9 @@ export function InvoicingExecuteScreen({
       manualInvoiceDate,
       manualPo,
       manualTerms,
-      orgId,
       profile?.uid,
       queryClient,
+      refetchDrafts,
       selectedClientId,
       user?.uid,
     ],
@@ -1208,6 +1376,24 @@ export function InvoicingExecuteScreen({
     }
     return { unbilled, invoiced, completed: 0, podPending: 0, draft: 0 };
   }, [clientPicture, clientTripsBase]);
+
+  const bookTabCounts = useMemo(() => {
+    const partner = {
+      clientId: selectedClientId,
+      clientName: activeClientLabel,
+    };
+    return {
+      pending: clientTripsBase.length,
+      drafts: issuedInvoicesForClient(draftInvoices, partner).length,
+      issued: issuedInvoicesForClient(issuedInvoices, partner).length,
+    };
+  }, [
+    activeClientLabel,
+    clientTripsBase.length,
+    draftInvoices,
+    issuedInvoices,
+    selectedClientId,
+  ]);
   const activeDraftTripIds = useMemo(
     () => new Set((selectedDraft?.trip_ids ?? []).filter((id) => id.length > 0)),
     [selectedDraft],
@@ -1285,6 +1471,14 @@ export function InvoicingExecuteScreen({
         0,
       ),
     [isTripInvoiceable, selectedTrips],
+  );
+  const poolInvoiceableFreight = useMemo(
+    () =>
+      invoiceableTrips.reduce(
+        (sum, trip) => sum + (Number(trip.amount) || 0),
+        0,
+      ),
+    [invoiceableTrips],
   );
 
   useEffect(() => {
@@ -1530,7 +1724,7 @@ export function InvoicingExecuteScreen({
         showAppAlert("Save draft", buildBlockedReason);
         return;
       }
-      if (!orgId) {
+      if (!invoiceOrgId) {
         showAppAlert("Save draft", "Open a workspace before saving a draft.");
         return;
       }
@@ -1556,7 +1750,12 @@ export function InvoicingExecuteScreen({
         totalAmount: snapshot.totalAmount,
         notes: snapshot.notes,
         paymentTerms: snapshot.paymentTerms,
-        invoiceNumber: snapshot.invoiceNumber,
+        invoiceNumber:
+          snapshot.invoiceNumber && !/^draft$/i.test(snapshot.invoiceNumber.trim())
+            ? snapshot.invoiceNumber.trim()
+            : undefined,
+        lineItems: snapshot.lineItems ?? null,
+        invoiceDate: snapshot.invoiceDate ?? undefined,
       };
       const issued = alreadyInvoicedGuidance({
         tripIds,
@@ -1575,9 +1774,10 @@ export function InvoicingExecuteScreen({
         return;
       }
       const saved = await saveInvoiceDraftOnce({
-        orgId,
+        orgId: invoiceOrgId,
         clientId,
-        clientName: activeClientLabel,
+        clientName: snapshot?.clientName?.trim() || activeClientLabel,
+        clientSnapshot: snapshot?.clientSnapshot ?? null,
         createdBy: user?.uid ?? profile?.uid ?? null,
         activeDraftId,
         ...amounts,
@@ -1586,22 +1786,67 @@ export function InvoicingExecuteScreen({
         showAppAlert("Save draft", saved.error.message);
         return;
       }
-      setActiveDraftId(saved.draftId ?? null);
+      const nextDraftId = saved.draftId ?? null;
+      setActiveDraftId(nextDraftId);
       if (saved.draftNumber && !saved.draftNumber.startsWith("DRAFT/")) {
         setHeldInvoiceNumber(saved.draftNumber);
       }
-      if (options?.openDrafts) setInvoiceSurface("drafts");
-      void queryClient.invalidateQueries({ queryKey: queryKeys.invoicing.drafts(orgId) });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.invoicing.trips(orgId) });
+      if (nextDraftId) {
+        queryClient.setQueryData(
+          queryKeys.invoicing.drafts(invoiceOrgId),
+          (prev: typeof draftInvoices | undefined) => {
+            const list = Array.isArray(prev) ? prev : [];
+            const existing = list.find((row) => row.id === nextDraftId);
+            const row = {
+              id: nextDraftId,
+              invoice_number: saved.draftNumber ?? existing?.invoice_number ?? "Draft",
+              invoice_date: amounts.invoiceDate ?? existing?.invoice_date ?? new Date().toISOString().slice(0, 10),
+              due_date: existing?.due_date ?? null,
+              client_id: clientId,
+              client_name: snapshot.clientName?.trim() || activeClientLabel,
+              client_snapshot: snapshot.clientSnapshot ?? existing?.client_snapshot ?? null,
+              total_amount: snapshot.totalAmount,
+              status: "draft" as const,
+              trip_ids: tripIds,
+              created_at: existing?.created_at ?? new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+              notes: snapshot.notes ?? null,
+              payment_terms: snapshot.paymentTerms ?? null,
+              invoice_source: existing?.invoice_source ?? "trip",
+              sales_order_id: existing?.sales_order_id ?? null,
+              sales_order_number: existing?.sales_order_number ?? null,
+              line_items: snapshot.lineItems ?? existing?.line_items ?? null,
+              subtotal: snapshot.subtotal,
+              gst_rate: snapshot.gstRate,
+              cgst_amount: snapshot.cgst,
+              sgst_amount: snapshot.sgst,
+              igst_amount: snapshot.igst,
+            };
+            if (existing) {
+              return list.map((item) => (item.id === nextDraftId ? { ...item, ...row } : item));
+            }
+            return [row, ...list];
+          },
+        );
+      }
+      await queryClient.invalidateQueries({ queryKey: queryKeys.invoicing.drafts(invoiceOrgId) });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.invoicing.trips(invoiceOrgId) });
+      await refetchDrafts();
+      if (options?.openDrafts) {
+        setComposeMode("trips");
+        setFinanceBook("book");
+        setInvoiceSurface("drafts");
+      }
       showAppAlert(
         saved.reused ? "Draft already exists" : "Draft saved",
         saved.reused
           ? saved.draftNumber
-            ? `These trips stay on ${saved.draftNumber}. That draft was updated.`
-            : "These trips are already on a draft. That draft was updated."
+            ? `These trips stay on ${saved.draftNumber}. Open Drafts to issue.`
+            : "These trips are already on a draft. That draft was updated — open Drafts to issue."
           : saved.draftNumber
-            ? `${saved.draftNumber} is saved for ${activeClientLabel || "this client"}.`
-            : "The draft is saved.",
+            ? `${saved.draftNumber} is saved for ${activeClientLabel || "this client"}. Open it from Drafts to issue.`
+            : "The draft is saved. Open Drafts to issue.",
+        { tone: "success" },
       );
     },
     [
@@ -1610,16 +1855,27 @@ export function InvoicingExecuteScreen({
       activeDraftId,
       buildBlockedReason,
       handleCreateInvoice,
+      invoiceOrgId,
       issuedInvoices,
-      orgId,
       tripsById,
       profile?.uid,
       queryClient,
+      refetchDrafts,
       user?.uid,
     ],
   );
 
   const selectClient = (clientKey: string) => {
+    if (clientKey !== activeClient) {
+      setSearchQuery("");
+      setAppliedSearch("");
+      setStartDate("");
+      setEndDate("");
+      setCompletionFilter("all");
+      setActiveDraftId(null);
+      setHeldInvoiceNumber(null);
+      setComposeMode("trips");
+    }
     setActiveClient(clientKey);
     setSelectedTripIds([]);
     setCreationStage("select");
@@ -1650,12 +1906,12 @@ export function InvoicingExecuteScreen({
       if (issueInFlight.current || issueMutation.isPending) return;
       const blocked = invoiceBuildBlockedReason(podRequired);
       if (blocked) {
-        Alert.alert("Issue invoice", blocked);
+        showAppAlert("Issue invoice", blocked);
         return;
       }
       const pendingReason = selectedInvoiceIssueBlockedReason;
       if (pendingReason) {
-        Alert.alert("Issue invoice", pendingReason);
+        showAppAlert("Issue invoice", pendingReason);
         return;
       }
       const internalIds = args.internalIds.filter(Boolean);
@@ -1677,7 +1933,7 @@ export function InvoicingExecuteScreen({
       });
       if (blocked) {
         const trip = tripsById.get(blocked);
-        Alert.alert(
+        showAppAlert(
           "Issue invoice",
           trip
             ? tripInvoiceBlockedHint(trip)
@@ -1690,7 +1946,7 @@ export function InvoicingExecuteScreen({
         return trip != null && !tripIsDeliveredStatus(trip.tripStatus);
       });
       if (open.length > 0) {
-        Alert.alert("Issue invoice", INVOICE_TRIP_NOT_COMPLETED);
+        showAppAlert("Issue invoice", INVOICE_TRIP_NOT_COMPLETED);
         return;
       }
       issueInFlight.current = true;
@@ -1698,20 +1954,36 @@ export function InvoicingExecuteScreen({
         activeClient && !activeClient.startsWith("name:") ? activeClient : null;
       if (!clientId) {
         issueInFlight.current = false;
-        Alert.alert("Issue invoice", "Select a saved client before issuing.");
+        showAppAlert("Issue invoice", "Select a saved client before issuing.");
         return;
       }
       if (activeClientPolicy == null) {
         issueInFlight.current = false;
-        Alert.alert("Issue invoice", INVOICE_POD_POLICY_UNCONFIGURED);
+        showAppAlert("Issue invoice", INVOICE_POD_POLICY_UNCONFIGURED);
         return;
       }
+      // Only pass a draft id that actually holds these trips. A leftover Manual
+      // draft selection (or null) makes the RPC treat the trip draft as
+      // "already invoiced" and the issue silently fails on web.
       const draftsCoveringTrips = draftInvoices.filter((draft) =>
-        internalIds.some((id) => draft.trip_ids.includes(id)),
+        internalIds.some((id) => (draft.trip_ids ?? []).includes(id)),
       );
-      const draftToIssue =
-        activeDraftId ??
-        (draftsCoveringTrips.length === 1 ? draftsCoveringTrips[0].id : null);
+      const activeCoversSelection =
+        Boolean(activeDraftId) &&
+        draftsCoveringTrips.some((draft) => draft.id === activeDraftId);
+      let draftToIssue: string | null = null;
+      if (activeCoversSelection && activeDraftId) {
+        draftToIssue = activeDraftId;
+      } else if (draftsCoveringTrips.length === 1) {
+        draftToIssue = draftsCoveringTrips[0]?.id ?? null;
+      } else if (draftsCoveringTrips.length > 1) {
+        issueInFlight.current = false;
+        showAppAlert(
+          "Issue invoice",
+          "These trips sit on more than one draft. Open the matching draft from Drafts and issue from there.",
+        );
+        return;
+      }
       const issued = alreadyInvoicedGuidance({
         tripIds: internalIds,
         invoices: issuedInvoices.map((invoice) => ({
@@ -1726,7 +1998,7 @@ export function InvoicingExecuteScreen({
       });
       if (issued) {
         issueInFlight.current = false;
-        Alert.alert("Already invoiced", issued);
+        showAppAlert("Already invoiced", issued);
         return;
       }
       if (!issueIdempotencyRef.current) {
@@ -1741,6 +2013,7 @@ export function InvoicingExecuteScreen({
             draftId: draftToIssue ?? undefined,
             idempotencyKey: issueIdempotencyRef.current,
           },
+          requirePod: podRequired,
         },
         {
           onSuccess: (result) => {
@@ -1753,8 +2026,17 @@ export function InvoicingExecuteScreen({
             setPendingIssue(null);
             setSelectedTripIds([]);
             setActiveDraftId(null);
+            setManualDraftId(null);
             issueIdempotencyRef.current = null;
             setInvoiceSurface("issued");
+            setFinanceBook("book");
+            showAppAlert(
+              "Invoice issued",
+              invoiceNumber
+                ? `${invoiceNumber} is on Issued.`
+                : "The invoice is on Issued.",
+              { tone: "success" },
+            );
             void refetchIssued().then((refreshed) => {
               const next = refreshed.data?.find(
                 (invoice) => invoice.invoice_number === invoiceNumber,
@@ -1776,7 +2058,7 @@ export function InvoicingExecuteScreen({
           onError: (err) => {
             const message =
               err instanceof Error ? err.message : "Could not issue invoice.";
-            Alert.alert("Could not issue invoice", message);
+            showAppAlert("Could not issue invoice", message);
           },
           onSettled: () => {
             issueInFlight.current = false;
@@ -1793,6 +2075,7 @@ export function InvoicingExecuteScreen({
       isTripInvoiceable,
       issueMutation,
       pendingIssue,
+      podRequired,
       tripInvoiceBlockedHint,
       tripsById,
       mode,
@@ -1919,15 +2202,80 @@ export function InvoicingExecuteScreen({
       ? "No trips in the current view."
       : null;
 
+  const hydrateManualDraftLines = useCallback(
+    (draft: (typeof draftInvoices)[number]) => {
+      const parsed = parseSavedInvoiceLines(draft.line_items).filter(
+        (line) =>
+          (Number(line.taxable_value) || 0) > 0 || (Number(line.rate) || 0) > 0,
+      );
+      const amount = Number(draft.subtotal) || Number(draft.total_amount) || 0;
+      const lines =
+        parsed.length > 0
+          ? parsed
+          : amount > 0
+            ? [
+                {
+                  trip_id: null,
+                  trip_ref: null,
+                  description: draft.client_name
+                    ? `Manual invoice · ${draft.client_name}`
+                    : "Manual invoice line",
+                  qty: 1,
+                  unit: "ea",
+                  rate: amount,
+                  taxable_value: amount,
+                  line_type: "goods" as const,
+                  hsn_sac: null,
+                  tax_rate: draft.gst_rate ?? null,
+                },
+              ]
+            : [];
+      if (lines.length > 0) {
+        setManualLines(manualLinesFromSavedItems(lines));
+        setManualBuiltLines(lines);
+      }
+      return lines;
+    },
+    [],
+  );
+
   const previewDraft = useCallback(
     (draft: (typeof draftInvoices)[number]) => {
       setActiveDraftId(draft.id);
       setInspectedIssuedInvoice(null);
-      setComposeMode("trips");
       if (draft.client_id) setActiveClient(draft.client_id);
-      setSelectedTripIds([]);
+      const isManual =
+        invoiceSourceLabel(draft.invoice_source) === "Manual" ||
+        ((draft.trip_ids?.length ?? 0) === 0 &&
+          (parseSavedInvoiceLines(draft.line_items).length > 0 ||
+            Number(draft.total_amount) > 0));
+      if (isManual) {
+        setComposeMode("manual");
+        setManualDraftId(draft.id);
+        hydratedManualDraftId.current = draft.id;
+        const savedDate = manualInvoiceDateFromSaved(draft.invoice_date);
+        if (savedDate) setManualInvoiceDate(savedDate);
+        hydrateManualDraftLines(draft);
+        if (draft.payment_terms) setManualTerms(draft.payment_terms);
+        setSelectedTripIds([]);
+        return;
+      }
+      setComposeMode("trips");
+      const displayIds = (draft.trip_ids ?? [])
+        .map((id) => {
+          const hit =
+            tripsForInvoice.find(
+              (trip) => trip.internal_id === id || trip.id === id,
+            ) ??
+            scopedTrips.find(
+              (trip) => trip.internal_id === id || trip.id === id,
+            );
+          return hit?.id;
+        })
+        .filter((id): id is string => Boolean(id));
+      setSelectedTripIds(displayIds);
     },
-    [],
+    [hydrateManualDraftLines, scopedTrips, tripsForInvoice],
   );
 
   const resumeDraft = useCallback(
@@ -1937,16 +2285,13 @@ export function InvoicingExecuteScreen({
       if (draft.client_id) setActiveClient(draft.client_id);
       const source = invoiceSourceLabel(draft.invoice_source);
       if (source === "Manual") {
-        const parsed = parseSavedInvoiceLines(draft.line_items);
         setComposeMode("manual");
         setManualDraftId(draft.id);
         const savedDate = manualInvoiceDateFromSaved(draft.invoice_date);
         if (savedDate) setManualInvoiceDate(savedDate);
         hydratedManualDraftId.current = draft.id;
-        if (parsed.length > 0) {
-          setManualLines(manualLinesFromSavedItems(parsed));
-          setManualBuiltLines(parsed);
-        }
+        hydrateManualDraftLines(draft);
+        if (draft.payment_terms) setManualTerms(draft.payment_terms);
         setInvoiceSurface("pending");
         setStep(1);
         setCreationStage("select");
@@ -1966,9 +2311,13 @@ export function InvoicingExecuteScreen({
       setComposeMode("trips");
       const displayIds = (draft.trip_ids ?? [])
         .map((id) => {
-          const hit = scopedTrips.find(
-            (trip) => trip.internal_id === id || trip.id === id,
-          );
+          const hit =
+            tripsForInvoice.find(
+              (trip) => trip.internal_id === id || trip.id === id,
+            ) ??
+            scopedTrips.find(
+              (trip) => trip.internal_id === id || trip.id === id,
+            );
           return hit?.id;
         })
         .filter((id): id is string => Boolean(id));
@@ -1992,7 +2341,7 @@ export function InvoicingExecuteScreen({
         `${ROUTES.INVOICING_EXECUTE_CREATE}?${qs.toString()}` as never,
       );
     },
-    [router, scopedTrips],
+    [hydrateManualDraftLines, router, scopedTrips, tripsForInvoice],
   );
 
   const cancelDraft = useCallback(
@@ -2269,18 +2618,27 @@ export function InvoicingExecuteScreen({
   );
 
   if (mode === "create") {
+    const backToPendingBilling = () => {
+      router.replace(ROUTES.INVOICING_EXECUTE as never);
+    };
     return (
       <View
         style={[
           styles.root,
           styles.createPageRoot,
-          !inProductShell && { paddingTop: insets.top },
+          // Same top reserve as browse mode — without this, the desktop shell
+          // top nav covers "← Pending Billing" and the draft looks stuck.
+          inProductShell && layout.isDesktopWeb
+            ? { paddingTop: Layout.desktopTopNavOffset }
+            : !inProductShell
+              ? { paddingTop: insets.top }
+              : null,
         ]}
       >
         <View style={styles.createPageHeader}>
           <Pressable
             style={styles.createBackBtn}
-            onPress={() => router.replace(ROUTES.INVOICING_EXECUTE as never)}
+            onPress={backToPendingBilling}
             accessibilityRole="button"
             accessibilityLabel="Back to pending billing"
             hitSlop={Layout.touchTargetHitSlop}
@@ -2307,7 +2665,7 @@ export function InvoicingExecuteScreen({
             </Text>
             <Pressable
               style={styles.createEmptyBtn}
-              onPress={() => router.replace(ROUTES.INVOICING_EXECUTE as never)}
+              onPress={backToPendingBilling}
               accessibilityRole="button"
               accessibilityLabel="Back to pending billing"
             >
@@ -2322,6 +2680,7 @@ export function InvoicingExecuteScreen({
               }
             >
               <InvoicePreviewPanel
+                onClose={backToPendingBilling}
                 onPreview={handlePreview}
                 onIssue={handleIssueInvoice}
                 convertFirst
@@ -2556,9 +2915,19 @@ export function InvoicingExecuteScreen({
                 }
               />
               <FinanceBookNav value={financeBook} onChange={setFinanceBook} />
+              <View style={financeInvoiceWorkspaceStyles.stageBody}>
+              <View
+                style={[
+                  financeInvoiceWorkspaceStyles.workPane,
+                  (financeBook !== "book" || !previewOpen) &&
+                    financeInvoiceWorkspaceStyles.workPaneSolo,
+                ]}
+              >
+              {/* Tabs stay in the work pane so the preview column starts on this same row. */}
               {financeBook === "book" ? (
               <FinanceInvoiceWorkspaceTabs
                 value={invoiceSurface}
+                counts={bookTabCounts}
                 onChange={(next) => {
                   setInvoiceSurface(next);
                   if (next !== "pending") setComposeMode("trips");
@@ -2566,8 +2935,6 @@ export function InvoicingExecuteScreen({
                 }}
               />
               ) : null}
-              <View style={financeInvoiceWorkspaceStyles.stageBody}>
-              <View style={financeInvoiceWorkspaceStyles.workPane}>
               {financeBook === "receivables" ? (
                 <InvoiceArPanel
                   orgId={orgId}
@@ -2679,6 +3046,8 @@ export function InvoicingExecuteScreen({
                   onPaymentTerms={setManualTerms}
                   onLines={setManualLines}
                   onLinesBuilt={setManualBuiltLines}
+                  rcmInvoice={manualRcmInvoice}
+                  onRcmInvoice={setManualRcmInvoice}
                 />
               ) : (
                 <View style={styles.tripSelectPane}>
@@ -2688,6 +3057,8 @@ export function InvoicingExecuteScreen({
                   eligibleCount={selectionSummary.invoiceableCount}
                   blockedCount={selectionSummary.blockedCount}
                   freight={invoiceableFreight}
+                  poolEligibleCount={invoiceableTrips.length}
+                  poolFreight={poolInvoiceableFreight}
                   policyLabel={activePolicyLabel}
                   canLeaveSelect={selectionSummary.invoiceableCount > 0}
                 />
@@ -2779,6 +3150,47 @@ export function InvoicingExecuteScreen({
             >
               {invoiceSurface === "drafts" ? (
                 selectedDraft ? (
+                  selectedDraftIsManual ? (
+                  <InvoicePreviewPanel
+                    insights={invoiceInsights}
+                    onPreview={handlePreview}
+                    isFinalizing={false}
+                    isIssuing={manualBusy === "issue"}
+                    activeClient={selectedDraft.client_name ?? activeClientLabel}
+                    clientId={selectedDraft.client_id}
+                    selectedTrips={[]}
+                    isStandalone
+                    density="compact"
+                    issuer={issuer}
+                    workspaceOrgId={workspaceId}
+                    externalDraft={draftsManualExternalDraft}
+                    invoiceBuildBlockedReason={null}
+                    invoiceIssueBlockedReason={
+                      (draftsManualExternalDraft?.tax.gst_rate ??
+                        selectedDraft.gst_rate ??
+                        0) > 0
+                        ? invoiceHsnIssueBlock(
+                            draftsManualExternalDraft?.lines ??
+                              parseSavedInvoiceLines(selectedDraft.line_items),
+                          )
+                        : null
+                    }
+                    onSaveDraft={() => {
+                      void persistManualInvoice("draft");
+                    }}
+                    saveDraftLabel="Save as draft"
+                    convertFirst={false}
+                    onIssueExternal={() => {
+                      void persistManualInvoice("issue");
+                    }}
+                    assignedInvoiceNumber={
+                      selectedDraft.invoice_number &&
+                      !selectedDraft.invoice_number.startsWith("DRAFT/")
+                        ? selectedDraft.invoice_number
+                        : heldInvoiceNumber
+                    }
+                  />
+                  ) : (
                   <InvoicePreviewPanel
                     insights={invoiceInsights}
                     onPreview={handlePreview}
@@ -2808,6 +3220,7 @@ export function InvoicingExecuteScreen({
                     }
                     invoiceIssueBlockedReason={selectedInvoiceIssueBlockedReason}
                   />
+                  )
                 ) : (
                   <FinanceInvoicePreviewEmpty
                     title="Select a draft"
@@ -2827,22 +3240,22 @@ export function InvoicingExecuteScreen({
                   density="compact"
                   issuer={issuer}
                   workspaceOrgId={workspaceId}
-                  invoiceBuildBlockedReason={
-                    invoiceHsnIssueBlock(manualBuiltLines)
-                  }
+                  invoiceBuildBlockedReason={null}
                   invoiceIssueBlockedReason={invoiceHsnIssueBlock(manualBuiltLines)}
-                  onSaveDraft={(snapshot) => {
-                    void persistManualInvoice("draft", { invoiceNumber: snapshot?.invoiceNumber });
-                  }}
-                  onConvertToInvoice={(snapshot) => {
-                    void persistManualInvoice("draft", {
-                      openDrafts: true,
-                      invoiceNumber: snapshot?.invoiceNumber,
-                    });
+                  onSaveDraft={() => {
+                    void persistManualInvoice("draft");
                   }}
                   saveDraftLabel="Save as draft"
                   convertFirst
+                  convertIssues
                   externalDraft={manualDraftModel}
+                  onPaymentTermsChange={setManualTerms}
+                  onInvoiceDateChange={setManualInvoiceDate}
+                  preferReverseCharge={manualRcmInvoice}
+                  onPreferReverseChargeChange={setManualRcmInvoice}
+                  onConvertToInvoice={() => {
+                    void persistManualInvoice("issue");
+                  }}
                   onIssueExternal={() => {
                     void persistManualInvoice("issue");
                   }}
@@ -2938,6 +3351,7 @@ export function InvoicingExecuteScreen({
           {financeBook === "book" ? (
           <InvoiceBillingSurfaceTabs
             value={invoiceSurface}
+            counts={bookTabCounts}
             onChange={(next) => {
               setInvoiceSurface(next);
               if (next !== "pending") setComposeMode("trips");
@@ -3228,6 +3642,8 @@ export function InvoicingExecuteScreen({
                   onPaymentTerms={setManualTerms}
                   onLines={setManualLines}
                   onLinesBuilt={setManualBuiltLines}
+                  rcmInvoice={manualRcmInvoice}
+                  onRcmInvoice={setManualRcmInvoice}
                 />
                 <View style={{ flex: 1, minHeight: 360 }}>
                   <Suspense fallback={<CenteredLoadingView message="Opening invoice..." />}>
@@ -3243,20 +3659,22 @@ export function InvoicingExecuteScreen({
                       density="compact"
                       issuer={issuer}
                       workspaceOrgId={workspaceId}
-                      invoiceBuildBlockedReason={invoiceHsnIssueBlock(manualBuiltLines)}
+                      invoiceBuildBlockedReason={null}
                       invoiceIssueBlockedReason={invoiceHsnIssueBlock(manualBuiltLines)}
-                      onSaveDraft={(snapshot) => {
-                        void persistManualInvoice("draft", { invoiceNumber: snapshot?.invoiceNumber });
-                      }}
-                      onConvertToInvoice={(snapshot) => {
-                        void persistManualInvoice("draft", {
-                          openDrafts: true,
-                          invoiceNumber: snapshot?.invoiceNumber,
-                        });
+                      onSaveDraft={() => {
+                        void persistManualInvoice("draft");
                       }}
                       saveDraftLabel="Save as draft"
                       convertFirst
+                      convertIssues
                       externalDraft={manualDraftModel}
+                      onPaymentTermsChange={setManualTerms}
+                      onInvoiceDateChange={setManualInvoiceDate}
+                      preferReverseCharge={manualRcmInvoice}
+                      onPreferReverseChargeChange={setManualRcmInvoice}
+                      onConvertToInvoice={() => {
+                        void persistManualInvoice("issue");
+                      }}
                       onIssueExternal={() => {
                         void persistManualInvoice("issue");
                       }}
@@ -3294,6 +3712,8 @@ export function InvoicingExecuteScreen({
                   eligibleCount={selectionSummary.invoiceableCount}
                   blockedCount={selectionSummary.blockedCount}
                   freight={invoiceableFreight}
+                  poolEligibleCount={invoiceableTrips.length}
+                  poolFreight={poolInvoiceableFreight}
                   policyLabel={activePolicyLabel}
                   canLeaveSelect={selectionSummary.invoiceableCount > 0}
                 />
@@ -3984,6 +4404,23 @@ function TripListContent({
     </>
   );
 
+  const compactTableScroll = compact && isDesktopTripTable;
+  /** Fixed canvas wider than the 50% work pane so overflow-x can reveal POD. */
+  const compactTableWidth = 1080;
+  const col = {
+    trip: compactTableScroll ? 140 : compact ? 104 : 152,
+    lr: compactTableScroll ? 84 : compact ? 56 : 80,
+    party: compactTableScroll ? 160 : compact ? 108 : 0,
+    route: compactTableScroll ? 240 : compact ? 120 : 0,
+    freight: compactTableScroll ? 72 : compact ? 58 : 80,
+    invoice: compactTableScroll ? 84 : compact ? 68 : 108,
+    pod: compactTableScroll ? 140 : compact ? 80 : 120,
+  } as const;
+  const fixedCol = (width: number): ViewStyle =>
+    compactTableScroll
+      ? { width, minWidth: width, maxWidth: width, flexGrow: 0, flexShrink: 0 }
+      : { width };
+
   return (
     <View style={styles.tripListRoot}>
       {compact ? null : (
@@ -4046,11 +4483,21 @@ function TripListContent({
       )}
       {isDesktopTripTable ? (
         <View style={[styles.tripToolbar, compact && styles.tripToolbarCompact]}>
-          <View style={[styles.tripSearchRow, styles.tripSearchInToolbar]}>
+          <View
+            style={[
+              styles.tripSearchRow,
+              styles.tripSearchInToolbar,
+              compact && styles.tripSearchInToolbarCompact,
+            ]}
+          >
             <FontAwesome name="search" size={12} color={Theme.textMuted} />
             <TextInput
               style={styles.tripSearchInput}
-              placeholder="Search trip, date, LR, supplier, driver, route, freight, invoice, POD"
+              placeholder={
+                compact
+                  ? "Search trip, LR, supplier, route…"
+                  : "Search trip, date, LR, supplier, driver, route, freight, invoice, POD"
+              }
               placeholderTextColor={Theme.textMuted}
               value={searchQuery}
               onChangeText={setSearchQuery}
@@ -4076,6 +4523,7 @@ function TripListContent({
             onChange={onCompletionFilterChange}
             completedCount={completedTripCount}
             notCompletedCount={notCompletedTripCount}
+            compact={compact}
           />
         </View>
       ) : (
@@ -4101,8 +4549,44 @@ function TripListContent({
         </ScrollView>
       ) : null}
 
+      {/*
+        Compact Invoice Book: real CSS overflow-x on web (RN ScrollView + stretch
+        was collapsing the canvas to the pane width, so POD stayed clipped).
+      */}
+      <View
+        style={
+          compactTableScroll
+            ? styles.tripTableScrollPort
+            : [styles.tripTablePane, styles.tripTableFill]
+        }
+        accessibilityLabel={
+          compactTableScroll ? "Trip table horizontal scroll" : undefined
+        }
+      >
+        <View
+          style={
+            compactTableScroll
+              ? [
+                  styles.tripTableCanvas,
+                  {
+                    width: compactTableWidth,
+                    minWidth: compactTableWidth,
+                  },
+                ]
+              : styles.tripTableFill
+          }
+        >
       {isDesktopTripTable ? (
-        <View style={styles.tableHeader}>
+        <View
+          style={[
+            styles.tableHeader,
+            compact && styles.tableHeaderCompact,
+            compactTableScroll && {
+              width: compactTableWidth,
+              minWidth: compactTableWidth,
+            },
+          ]}
+        >
           <Pressable style={styles.selectAllGroup} onPress={toggleVisibleTrips}>
             <View style={[styles.checkBox, visibleAllSelected && styles.checkBoxOn]}>
               {visibleAllSelected && (
@@ -4110,18 +4594,41 @@ function TripListContent({
               )}
             </View>
           </Pressable>
-          {columnHead("trip", "Trip / LR", { width: compact ? 88 : 100 })}
-          {columnHead("lr", "LR No", { width: compact ? 72 : 88 })}
-          {columnHead("party", "Supplier / Driver", { flex: 1.5, minWidth: 0 })}
-          {columnHead("route", "Route", { flex: 2, minWidth: 0 })}
-          {columnHead("freight", "Freight", styles.tripMoneyCol, "right")}
+          {columnHead("trip", "Trip / LR", fixedCol(col.trip))}
+          {columnHead("lr", "LR No", fixedCol(col.lr))}
+          {columnHead(
+            "party",
+            "Supplier / Driver",
+            compactTableScroll
+              ? fixedCol(col.party)
+              : {
+                  flex: compact ? 1.45 : 1.5,
+                  minWidth: compact ? col.party : 0,
+                },
+          )}
+          {columnHead(
+            "route",
+            "Route",
+            compactTableScroll
+              ? fixedCol(col.route)
+              : {
+                  flex: compact ? 1.65 : 2,
+                  minWidth: compact ? col.route : 0,
+                },
+          )}
+          {columnHead(
+            "freight",
+            "Freight",
+            { ...fixedCol(col.freight), alignItems: "flex-end" },
+            "right",
+          )}
           {compact ? null : (
           <View style={styles.tripExtraCol}>
             <Text style={[styles.tableHeaderText, styles.tripHeadRight]}>Extras</Text>
           </View>
           )}
-          {columnHead("invoice", "Invoice", { width: compact ? 88 : 108 })}
-          {columnHead("pod", "POD", { width: compact ? 104 : 120 })}
+          {columnHead("invoice", "Invoice", fixedCol(col.invoice))}
+          {columnHead("pod", "POD", fixedCol(col.pod))}
         </View>
       ) : (
         <ScrollView
@@ -4160,12 +4667,18 @@ function TripListContent({
       <FlatList
         data={visibleTrips}
         keyExtractor={(item) => item.id}
-        style={styles.tripListScroll}
+        style={[
+          styles.tripListScroll,
+          compactTableScroll && {
+            width: compactTableWidth,
+            minWidth: compactTableWidth,
+          },
+        ]}
         {...tabBarScrollProps}
         refreshing={isRefetching}
         onRefresh={refetch}
         contentContainerStyle={{
-          padding: compact ? 8 : 16,
+          padding: compactTableScroll ? 0 : compact ? 8 : 16,
           paddingBottom: isDesktopTripTable
             ? compact
               ? 16
@@ -4284,6 +4797,12 @@ function TripListContent({
                 style={[
                   styles.tripTableRow,
                   compact && styles.tripTableRowCompact,
+                  compactTableScroll && {
+                    width: compactTableWidth,
+                    minWidth: compactTableWidth,
+                    maxWidth: compactTableWidth,
+                    flexShrink: 0,
+                  },
                   isSelected && styles.tripTableRowSelected,
                   !isSelectable && styles.tripRowDisabled,
                 ]}
@@ -4307,40 +4826,80 @@ function TripListContent({
                 </View>
               </View>
 
-              <View style={{ width: compact ? 88 : 100 }}>
-                <Text style={styles.tripId} numberOfLines={1}>
+              <View style={fixedCol(col.trip)}>
+                <Text
+                  style={[styles.tripId, compact && styles.tripIdCompact]}
+                  numberOfLines={2}
+                >
                   {displayOperationalField(trip.id)}
                 </Text>
-                <Text style={styles.tripDate} numberOfLines={1}>
-                  {tripListLrLabel(trip)}
-                </Text>
+                {compact ? null : (
+                  <Text style={styles.tripDate} numberOfLines={1}>
+                    {tripListLrLabel(trip)}
+                  </Text>
+                )}
               </View>
 
-              <View style={{ width: compact ? 72 : 88 }}>
-                <Text style={styles.tripId} numberOfLines={1}>
+              <View style={fixedCol(col.lr)}>
+                <Text
+                  style={[styles.tripId, compact && styles.tripIdCompact]}
+                  numberOfLines={2}
+                >
                   {tripListLrLabel(trip)}
                 </Text>
               </View>
-              <View style={{ flex: 1.5, minWidth: 0 }}>
-                <Text style={styles.tripSupplier} numberOfLines={1}>
+              <View
+                style={
+                  compactTableScroll
+                    ? fixedCol(col.party)
+                    : {
+                        flex: compact ? 1.45 : 1.5,
+                        minWidth: compact ? col.party : 0,
+                      }
+                }
+              >
+                <Text
+                  style={[styles.tripSupplier, compact && styles.tripCellCompact]}
+                  numberOfLines={2}
+                >
                   {displayOperationalField(trip.supplier_name)}
                 </Text>
-                <Text style={styles.tripDate} numberOfLines={1}>
+                <Text
+                  style={[styles.tripDate, compact && styles.tripCellCompact]}
+                  numberOfLines={1}
+                >
                   {displayOperationalField(trip.driver_name)}
                 </Text>
               </View>
 
-              <View style={{ flex: 2, minWidth: 0 }}>
-                <Text style={styles.tripRoute} numberOfLines={1}>
+              <View
+                style={
+                  compactTableScroll
+                    ? fixedCol(col.route)
+                    : {
+                        flex: compact ? 1.65 : 2,
+                        minWidth: compact ? col.route : 0,
+                      }
+                }
+              >
+                <Text
+                  style={[styles.tripRoute, compact && styles.tripCellCompact]}
+                  numberOfLines={2}
+                >
                   {trip.route}
-                </Text>
-                <Text style={styles.tripDetails} numberOfLines={1}>
-                  {trip.details || "Vehicle N/A"}
                 </Text>
               </View>
 
-              <View style={{ width: 80, alignItems: "flex-end" }}>
-                <Text style={styles.tripAmount}>
+              <View
+                style={{
+                  ...fixedCol(col.freight),
+                  alignItems: "flex-end",
+                  justifyContent: "center",
+                }}
+              >
+                <Text
+                  style={[styles.tripAmount, compact && styles.tripAmountCompact]}
+                >
                   ₹{trip.amount.toLocaleString()}
                 </Text>
               </View>
@@ -4351,14 +4910,26 @@ function TripListContent({
               </View>
               )}
 
-              <View style={{ width: compact ? 88 : 108, alignItems: "flex-start", justifyContent: "center" }}>
+              <View
+                style={{
+                  ...fixedCol(col.invoice),
+                  alignItems: "flex-start",
+                  justifyContent: "center",
+                }}
+              >
                 {invoiceStateLabel ? (
                   <FinanceInvoiceStatusPill label={invoiceStateLabel(trip)} />
                 ) : (
                   <InvoiceTripStatusTag trip={trip} />
                 )}
               </View>
-              <View style={{ width: compact ? 104 : 120, alignItems: "flex-start", justifyContent: "center" }}>
+              <View
+                style={{
+                  ...fixedCol(col.pod),
+                  alignItems: "flex-start",
+                  justifyContent: "center",
+                }}
+              >
                 <InvoiceTripPodChips trip={trip} />
                 {isLoggable && onLogPod ? (
                   <Pressable
@@ -4376,6 +4947,8 @@ function TripListContent({
           );
         }}
       />
+        </View>
+      </View>
     </View>
   );
 }
@@ -4990,9 +5563,61 @@ const styles = StyleSheet.create({
     color: Theme.textPrimaryDark,
   },
   mobileGridArea: { flex: 1, minHeight: 0, backgroundColor: "#f8f9fa" },
-  tripSelectPane: { flex: 1, minHeight: 0, minWidth: 0 },
-  tripListRoot: { flex: 1, minHeight: 0, minWidth: 0, width: "100%" },
-  tripListScroll: { flex: 1, minHeight: 0 },
+  tripSelectPane: {
+    flex: 1,
+    minHeight: 0,
+    minWidth: 0,
+    flexDirection: "column",
+  },
+  tripListRoot: {
+    flex: 1,
+    minHeight: 0,
+    minWidth: 0,
+    width: "100%",
+  },
+  tripTablePane: {
+    flex: 1,
+    minHeight: 0,
+    minWidth: 0,
+  },
+  /** Scrollport: keep pane size; let a wider canvas overflow-x. */
+  tripTableScrollPort: {
+    flex: 1,
+    minHeight: 0,
+    minWidth: 0,
+    width: "100%",
+    ...Platform.select({
+      web: {
+        overflowX: "scroll",
+        overflowY: "hidden",
+      } as ViewStyle,
+      default: {
+        overflow: "scroll",
+      },
+    }),
+  },
+  tripTableFill: {
+    flex: 1,
+    minHeight: 0,
+    minWidth: 0,
+    width: "100%",
+  },
+  /**
+   * alignSelf flex-start is required: default stretch makes the canvas
+   * match the pane width and kills horizontal overflow.
+   */
+  tripTableCanvas: {
+    flexGrow: 0,
+    flexShrink: 0,
+    alignSelf: "flex-start",
+    minHeight: 0,
+    paddingRight: 16,
+    ...Platform.select({
+      web: { height: "100%" as unknown as number },
+      default: { flex: 1 },
+    }),
+  },
+  tripListScroll: { flex: 1, minHeight: 0, width: "100%" },
 
   listHeader: {
     paddingHorizontal: 16,
@@ -5018,20 +5643,27 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    paddingHorizontal: 12,
+    paddingHorizontal: 16,
     paddingVertical: 8,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: Theme.borderLight,
     backgroundColor: Theme.cardWhite,
   },
   tripToolbarCompact: {
-    paddingHorizontal: 16,
-    flexWrap: "wrap",
+    flexWrap: "nowrap",
+    gap: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
   },
   tripSearchInToolbar: {
     flex: 1,
     marginHorizontal: 0,
     marginTop: 0,
+  },
+  tripSearchInToolbarCompact: {
+    flexGrow: 1,
+    flexShrink: 1,
+    minWidth: 160,
   },
   tripSearchRow: {
     flexDirection: "row",
@@ -5340,6 +5972,11 @@ const styles = StyleSheet.create({
     backgroundColor: Theme.primary,
     gap: 12,
   },
+  tableHeaderCompact: {
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    gap: 6,
+  },
   tableHeaderText: {
     fontSize: 10,
     fontWeight: "500",
@@ -5348,6 +5985,7 @@ const styles = StyleSheet.create({
   },
   tripHeadRight: { width: "100%", textAlign: "right" },
   tripMoneyCol: { width: 80, alignItems: "flex-end" },
+  tripMoneyColCompact: { width: 58, alignItems: "flex-end" },
   tripExtraCol: { width: 60, alignItems: "flex-end" },
   sheetFilterBar: {
     flexDirection: "row",
@@ -5393,6 +6031,7 @@ const styles = StyleSheet.create({
   tripTableRow: {
     flexDirection: "row",
     alignItems: "center",
+    minHeight: 52,
     backgroundColor: Theme.cardWhite,
     borderBottomWidth: 1,
     borderBottomColor: Theme.surfaceBorder,
@@ -5401,9 +6040,12 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   tripTableRowCompact: {
-    paddingVertical: 6,
-    paddingHorizontal: 16,
-    gap: 12,
+    alignItems: "flex-start",
+    minHeight: 72,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    gap: 8,
+    overflow: "visible",
   },
   tripTableRowSelected: { backgroundColor: Theme.surface },
   tripRowDisabled: { opacity: 0.6 },
@@ -5483,13 +6125,17 @@ const styles = StyleSheet.create({
 
   tripDate: { fontSize: 11, fontWeight: "400", color: Theme.textPrimaryDark },
   tripId: {
-    fontSize: 9,
-    fontWeight: "400",
+    fontSize: 11,
+    fontWeight: "600",
     fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
-    color: Theme.textMuted,
-    marginTop: 2,
+    color: Theme.textPrimaryDark,
+    marginTop: 0,
     textTransform: "uppercase",
   },
+  tripIdCompact: { fontSize: 9 },
+  tripCellCompact: { fontSize: 9 },
+  tripMetaCompact: { fontSize: 8 },
+  tripAmountCompact: { fontSize: 10 },
   tripSupplier: {
     fontSize: 10,
     fontWeight: "400",

@@ -21,6 +21,7 @@ import {
   tripPodIsReceived,
 } from "@/features/trips/services/tripDocumentLrPod.service";
 import {
+  invoiceTripVehicleLabel,
   resolveInvoiceTripDriverName,
   resolveInvoiceTripLrNumber,
   resolveInvoiceTripSupplierName,
@@ -49,6 +50,8 @@ import {
   invoiceSelectionClientIdentityError,
   isTripEligibleForInvoicePodPolicy,
 } from "@/features/invoicing/utils/invoicePodEnforcement.util";
+import { invoiceIssueCheckAmounts } from "@/features/invoicing/utils/invoiceLineQty.util";
+import type { InvoiceLineSnapshot } from "@/features/invoicing/services/invoiceDocumentSnapshot.service";
 import type { InvoicePodPolicy } from "@/features/invoicing/utils/invoicePodPolicy.util";
 
 export type TripStatus =
@@ -80,7 +83,7 @@ export interface InvoicingTripView {
   date: string;
   amount: number;
   status: TripStatus;
-  /** Trip notes only — never used as truck / LR stand-in. */
+  /** Vehicle / load subtitle for list + PDF — never trip.notes / BISIM. */
   details: string;
   /** Vehicle registration / display number from trips (read-only). */
   vehicle_number: string | null;
@@ -90,7 +93,9 @@ export interface InvoicingTripView {
   lr_number: string | null;
   /** trips.trip_number when it is distinct from the display id. */
   trip_number?: string | null;
-  /** Operational trip id. Kept for search when `id` is the booking ref. */
+  /** Booking / LR-style ref. Kept for search when `id` is the operational trip id. */
+  booking_ref?: string | null;
+  /** Operational trip id fields (also mirrored on `id` when present). */
   trip_operational_code?: string | null;
   trip_code?: string | null;
   display_trip_id?: string | null;
@@ -112,6 +117,8 @@ export interface AdditionalCharge {
   id: string;
   description: string;
   amount: number;
+  qty?: number;
+  rate?: number;
   tripId?: string;
 }
 
@@ -135,7 +142,7 @@ export interface PodReconciliationSummary {
 }
 
 const LIVE_TRIP_SELECT =
-  "id, organization_id, trip_operational_code, trip_code, display_trip_id, trip_number, booking_ref, supplier_id, driver_id, driver_display_name, client_id, client_name, client_price, status, pickup_date, pickup_area, drop_location, notes, created_at, pod_received_at, vehicle_id, vehicle_display_number, load_type" as const;
+  "id, organization_id, trip_operational_code, trip_code, display_trip_id, trip_number, booking_ref, supplier_id, driver_id, driver_display_name, client_id, client_name, client_price, status, pickup_date, pickup_area, drop_location, created_at, pod_received_at, vehicle_id, vehicle_display_number, load_type" as const;
 
 const POD_IN_CHUNK = 40;
 const UUID_RE =
@@ -156,7 +163,6 @@ type TripRecord = Pick<
   | "pickup_date"
   | "pickup_area"
   | "drop_location"
-  | "notes"
   | "created_at"
   | "booking_ref"
 > & {
@@ -483,14 +489,17 @@ export function getTripStringId(row: TripRecord): string {
     trip_number?: string;
     id?: string;
   };
-  if (r.booking_ref?.trim()) return r.booking_ref.trim();
+  // Prefer the same operational trip id Trips screens show (e.g. SAT812GOGTRIP001),
+  // not booking_ref — Invoice Book search/display must match what users copy as Trip ID.
   const operationalRef = getTripOperationalDisplay({
     trip_operational_code: r.trip_operational_code ?? null,
     trip_code: r.trip_code ?? null,
     display_trip_id: r.display_trip_id ?? null,
     trip_number: r.trip_number ?? null,
   });
-  return str(operationalRef !== "—" ? operationalRef : r.trip_id || r.id);
+  if (operationalRef !== "—") return operationalRef;
+  if (r.booking_ref?.trim()) return r.booking_ref.trim();
+  return str(r.trip_id || r.id);
 }
 
 function mapRowToView(
@@ -552,7 +561,10 @@ function mapRowToView(
       num((row as { client_price?: unknown }).client_price) ||
       0,
     status: hasPod ? "approved" : physicalPodReceived ? "received" : "pending",
-    details: str((row as { notes?: string | null }).notes),
+    details: invoiceTripVehicleLabel({
+      vehicle_number: vehicleNumber || null,
+      load_type: loadType || null,
+    }),
     vehicle_number: vehicleNumber || null,
     load_type: loadType || null,
     lr_number:
@@ -562,6 +574,7 @@ function mapRowToView(
       }) ||
       null,
     trip_number: str((row as { trip_number?: string | null }).trip_number) || null,
+    booking_ref: str((row as { booking_ref?: string | null }).booking_ref) || null,
     trip_operational_code: str(row.trip_operational_code) || null,
     trip_code: str(row.trip_code) || null,
     display_trip_id: str(row.display_trip_id) || null,
@@ -832,6 +845,8 @@ export async function fetchPodReconciliationSummary(
 export interface InvoicePayload {
   notes?: string;
   paymentTerms?: string;
+  /** Invoice date from the paper (YYYY-MM-DD). Omitted means today. */
+  invoiceDate?: string;
   includeGst?: boolean;
   gstRate?: number;
   includeFuel?: boolean;
@@ -854,6 +869,13 @@ export interface InvoicePayload {
     issuer: unknown;
     client: unknown;
     tax: unknown;
+    totals?: {
+      subtotal: number;
+      cgst: number;
+      sgst: number;
+      igst: number;
+      totalAmount: number;
+    };
   };
 }
 
@@ -996,7 +1018,7 @@ export async function executeInvoiceCreation(
     const { data: candidates, error: candidateError } = await supabase()
       .from("trips")
       .select(
-        "id, organization_id, trip_number, display_trip_id, booking_ref, trip_operational_code, trip_code, client_id, client_name, client_price, pickup_date, pickup_area, drop_location, notes, pod_received_at, status",
+        "id, organization_id, trip_number, display_trip_id, booking_ref, trip_operational_code, trip_code, client_id, client_name, client_price, pickup_date, pickup_area, drop_location, pod_received_at, status",
       )
       .in("id", sanitizedIds);
 
@@ -1074,17 +1096,42 @@ export async function executeInvoiceCreation(
       typeof calc?.totalAmount === "number" && Number.isFinite(calc.totalAmount)
         ? calc.totalAmount
         : computed.totalAmount;
-    const amountMismatch = invoiceAmountMismatch({
-      tripAmounts,
-      additionalCharges: payload?.additionalCharges,
-      includeFuel: payload?.includeFuel,
-      fuelRate: payload?.fuelRate,
-      subtotal,
-      sgst: sgstAmount,
-      cgst: cgstAmount,
-      igst: igstAmount,
-      totalAmount,
-    });
+    const documentLines = payload?.document?.lines;
+    const amountMismatch =
+      Array.isArray(documentLines) && documentLines.length > 0
+        ? (() => {
+            // The paper's lines are what gets billed. Freight may differ from the
+            // trip price only by Qty; every other line is taken as priced.
+            const check = invoiceIssueCheckAmounts(
+              documentLines as InvoiceLineSnapshot[],
+              rows.map((row, index) => ({
+                id: str((row as { id?: string | null }).id),
+                amount: tripAmounts[index] ?? 0,
+              })),
+            );
+            return invoiceAmountMismatch({
+              tripAmounts: check.tripAmounts,
+              additionalCharges: [{ amount: check.extrasTotal }],
+              includeFuel: false,
+              fuelRate: 0,
+              subtotal,
+              sgst: sgstAmount,
+              cgst: cgstAmount,
+              igst: igstAmount,
+              totalAmount,
+            });
+          })()
+        : invoiceAmountMismatch({
+            tripAmounts,
+            additionalCharges: payload?.additionalCharges,
+            includeFuel: payload?.includeFuel,
+            fuelRate: payload?.fuelRate,
+            subtotal,
+            sgst: sgstAmount,
+            cgst: cgstAmount,
+            igst: igstAmount,
+            totalAmount,
+          });
     if (amountMismatch) throw new Error(amountMismatch);
 
     const clientIds = Array.from(
@@ -1103,7 +1150,12 @@ export async function executeInvoiceCreation(
       str((rows[0] as { client_name?: string | null }).client_name) ||
       null;
 
-    const invoiceDate = new Date().toISOString().slice(0, 10);
+    // Invoice date picked on the paper (YYYY-MM-DD). Falls back to today.
+    const requestedInvoiceDate =
+      typeof payload?.invoiceDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(payload.invoiceDate.trim())
+        ? payload.invoiceDate.trim()
+        : null;
+    const invoiceDate = requestedInvoiceDate ?? new Date().toISOString().slice(0, 10);
     const dueDate = addDaysIso(invoiceDate, parseNetDays(payload?.paymentTerms));
     const createdBy =
       typeof payload?.createdBy === "string" && isUuid(payload.createdBy)

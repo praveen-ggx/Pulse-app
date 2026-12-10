@@ -2,6 +2,7 @@ import Theme from "@/constants/Theme";
 import Layout from "@/constants/Layout";
 import type { IssuedInvoiceListRow } from "@/features/invoicing/services/invoiceList.service";
 import { issuedInvoicesForClient } from "@/features/invoicing/utils/issuedInvoiceMatch.util";
+import { invoiceSourceLabel } from "@/features/invoicing/utils/invoiceSource.util";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 function formatInr(n: number): string {
@@ -29,6 +30,15 @@ function draftTitle(item: IssuedInvoiceListRow): string {
 
 function tripCount(item: IssuedInvoiceListRow): number {
   return item.trip_ids?.length ?? 0;
+}
+
+function draftMeta(item: IssuedInvoiceListRow): string {
+  const when = formatWhen(item.updated_at || item.created_at);
+  if (invoiceSourceLabel(item.invoice_source) === "Manual") {
+    return `Manual · ${when}`;
+  }
+  const trips = tripCount(item);
+  return `${trips} trip${trips === 1 ? "" : "s"} · ${when}`;
 }
 
 export function InvoiceDraftsPanel({
@@ -71,7 +81,6 @@ export function InvoiceDraftsPanel({
     <ScrollView style={styles.list} contentContainerStyle={styles.content}>
       {rows.map((item) => {
         const selected = item.id === selectedId;
-        const trips = tripCount(item);
         return (
           <Pressable
             key={item.id}
@@ -99,7 +108,7 @@ export function InvoiceDraftsPanel({
               </View>
             </View>
             <Text style={styles.meta} numberOfLines={1}>
-              {trips} trip{trips === 1 ? "" : "s"} · {formatWhen(item.updated_at || item.created_at)}
+              {draftMeta(item)}
             </Text>
             <View style={styles.actions}>
               <Pressable

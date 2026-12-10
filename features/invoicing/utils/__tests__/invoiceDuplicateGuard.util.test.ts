@@ -38,6 +38,36 @@ describe("planDraftSave", () => {
       expect(plan.message).toContain("DRAFT/2");
     }
   });
+
+  it("updates the active draft only when it already holds these trips", () => {
+    expect(
+      planDraftSave({
+        tripIds: ["trip-a"],
+        drafts: [DRAFT],
+        activeDraftId: "draft-1",
+      }),
+    ).toEqual({ action: "update", draftId: "draft-1", invoiceNumber: "DRAFT/1" });
+  });
+
+  it("inserts instead of overwriting a leftover unrelated activeDraftId", () => {
+    expect(
+      planDraftSave({
+        tripIds: ["trip-c"],
+        drafts: [
+          DRAFT,
+          { id: "manual-1", invoiceNumber: "DRAFT/M", tripIds: [] },
+        ],
+        activeDraftId: "manual-1",
+      }),
+    ).toEqual({ action: "insert" });
+    expect(
+      planDraftSave({
+        tripIds: ["trip-c"],
+        drafts: [DRAFT],
+        activeDraftId: "draft-missing",
+      }),
+    ).toEqual({ action: "insert" });
+  });
 });
 
 describe("alreadyInvoicedGuidance", () => {

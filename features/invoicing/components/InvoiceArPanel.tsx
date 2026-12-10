@@ -29,6 +29,7 @@ import {
   arSheetChoices,
   buildArBook,
   sortArSheet,
+  tallyArLines,
     type ArAgingScope,
   type ArBucket,
   type ArFilter,
@@ -37,6 +38,8 @@ import {
   type ArSheetFilters,
   type ArSheetSort,
 } from "@/features/invoicing/utils/invoiceAr.util";
+import { toCsv } from "@/features/invoicing/utils/financeDocuments.util";
+import { exportFinanceCsv } from "@/features/invoicing/utils/financeDocumentOutput.util";
 import { invoiceTripAdjustedAmount } from "@/features/invoicing/services/invoiceCnDn.service";
 import { ProvisionAdjustmentModal } from "@/features/trips/components/trip-detail/adjustment/ProvisionAdjustmentModal";
 import {
@@ -59,14 +62,28 @@ const EMPTY_FILTER: ArFilter = {
   agingScope: null,
 };
 
+type AgingViewMode = "all" | "open" | "uninvoiced";
+type PeriodMode = "all" | "30";
+
 function inr(amount: number): string {
   return `₹${Math.round(amount).toLocaleString("en-IN")}`;
+}
+
+function pctShare(part: number, whole: number): string {
+  if (whole <= 0) return "0.0";
+  return ((part / Math.max(whole, 0)) * 100).toFixed(1);
 }
 
 function podLabel(pod: ArPod): string {
   if (pod === "received") return "POD received";
   if (pod === "digital") return "Digital POD";
   return "POD pending";
+}
+
+function podCta(pod: ArPod): string {
+  if (pod === "received") return "Invoice ready trips →";
+  if (pod === "digital") return "Upload digital PODs →";
+  return "Request/Chase pending PODs →";
 }
 
 export function InvoiceArPanel({
@@ -93,6 +110,9 @@ export function InvoiceArPanel({
   const customerLedger = useInvoiceCustomerLedger(orgId, clientId);
   const workspace = useWorkspaceFinance({ orgId, clientId, clientName, trips });
   const [filter, setFilter] = useState<ArFilter>(EMPTY_FILTER);
+  const [agingView, setAgingView] = useState<AgingViewMode>("all");
+  const [period, setPeriod] = useState<PeriodMode>("all");
+  const [filterMenuOpen, setFilterMenuOpen] = useState(false);
   const [sheetFilters, setSheetFilters] = useState<ArSheetFilters>({});
   const [sheetSort, setSheetSort] = useState<ArSheetSort>(null);
   const [captureOpen, setCaptureOpen] = useState(false);
@@ -170,7 +190,7 @@ export function InvoiceArPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- receivedOf reads the settlements query
     [invoices, trips, clientTds.percent, settlements.ready, settlements.settledOf, usingLedgerReceipts, receivedByInvoice],
   );
-  const book = useMemo(
+  const bookFull = useMemo(
     () =>
       applyNoteDeltas(
         rawBook,
@@ -181,6 +201,30 @@ export function InvoiceArPanel({
         ),
       ),
     [invoices, rawBook, workspace.notes],
+  );
+  /** Optional front-only period slice; default "all" keeps current figures. */
+  const book = useMemo(() => {
+    if (period !== "30") return bookFull;
+    return tallyArLines(bookFull.lines.filter((line) => line.ageDays <= 30));
+  }, [bookFull, period]);
+  const issuedInvoiceCount = useMemo(
+    () =>
+      invoices.filter((invoice) => {
+        const status = (invoice.status ?? "").trim().toLowerCase();
+        return status !== "draft" && status !== "cancelled" && status !== "void";
+      }).length,
+    [invoices],
+  );
+  const tripLineCount = useMemo(
+    () => book.lines.filter((line) => !line.id.startsWith("invoice:")).length,
+    [book.lines],
+  );
+  const uninvoicedTripCount = useMemo(
+    () =>
+      book.uninvoicedPod.received.count +
+      book.uninvoicedPod.digital.count +
+      book.uninvoicedPod.pending.count,
+    [book.uninvoicedPod],
   );
   const openInvoices = useMemo(
     () => invoices.flatMap((invoice) => {
@@ -242,6 +286,34 @@ export function InvoiceArPanel({
     filter.agingScope != null ||
     AR_SHEET_COLUMNS.some((column) => sheetFilters[column] != null) ||
     sheetSort != null;
+
+  const exportRows = useCallback(async () => {
+    try {
+      const csv = toCsv(
+        ["LR", "Date", "Age", "Route", "Sales", "Invoiced", "Received", "Pending", "POD"],
+        rows.map((row) => [
+          row.lr,
+          row.dateLabel,
+          `${row.ageDays}d`,
+          row.route,
+          row.sales,
+          row.invoiced,
+          row.received,
+          row.pending,
+          podLabel(row.pod),
+        ]),
+      );
+      await exportFinanceCsv(
+        csv,
+        `receivable-${(clientName ?? "client").replace(/\s+/g, "-").toLowerCase()}.csv`,
+      );
+    } catch (error) {
+      Alert.alert(
+        "Export",
+        error instanceof Error ? error.message : "Could not export the visible trips.",
+      );
+    }
+  }, [clientName, rows]);
 
   const toggleKpi = (kpi: ArKpi) => {
     setFilter((current) => ({
@@ -405,26 +477,213 @@ export function InvoiceArPanel({
       ) : (
       <View style={styles.captureBar}>
         <View style={styles.captureCopy}>
-          <Text style={styles.cardTitle}>Receivable</Text>
-          <Text style={styles.cardHint}>
-            {inr(book.pending)} open across {openInvoices.length} invoice{openInvoices.length === 1 ? "" : "s"}
-            {clientTds.percent > 0
-              ? ` · expect ${inr(book.lines.reduce((sum, line) => sum + line.expectedBank, 0))} in bank after ${clientTds.percent}% TDS`
-              : ""}
-          </Text>
+          <Text style={styles.pageTitle}>Receivable</Text>
+          <View style={styles.headerMetaRow}>
+            <Text style={styles.cardHint}>
+              {inr(book.pending)} open across {openInvoices.length} invoice
+              {openInvoices.length === 1 ? "" : "s"}
+              {clientTds.percent > 0
+                ? ` · expect ${inr(book.lines.reduce((sum, line) => sum + line.expectedBank, 0))} in bank after ${clientTds.percent}% TDS`
+                : ""}
+            </Text>
+            <Pressable
+              style={[styles.chipBtn, period === "30" && styles.chipBtnOn]}
+              onPress={() => setPeriod((current) => (current === "30" ? "all" : "30"))}
+              accessibilityRole="button"
+              accessibilityLabel="Toggle last 30 days"
+            >
+              <Text style={[styles.chipBtnText, period === "30" && styles.chipBtnTextOn]}>
+                {period === "30" ? "Last 30 Days" : "All time"}
+              </Text>
+            </Pressable>
+            <Pressable
+              style={[styles.chipBtn, (filtering || filterMenuOpen) && styles.chipBtnOn]}
+              onPress={() => setFilterMenuOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Open receivable filters"
+              accessibilityState={{ expanded: filterMenuOpen }}
+            >
+              <Text
+                style={[
+                  styles.chipBtnText,
+                  (filtering || filterMenuOpen) && styles.chipBtnTextOn,
+                ]}
+              >
+                Filter{filtering ? " · on" : ""}
+              </Text>
+            </Pressable>
+          </View>
         </View>
-        <Pressable
-          style={styles.captureBtn}
-          onPress={() => setCaptureOpen(true)}
-          disabled={!canSettle}
-          accessibilityRole="button"
-          accessibilityLabel="Capture payment"
-          accessibilityState={{ disabled: !canSettle }}
-        >
-          <Text style={styles.captureBtnText}>Capture payment</Text>
-        </Pressable>
+        <View style={styles.headerActions}>
+          <Pressable
+            style={styles.captureBtn}
+            onPress={() => setCaptureOpen(true)}
+            disabled={!canSettle}
+            accessibilityRole="button"
+            accessibilityLabel="Capture payment"
+            accessibilityState={{ disabled: !canSettle }}
+          >
+            <Text style={styles.captureBtnText}>Capture payment</Text>
+          </Pressable>
+          <Pressable
+            style={styles.exportBtn}
+            onPress={() => {
+              void exportRows();
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Export data"
+          >
+            <Text style={styles.exportBtnText}>Export Data</Text>
+          </Pressable>
+        </View>
       </View>
       )}
+      <Modal
+        visible={filterMenuOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setFilterMenuOpen(false)}
+      >
+        <Pressable
+          style={styles.filterBackdrop}
+          onPress={() => setFilterMenuOpen(false)}
+          accessibilityRole="button"
+          accessibilityLabel="Close filters"
+        >
+          <Pressable
+            style={styles.filterSheet}
+            onPress={(event) => event.stopPropagation()}
+            accessibilityRole="summary"
+          >
+            <View style={styles.filterSheetHead}>
+              <Text style={styles.cardTitle}>Filter receivables</Text>
+              <Pressable
+                onPress={() => setFilterMenuOpen(false)}
+                accessibilityRole="button"
+                accessibilityLabel="Done filtering"
+              >
+                <Text style={styles.clear}>Done</Text>
+              </Pressable>
+            </View>
+            <Text style={styles.filterSectionLabel}>Period</Text>
+            <View style={styles.filterChipRow}>
+              {(
+                [
+                  ["all", "All time"],
+                  ["30", "Last 30 Days"],
+                ] as const
+              ).map(([key, label]) => {
+                const on = period === key;
+                return (
+                  <Pressable
+                    key={key}
+                    style={[styles.chipBtn, on && styles.chipBtnOn]}
+                    onPress={() => setPeriod(key)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: on }}
+                  >
+                    <Text style={[styles.chipBtnText, on && styles.chipBtnTextOn]}>
+                      {label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <Text style={styles.filterSectionLabel}>KPI</Text>
+            <View style={styles.filterChipRow}>
+              {(
+                [
+                  ["sales", "Sales"],
+                  ["invoiced", "Invoiced"],
+                  ["received", "Received"],
+                  ["pending", "Pending"],
+                  ["uninvoiced", "Uninvoiced"],
+                ] as const
+              ).map(([key, label]) => {
+                const on =
+                  filter.kpi === key ||
+                  (key === "sales" && filter.kpi == null && !filtering);
+                return (
+                  <Pressable
+                    key={key}
+                    style={[styles.chipBtn, on && styles.chipBtnOn]}
+                    onPress={() => toggleKpi(key)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: filter.kpi === key }}
+                  >
+                    <Text style={[styles.chipBtnText, on && styles.chipBtnTextOn]}>
+                      {label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <Text style={styles.filterSectionLabel}>POD (uninvoiced)</Text>
+            <View style={styles.filterChipRow}>
+              {(
+                [
+                  ["received", "POD received"],
+                  ["digital", "Digital POD"],
+                  ["pending", "POD pending"],
+                ] as const
+              ).map(([key, label]) => {
+                const on = filter.pod === key;
+                return (
+                  <Pressable
+                    key={key}
+                    style={[styles.chipBtn, on && styles.chipBtnOn]}
+                    onPress={() => togglePod(key)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: on }}
+                  >
+                    <Text style={[styles.chipBtnText, on && styles.chipBtnTextOn]}>
+                      {label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <Text style={styles.filterSectionLabel}>Aging bucket</Text>
+            <View style={styles.filterChipRow}>
+              {AR_BUCKETS.map((bucket) => {
+                const on = filter.bucket === bucket.key;
+                return (
+                  <Pressable
+                    key={bucket.key}
+                    style={[styles.chipBtn, on && styles.chipBtnOn]}
+                    onPress={() =>
+                      toggleBucket(
+                        bucket.key,
+                        filter.agingScope === "open" ? "open" : "uninvoiced",
+                      )
+                    }
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: on }}
+                  >
+                    <Text style={[styles.chipBtnText, on && styles.chipBtnTextOn]}>
+                      {bucket.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <Pressable
+              style={styles.filterClearBtn}
+              onPress={() => {
+                setFilter(EMPTY_FILTER);
+                setSheetFilters({});
+                setSheetSort(null);
+                setAgingView("all");
+                setPeriod("all");
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Clear all receivable filters"
+            >
+              <Text style={styles.filterClearText}>Clear all filters</Text>
+            </Pressable>
+          </Pressable>
+        </Pressable>
+      </Modal>
       {captureNote ? <Text style={styles.captureNote}>{captureNote}</Text> : null}
       {!captureOnly && !canSettle ? (
         <Text style={styles.captureNote}>
@@ -748,72 +1007,182 @@ export function InvoiceArPanel({
       <View style={styles.kpiRow}>
         {(
           [
-            ["sales", "Sales", book.sales],
-            ["invoiced", "Invoiced", book.invoiced],
-            ["received", "Received", book.received],
-            ["pending", "Pending", book.pending],
-            ["uninvoiced", "Uninvoiced", book.uninvoiced],
+            {
+              key: "sales" as const,
+              label: "Sales",
+              value: book.sales,
+              subtitle: `Total Sales · ${tripLineCount} trip${tripLineCount === 1 ? "" : "s"}`,
+              badge: "Sales",
+              accent: null,
+            },
+            {
+              key: "invoiced" as const,
+              label: "Invoiced",
+              value: book.invoiced,
+              subtitle: `${pctShare(book.invoiced, book.sales)}% of sales · ${issuedInvoiceCount} invoice${issuedInvoiceCount === 1 ? "" : "s"}`,
+              badge: null,
+              accent: null,
+            },
+            {
+              key: "received" as const,
+              label: "Received",
+              value: book.received,
+              subtitle: `${pctShare(book.received, book.invoiced)}% of invoiced`,
+              badge: null,
+              accent: null,
+            },
+            {
+              key: "pending" as const,
+              label: "Pending",
+              value: book.pending,
+              subtitle:
+                book.pending <= 0 ? "No pending payments" : `${pctShare(book.pending, book.invoiced)}% of invoiced`,
+              badge: null,
+              accent: null,
+            },
+            {
+              key: "uninvoiced" as const,
+              label: "Uninvoiced",
+              value: book.uninvoiced,
+              subtitle: `${pctShare(book.uninvoiced, book.sales)}% of sales · ${uninvoicedTripCount} trip${uninvoicedTripCount === 1 ? "" : "s"}`,
+              badge: null,
+              accent: "amber" as const,
+            },
           ] as const
-        ).map(([key, label, value]) => {
-          const on = filter.kpi === key || (key === "sales" && filter.kpi == null && !filtering);
+        ).map((card) => {
+          const on =
+            filter.kpi === card.key ||
+            (card.key === "sales" && filter.kpi == null && !filtering);
+          const money =
+            !customerLedger.ready &&
+            !canSettle &&
+            (card.key === "received" || card.key === "pending")
+              ? "Unavailable"
+              : inr(card.value);
           return (
             <Pressable
-              key={key}
+              key={card.key}
               style={[styles.kpi, on && styles.kpiOn]}
-              onPress={() => toggleKpi(key)}
+              onPress={() => toggleKpi(card.key)}
               accessibilityRole="button"
-              accessibilityState={{ selected: filter.kpi === key }}
+              accessibilityState={{ selected: filter.kpi === card.key }}
             >
-              <Text style={styles.kpiValue}>
-                {!customerLedger.ready && !canSettle && (key === "received" || key === "pending") ? "Unavailable" : inr(value)}
+              <View style={styles.kpiTop}>
+                <Text style={styles.kpiValue} numberOfLines={1}>
+                  {money}
+                </Text>
+                {card.badge ? (
+                  <View style={styles.kpiPill}>
+                    <Text style={styles.kpiPillText}>{card.badge}</Text>
+                  </View>
+                ) : null}
+                {card.accent === "amber" ? <View style={styles.kpiDot} /> : null}
+              </View>
+              <Text style={styles.kpiLabel}>{card.label}</Text>
+              <Text style={styles.kpiSub} numberOfLines={2}>
+                {card.subtitle}
               </Text>
-              <Text style={styles.kpiLabel}>{label}</Text>
             </Pressable>
           );
         })}
       </View>
 
       <View style={styles.reportRow}>
-        <View style={styles.card}>
+        <View style={[styles.card, styles.cardFill]}>
           <View style={styles.cardHead}>
             <View style={styles.cardHeadCopy}>
               <Text style={styles.cardTitle}>Aging</Text>
               <Text style={styles.cardHint}>Open invoices beside sales not yet invoiced</Text>
             </View>
-            <View style={styles.legend}>
-              <View style={styles.legendItem}>
-                <View style={[styles.legendDot, { backgroundColor: Theme.primary }]} />
-                <Text style={styles.legendText}>Open</Text>
+            <View style={styles.agingControls}>
+              <View style={styles.legend}>
+                <View style={styles.legendItem}>
+                  <View style={[styles.legendDot, { backgroundColor: Theme.primary }]} />
+                  <Text style={styles.legendText}>Open</Text>
+                </View>
+                <View style={styles.legendItem}>
+                  <View style={[styles.legendDot, { backgroundColor: Theme.warning }]} />
+                  <Text style={styles.legendText}>Uninvoiced</Text>
+                </View>
               </View>
-              <View style={styles.legendItem}>
-                <View style={[styles.legendDot, { backgroundColor: Theme.warning }]} />
-                <Text style={styles.legendText}>Uninvoiced</Text>
+              <View style={styles.segment}>
+                {(["all", "open", "uninvoiced"] as const).map((mode) => {
+                  const on = agingView === mode;
+                  const label =
+                    mode === "all" ? "All" : mode === "open" ? "Open" : "Uninvoiced";
+                  return (
+                    <Pressable
+                      key={mode}
+                      style={[styles.segmentItem, on && styles.segmentItemOn]}
+                      onPress={() => setAgingView(mode)}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: on }}
+                      accessibilityLabel={`Aging view ${label}`}
+                    >
+                      <Text style={[styles.segmentText, on && styles.segmentTextOn]}>
+                        {label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
               </View>
             </View>
           </View>
-          {AR_BUCKETS.map((bucket, index) => (
-            <View key={bucket.key} style={[styles.bucketBlock, index > 0 && styles.bucketRule]}>
-              <Text style={styles.bucketLabel}>{bucket.label}</Text>
-              <AgingBar
-                label="Open"
-                amount={book.openAging[bucket.key]}
-                width={book.openAging[bucket.key] / maxOpen}
-                tone="open"
-                selected={filter.bucket === bucket.key && filter.agingScope === "open"}
-                onPress={() => toggleBucket(bucket.key, "open")}
-              />
-              <AgingBar
-                label="Uninvoiced"
-                amount={book.uninvoicedAging[bucket.key]}
-                width={book.uninvoicedAging[bucket.key] / maxUnbilled}
-                tone="uninvoiced"
-                selected={
-                  filter.bucket === bucket.key && filter.agingScope === "uninvoiced"
-                }
-                onPress={() => toggleBucket(bucket.key, "uninvoiced")}
-              />
-            </View>
-          ))}
+          {AR_BUCKETS.map((bucket, index) => {
+            const openAmt = book.openAging[bucket.key];
+            const uninvAmt = book.uninvoicedAging[bucket.key];
+            const openTrips = book.lines.filter(
+              (line) => line.bucket === bucket.key && line.pending > 0,
+            ).length;
+            const uninvTrips = book.lines.filter(
+              (line) => line.bucket === bucket.key && line.uninvoiced,
+            ).length;
+            const needsAction =
+              (bucket.key === "b60" || bucket.key === "b90") && uninvAmt > 0;
+            const showOpen = agingView === "all" || agingView === "open";
+            const showUninv = agingView === "all" || agingView === "uninvoiced";
+            const selectedOpen =
+              filter.bucket === bucket.key && filter.agingScope === "open";
+            const selectedUninv =
+              filter.bucket === bucket.key && filter.agingScope === "uninvoiced";
+            return (
+              <View
+                key={bucket.key}
+                style={[styles.bucketBlock, index > 0 && styles.bucketRule]}
+              >
+                <View style={styles.bucketLabelRow}>
+                  <Text style={styles.bucketLabel}>{bucket.label}</Text>
+                  {needsAction ? (
+                    <View style={styles.needsAction}>
+                      <Text style={styles.needsActionText}>Needs Action</Text>
+                    </View>
+                  ) : null}
+                </View>
+                {showOpen ? (
+                  <AgingBar
+                    label="Open"
+                    amount={openAmt}
+                    width={openAmt / maxOpen}
+                    meta={`${pctShare(openAmt, book.pending || book.sales)}% · ${openTrips} trip${openTrips === 1 ? "" : "s"}`}
+                    tone="open"
+                    selected={selectedOpen}
+                    onPress={() => toggleBucket(bucket.key, "open")}
+                  />
+                ) : null}
+                {showUninv ? (
+                  <AgingBar
+                    label="Uninvoiced"
+                    amount={uninvAmt}
+                    width={uninvAmt / maxUnbilled}
+                    meta={`${pctShare(uninvAmt, book.uninvoiced || book.sales)}% · ${uninvTrips} trip${uninvTrips === 1 ? "" : "s"}`}
+                    tone="uninvoiced"
+                    selected={selectedUninv}
+                    onPress={() => toggleBucket(bucket.key, "uninvoiced")}
+                  />
+                ) : null}
+              </View>
+            );
+          })}
         </View>
         <View style={[styles.card, styles.cardFill]}>
           <View style={styles.cardHead}>
@@ -823,42 +1192,63 @@ export function InvoiceArPanel({
             </View>
           </View>
           <View style={styles.podList}>
-          {(["received", "digital", "pending"] as const).map((pod) => {
-            const cell = book.uninvoicedPod[pod];
-            const on = filter.pod === pod;
-            const share = book.uninvoiced > 0 ? cell.amount / book.uninvoiced : 0;
-            const tone = pod === "received" ? Theme.success : pod === "digital" ? Theme.primary : Theme.warning;
-            return (
-              <Pressable
-                key={pod}
-                style={[styles.podRow, on && styles.podRowOn]}
-                onPress={() => togglePod(pod)}
-                accessibilityRole="button"
-                accessibilityState={{ selected: on }}
-              >
-                <View style={[styles.podMark, { backgroundColor: tone }]} />
-                <View style={styles.podCopy}>
-                  <View style={styles.podTitleRow}>
-                    <Text style={styles.podLabel}>{podLabel(pod)}</Text>
-                    <Text style={styles.podMeta}>
-                      {cell.count} trip{cell.count === 1 ? "" : "s"}
+            {(["received", "digital", "pending"] as const).map((pod) => {
+              const cell = book.uninvoicedPod[pod];
+              const on = filter.pod === pod;
+              const share = book.uninvoiced > 0 ? cell.amount / book.uninvoiced : 0;
+              const tone =
+                pod === "received"
+                  ? Theme.success
+                  : pod === "digital"
+                    ? Theme.primary
+                    : Theme.warning;
+              return (
+                <Pressable
+                  key={pod}
+                  style={[styles.podRow, on && styles.podRowOn]}
+                  onPress={() => togglePod(pod)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: on }}
+                >
+                  <View style={[styles.podMark, { backgroundColor: tone }]} />
+                  <View style={styles.podCopy}>
+                    <View style={styles.podTitleRow}>
+                      <Text style={styles.podLabel}>{podLabel(pod)}</Text>
+                      <Text style={styles.podMetaValue} numberOfLines={1}>
+                        {cell.count} trip{cell.count === 1 ? "" : "s"} · {inr(cell.amount)}
+                      </Text>
+                    </View>
+                    <Text style={styles.podShare}>
+                      {pctShare(cell.amount, book.uninvoiced)}% of unbilled
                     </Text>
+                    <View style={styles.podTrack}>
+                      <View
+                        style={[
+                          styles.podFill,
+                          {
+                            width: `${Math.max(cell.amount > 0 ? 3 : 0, share * 100)}%`,
+                            backgroundColor: tone,
+                          },
+                        ]}
+                      />
+                    </View>
+                    <Text style={styles.podCta}>{podCta(pod)}</Text>
                   </View>
-                  <View style={styles.podTrack}>
-                    <View style={[styles.podFill, { width: `${Math.max(cell.amount > 0 ? 3 : 0, share * 100)}%`, backgroundColor: tone }]} />
-                  </View>
-                </View>
-                <Text style={[styles.figure, cell.amount === 0 && styles.figureQuiet]}>{inr(cell.amount)}</Text>
-              </Pressable>
-            );
-          })}
+                </Pressable>
+              );
+            })}
           </View>
         </View>
       </View>
 
+      <View style={styles.tableCard}>
       <View style={styles.tableHead}>
         <Text style={styles.tableTitle}>
-          {rows.length} trip{rows.length === 1 ? "" : "s"}
+          {filter.kpi === "uninvoiced" || filter.pod
+            ? `Unbilled trips (${rows.length})`
+            : filtering
+              ? `Filtered trips (${rows.length})`
+              : `Receivables (${rows.length})`}
           {filtering ? ` of ${book.lines.length}` : ""}
           {` · TDS ${inr(rows.reduce((sum, row) => sum + row.expectedTds, 0))} · To receive ${inr(rows.reduce((sum, row) => sum + row.expectedBank, 0))}`}
         </Text>
@@ -868,6 +1258,7 @@ export function InvoiceArPanel({
               setFilter(EMPTY_FILTER);
               setSheetFilters({});
               setSheetSort(null);
+              setAgingView("all");
             }}
             accessibilityRole="button"
           >
@@ -951,6 +1342,7 @@ export function InvoiceArPanel({
             </Pressable>
           ))
         )}
+      </View>
       </View>
       </>
       )}
@@ -1063,6 +1455,7 @@ function AgingBar({
   label,
   amount,
   width,
+  meta,
   tone,
   selected,
   onPress,
@@ -1070,6 +1463,7 @@ function AgingBar({
   label: string;
   amount: number;
   width: number;
+  meta?: string;
   tone: "open" | "uninvoiced";
   selected: boolean;
   onPress: () => void;
@@ -1081,25 +1475,40 @@ function AgingBar({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityState={{ selected }}
+      accessibilityLabel={`${label} ${inr(amount)}`}
     >
       <Text style={styles.barName}>{label}</Text>
       <View style={styles.barTrack}>
         <View
           style={[
             styles.barFill,
-            { width: `${Math.max(amount > 0 ? 3 : 0, Math.min(100, width * 100))}%`, backgroundColor: fill },
+            {
+              width: `${Math.max(amount > 0 ? 3 : 0, Math.min(100, width * 100))}%`,
+              backgroundColor: fill,
+            },
           ]}
         />
       </View>
-      <Text style={[styles.figure, amount === 0 && styles.figureQuiet]}>{inr(amount)}</Text>
+      <View style={styles.figureCol}>
+        <Text style={[styles.figure, amount === 0 && styles.figureQuiet]}>{inr(amount)}</Text>
+        {meta ? <Text style={styles.figureMeta}>{meta}</Text> : null}
+      </View>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: Theme.surface },
+  page: { flex: 1, width: "100%", alignSelf: "stretch", backgroundColor: Theme.surface },
   captureLaunch: { flexGrow: 0, alignSelf: "flex-end" },
-  pageContent: { padding: 16, paddingBottom: 28, gap: 12 },
+  pageContent: {
+    width: "100%",
+    alignSelf: "stretch",
+    flexGrow: 1,
+    paddingHorizontal: 12,
+    paddingTop: 12,
+    paddingBottom: 28,
+    gap: 12,
+  },
   empty: {
     flex: 1,
     alignItems: "center",
@@ -1117,20 +1526,100 @@ const styles = StyleSheet.create({
   },
   captureBar: {
     flexDirection: "row",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    gap: 12,
+    width: "100%",
+  },
+  captureCopy: { flex: 1, minWidth: 0, gap: 6 },
+  pageTitle: { fontSize: 16, fontWeight: "600", color: Theme.textPrimaryDark },
+  headerMetaRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: 8,
+  },
+  headerActions: { flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 0 },
+  chipBtn: {
+    minHeight: 28,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.border,
+    backgroundColor: Theme.cardWhite,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  chipBtnOn: { borderColor: Theme.primary, backgroundColor: Theme.surface },
+  chipBtnText: { fontSize: 11, fontWeight: "500", color: Theme.textSecondary },
+  chipBtnTextOn: { color: Theme.textPrimaryDark },
+  filterBackdrop: {
+    flex: 1,
+    backgroundColor: Theme.overlayBackdrop,
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 24,
+  },
+  filterSheet: {
+    width: "100%",
+    maxWidth: 420,
+    borderRadius: 14,
+    backgroundColor: Theme.cardWhite,
+    padding: 16,
+    gap: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.border,
+  },
+  filterSheetHead: {
+    flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     gap: 12,
   },
-  captureCopy: { flex: 1, minWidth: 0 },
+  filterSectionLabel: {
+    marginTop: 4,
+    fontSize: 11,
+    fontWeight: "600",
+    color: Theme.textMuted,
+    textTransform: "uppercase",
+    letterSpacing: 0.4,
+  },
+  filterChipRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  filterClearBtn: {
+    marginTop: 6,
+    minHeight: 40,
+    borderRadius: 8,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.border,
+    backgroundColor: Theme.surface,
+  },
+  filterClearText: { fontSize: 12, fontWeight: "500", color: Theme.primary },
   captureBtn: {
-    minHeight: 36,
-    paddingHorizontal: 14,
+    minHeight: 28,
+    paddingHorizontal: 10,
     borderRadius: 8,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: Theme.primary,
   },
-  captureBtnText: { fontSize: 12, fontWeight: "500", color: Theme.buttonDarkText },
+  captureBtnText: { fontSize: 11, fontWeight: "500", color: Theme.buttonDarkText },
+  exportBtn: {
+    minHeight: 28,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.primary,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: Theme.cardWhite,
+  },
+  exportBtnText: { fontSize: 11, fontWeight: "500", color: Theme.primary },
   captureOff: { opacity: 0.45 },
   popupBackdrop: {
     flex: 1,
@@ -1263,27 +1752,70 @@ const styles = StyleSheet.create({
   summaryRow: { flexDirection: "row", justifyContent: "space-between", gap: 12 },
   allocLine: { fontSize: 12, fontWeight: "400", color: Theme.textPrimaryDark },
   captureNote: { fontSize: 12, fontWeight: "400", color: Theme.textSecondary },
-  kpiRow: { flexDirection: "row", gap: 8 },
+  kpiRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "stretch",
+    gap: 8,
+    width: "100%",
+  },
   kpi: {
-    flex: 1,
-    minWidth: 0,
-    minHeight: 68,
-    justifyContent: "space-between",
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 0,
+    minWidth: 140,
+    minHeight: 88,
+    justifyContent: "flex-start",
+    gap: 4,
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderRadius: 10,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1.5,
     borderColor: Theme.border,
     backgroundColor: Theme.cardWhite,
   },
-  kpiOn: { borderColor: Theme.primary, backgroundColor: Theme.surface },
-  kpiValue: { fontSize: 15, fontWeight: "500", color: Theme.textPrimaryDark },
-  kpiLabel: { marginTop: 6, fontSize: 11, fontWeight: "400", color: Theme.textMuted },
-  reportRow: { flexDirection: "row", alignItems: "stretch", gap: 12 },
+  kpiOn: { borderColor: Theme.primary, backgroundColor: Theme.cardWhite },
+  kpiTop: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    gap: 8,
+    minWidth: 0,
+  },
+  kpiValue: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 15,
+    fontWeight: "600",
+    color: Theme.textPrimaryDark,
+    fontVariant: ["tabular-nums"],
+  },
+  kpiPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+    backgroundColor: Theme.surface,
+  },
+  kpiPillText: { fontSize: 10, fontWeight: "500", color: Theme.textSecondary },
+  kpiDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 99,
+    marginTop: 4,
+    backgroundColor: Theme.warning,
+  },
+  kpiLabel: { fontSize: 11, fontWeight: "500", color: Theme.textSecondary },
+  kpiSub: {
+    fontSize: 11,
+    fontWeight: "400",
+    color: Theme.textMuted,
+    lineHeight: 14,
+  },
+  reportRow: { flexDirection: "row", alignItems: "stretch", gap: 10, width: "100%" },
   card: {
     flex: 1,
     minWidth: 0,
-    padding: 14,
+    padding: 12,
     borderRadius: 10,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: Theme.border,
@@ -1295,32 +1827,65 @@ const styles = StyleSheet.create({
     alignItems: "flex-start",
     justifyContent: "space-between",
     gap: 12,
+    flexWrap: "wrap",
   },
   cardHeadCopy: { flex: 1, minWidth: 0 },
   cardTitle: { fontSize: 13, fontWeight: "500", color: Theme.textPrimaryDark },
   cardHint: { marginTop: 2, fontSize: 11, fontWeight: "400", color: Theme.textMuted },
-  legend: { flexDirection: "row", alignItems: "center", gap: 10, paddingTop: 2 },
+  agingControls: { alignItems: "flex-end", gap: 8, flexShrink: 0 },
+  legend: { flexDirection: "row", alignItems: "center", gap: 10 },
   legendItem: { flexDirection: "row", alignItems: "center", gap: 5 },
   legendDot: { width: 8, height: 8, borderRadius: 99 },
   legendText: { fontSize: 11, fontWeight: "400", color: Theme.textSecondary },
+  segment: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderRadius: 8,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.border,
+    overflow: "hidden",
+    backgroundColor: Theme.surface,
+  },
+  segmentItem: {
+    minHeight: 28,
+    paddingHorizontal: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  segmentItemOn: { backgroundColor: Theme.cardWhite },
+  segmentText: { fontSize: 11, fontWeight: "500", color: Theme.textMuted },
+  segmentTextOn: { color: Theme.textPrimaryDark },
   bucketBlock: { marginTop: 8, paddingTop: 8 },
   bucketRule: {
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: Theme.surfaceBorder,
   },
+  bucketLabelRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginBottom: 2,
+  },
   bucketLabel: { fontSize: 11, fontWeight: "500", color: Theme.textPrimaryDark },
+  needsAction: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+    backgroundColor: Theme.warningMuted,
+  },
+  needsActionText: { fontSize: 10, fontWeight: "600", color: Theme.warning },
   barRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    minHeight: 26,
+    minHeight: 32,
     marginTop: 4,
     paddingHorizontal: 6,
-    paddingVertical: 2,
+    paddingVertical: 4,
     borderRadius: 6,
   },
   barRowOn: { backgroundColor: Theme.brandBlueWashSubtle },
-  barName: { width: 84, fontSize: 11, fontWeight: "400", color: Theme.textSecondary },
+  barName: { width: 78, fontSize: 11, fontWeight: "400", color: Theme.textSecondary },
   barTrack: {
     flex: 1,
     minWidth: 0,
@@ -1330,13 +1895,21 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   barFill: { height: 6, borderRadius: 99 },
+  figureCol: { width: 128, flexShrink: 0, alignItems: "flex-end", gap: 1 },
   figure: {
-    width: 118,
-    flexShrink: 0,
+    width: "100%",
     textAlign: "right",
     fontSize: 12,
-    fontWeight: "500",
+    fontWeight: "600",
     color: Theme.textPrimaryDark,
+    fontVariant: ["tabular-nums"],
+  },
+  figureMeta: {
+    width: "100%",
+    textAlign: "right",
+    fontSize: 11,
+    fontWeight: "400",
+    color: Theme.textMuted,
     fontVariant: ["tabular-nums"],
   },
   figureQuiet: { fontWeight: "400", color: Theme.textMuted },
@@ -1344,9 +1917,9 @@ const styles = StyleSheet.create({
   podRow: {
     flex: 1,
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "stretch",
     gap: 10,
-    minHeight: 64,
+    minHeight: 88,
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderRadius: 8,
@@ -1355,37 +1928,66 @@ const styles = StyleSheet.create({
     backgroundColor: Theme.surface,
   },
   podRowOn: { borderColor: Theme.primary, backgroundColor: Theme.cardWhite },
-  podMark: { width: 3, alignSelf: "stretch", borderRadius: 99 },
-  podCopy: { minWidth: 0, flex: 1, gap: 8 },
+  podMark: { width: 4, alignSelf: "stretch", borderRadius: 99 },
+  podCopy: { minWidth: 0, flex: 1, gap: 4, justifyContent: "space-between" },
   podTitleRow: {
     flexDirection: "row",
-    alignItems: "baseline",
+    alignItems: "flex-start",
     justifyContent: "space-between",
     gap: 8,
   },
   podLabel: { fontSize: 12, fontWeight: "500", color: Theme.textPrimaryDark },
-  podMeta: { fontSize: 11, fontWeight: "400", color: Theme.textMuted },
+  podMetaValue: {
+    flexShrink: 1,
+    fontSize: 11,
+    fontWeight: "500",
+    color: Theme.textPrimaryDark,
+    fontVariant: ["tabular-nums"],
+    textAlign: "right",
+  },
+  podShare: { fontSize: 11, fontWeight: "400", color: Theme.textMuted },
   podTrack: {
     height: 4,
     borderRadius: 99,
     backgroundColor: Theme.cardWhite,
     overflow: "hidden",
+    marginTop: 2,
   },
   podFill: { height: 4, borderRadius: 99 },
-  tableHead: {
+  podCta: {
     marginTop: 4,
-    marginBottom: 8,
+    alignSelf: "flex-end",
+    fontSize: 11,
+    fontWeight: "500",
+    color: Theme.primary,
+  },
+  tableCard: {
+    width: "100%",
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.border,
+    backgroundColor: Theme.cardWhite,
+    overflow: "hidden",
+  },
+  tableHead: {
+    paddingHorizontal: 14,
+    paddingTop: 12,
+    paddingBottom: 8,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     gap: 12,
   },
-  tableTitle: { fontSize: 13, fontWeight: "500", color: Theme.textPrimaryDark },
+  tableTitle: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 13,
+    fontWeight: "500",
+    color: Theme.textPrimaryDark,
+  },
   clear: { fontSize: 12, fontWeight: "500", color: Theme.primary },
   table: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: Theme.border,
-    borderRadius: 10,
+    width: "100%",
     overflow: "hidden",
     backgroundColor: Theme.cardWhite,
   },

@@ -5,6 +5,7 @@ import type { InvoiceDraftClientRow } from '../invoicePreviewClients.service';
 import {
   buildInvoiceDraftModel,
   formatInvoicePreviewDate,
+  freightLineDetail,
   invoiceDraftTaxDisplay,
   invoicingClientGroupKey,
   mapInvoiceDraftModelToPdfData,
@@ -500,6 +501,79 @@ describe('buildInvoiceDraftModel', () => {
     expect(model.tax.block_reason).toBe('multiple_clients');
   });
 
+  it('hides default unit ea under trip/SKU line detail', () => {
+    expect(
+      freightLineDetail(
+        { line_type: 'goods', trip_ref: 'SAT812GOGTRIP002012', unit: 'ea' },
+        [],
+      ),
+    ).toBe('SAT812GOGTRIP002012');
+    expect(
+      freightLineDetail(
+        { line_type: 'goods', trip_ref: null, unit: 'ea' },
+        [],
+      ),
+    ).toBe('');
+    expect(
+      freightLineDetail(
+        { line_type: 'goods', trip_ref: 'SKU-9', unit: 'kg' },
+        [],
+      ),
+    ).toBe('SKU-9 · kg');
+    expect(
+      freightLineDetail(
+        {
+          line_type: 'freight',
+          trip_ref: 'SAT812GOGTRIP002012',
+          unit: 'trip',
+        },
+        [{ trip_id: 'SAT812GOGTRIP002012', lr_number: 'AH2766' }],
+      ),
+    ).toBe('AH2766');
+  });
+
+  it('shows HSN/SAC under line detail when filled', () => {
+    expect(
+      freightLineDetail(
+        {
+          line_type: 'goods',
+          trip_ref: null,
+          unit: 'ea',
+          hsn_sac: '996511',
+        },
+        [],
+      ),
+    ).toBe('HSN 996511');
+    expect(
+      freightLineDetail(
+        {
+          line_type: 'goods',
+          trip_ref: 'SKU-9',
+          unit: 'kg',
+          hsn_sac: '9965',
+        },
+        [],
+      ),
+    ).toBe('SKU-9 · kg · HSN 9965');
+    expect(
+      freightLineDetail(
+        {
+          line_type: 'freight',
+          trip_ref: 'SAT812GOGTRIP002012',
+          unit: 'trip',
+          hsn_sac: '996511',
+        },
+        [{ trip_id: 'SAT812GOGTRIP002012', lr_number: 'AH2766' }],
+      ),
+    ).toBe('AH2766 · HSN 996511');
+    expect(
+      freightLineDetail(
+        { line_type: 'goods', trip_ref: null, unit: 'ea', hsn_sac: '   ' },
+        [],
+      ),
+    ).toBe('');
+  });
+
   it('keeps a deterministic preview date', () => {
     const a = buildInvoiceDraftModel({
       issuer: issuer(),
@@ -547,5 +621,11 @@ describe('invoicePreviewModel source contract', () => {
     expect(pdfRoute).not.toMatch(/onFinalize/);
     expect(pdfRoute).not.toMatch(/buildInvoiceNo/);
     expect(pdfRoute).not.toMatch(/Issue Invoice/);
+  });
+
+  it('pdf-preview maps consignor/consignee onto the paper lines', () => {
+    expect(pdfRoute).toMatch(/resolveInvoiceLineParties/);
+    expect(pdfRoute).toMatch(/consignor:\s*parties\.consignor/);
+    expect(pdfRoute).toMatch(/consignee:\s*parties\.consignee/);
   });
 });

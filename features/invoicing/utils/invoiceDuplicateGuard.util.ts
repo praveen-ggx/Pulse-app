@@ -46,13 +46,18 @@ export function planDraftSave(args: {
       invoiceNumber: others[0].invoiceNumber,
     };
   }
+  // Only reuse activeDraftId when that draft already holds at least one of
+  // these trips. A leftover Manual / other-client draft id must not be
+  // overwritten — that hid new trip drafts from the Drafts tab.
   if (activeId) {
     const active = args.drafts.find((draft) => draft.id === activeId);
-    return {
-      action: "update",
-      draftId: activeId,
-      invoiceNumber: active?.invoiceNumber ?? "",
-    };
+    if (active && sharesTrip(active, tripIds)) {
+      return {
+        action: "update",
+        draftId: activeId,
+        invoiceNumber: active.invoiceNumber,
+      };
+    }
   }
   return { action: "insert" };
 }

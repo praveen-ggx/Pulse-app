@@ -377,7 +377,6 @@ export const renderInvoiceToHtml = ({
                   </td>
                   <td>
                     <p style="margin:0;">${trip.route}</p>
-                    <p style="margin:0; font-size:10px; color:#777;">${trip.details || 'Vehicle N/A'}</p>
                   </td>
                   <td><span class="trip-date">${getTripDetails(trip)}</span></td>
                   <td class="amount">${formatCurrency(trip.amount)}</td>

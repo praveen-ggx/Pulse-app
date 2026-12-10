@@ -7,6 +7,8 @@ export type ManualInvoiceLineDraft = {
   description: string;
   sku: string;
   hsnSac: string;
+  /** Distinguishes HSN (goods) vs SAC (services) per line item. */
+  codeType?: "HSN" | "SAC";
   qty: string;
   rate: string;
   discount: string;
@@ -22,7 +24,7 @@ export function emptyManualInvoiceLine(id?: string): ManualInvoiceLineDraft {
     qty: "1",
     rate: "",
     discount: "0",
-    taxRate: "18",
+    taxRate: "0",
   };
 }
 
@@ -35,8 +37,7 @@ export function buildManualInvoiceLines(
       const rate = Number(draft.rate);
       const discount = Number(draft.discount || 0);
       const taxRate = Number(draft.taxRate);
-      const description =
-        draft.description.trim() || draft.sku.trim() || "Line item";
+      const description = draft.description.trim() || "Line item";
       if (!Number.isFinite(qty) || qty <= 0) return null;
       if (!Number.isFinite(rate) || rate < 0) return null;
       const taxable = round2(Math.max(0, qty * rate - (Number.isFinite(discount) ? discount : 0)));
@@ -50,6 +51,7 @@ export function buildManualInvoiceLines(
         taxable_value: taxable,
         line_type: "goods",
         hsn_sac: normalizeHsnSac(draft.hsnSac),
+        ...(draft.codeType ? { code_type: draft.codeType } : {}),
         tax_rate: Number.isFinite(taxRate) ? taxRate : null,
       };
     })

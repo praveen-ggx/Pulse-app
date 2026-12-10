@@ -51,7 +51,9 @@ export function useInvoicingExecuteTripsQuery(orgId: string | null) {
       return trips;
     },
     enabled: !!orgId,
-    staleTime: 300_000,
+    staleTime: 0,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
     placeholderData: keepPreviousData,
   });
 }

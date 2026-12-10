@@ -5,8 +5,20 @@ import {
   emptyManualInvoiceLine,
   type ManualInvoiceLineDraft,
 } from "@/features/invoicing/utils/manualInvoice.util";
-import { useEffect } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import FontAwesome from "@expo/vector-icons/FontAwesome";
+import DateTimePicker from "@react-native-community/datetimepicker";
+import { useEffect, useState } from "react";
+import { Calendar } from "react-native-calendars";
+import {
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 
 export function FinanceManualInvoicePanel({
   clientName,
@@ -23,6 +35,8 @@ export function FinanceManualInvoicePanel({
   onPaymentTerms,
   onLines,
   onLinesBuilt,
+  rcmInvoice = false,
+  onRcmInvoice,
 }: {
   clientName: string;
   invoiceDate: string;
@@ -38,6 +52,9 @@ export function FinanceManualInvoicePanel({
   onPaymentTerms: (v: string) => void;
   onLines: (next: ManualInvoiceLineDraft[]) => void;
   onLinesBuilt: (lines: InvoiceLineSnapshot[]) => void;
+  /** Reverse-charge (RCM) invoice — prints notes + RCM INVOICE on the paper. */
+  rcmInvoice?: boolean;
+  onRcmInvoice?: (value: boolean) => void;
 }) {
   useEffect(() => {
     onLinesBuilt(buildManualInvoiceLines(lines));
@@ -78,10 +95,10 @@ export function FinanceManualInvoicePanel({
 
           <View style={styles.grid}>
             <View style={styles.gridCell}>
-              <Field label="Invoice date" value={invoiceDate} onChange={onInvoiceDate} />
+              <DateField label="Invoice date" value={invoiceDate} onChange={onInvoiceDate} />
             </View>
             <View style={styles.gridCell}>
-              <Field label="Due date" value={dueDate} onChange={onDueDate} placeholder="Due date" />
+              <DateField label="Due date" value={dueDate} onChange={onDueDate} />
             </View>
             <View style={styles.gridCell}>
               <Field label="PO / Reference" value={poReference} onChange={onPoReference} placeholder="PO / Reference" />
@@ -95,6 +112,28 @@ export function FinanceManualInvoicePanel({
             <Text style={styles.supplyLabel}>Place of supply</Text>
             <Text style={styles.supplyValue}>{placeOfSupply || "Not set"}</Text>
           </View>
+
+          {onRcmInvoice ? (
+            <View style={styles.rcmBlock}>
+              <Pressable
+                style={[styles.rcmToggle, rcmInvoice && styles.rcmToggleOn]}
+                onPress={() => onRcmInvoice(!rcmInvoice)}
+                accessibilityRole="button"
+                accessibilityLabel="RCM invoice"
+                accessibilityState={{ selected: rcmInvoice }}
+              >
+                <View style={[styles.rcmDot, rcmInvoice && styles.rcmDotOn]} />
+                <Text style={[styles.rcmToggleText, rcmInvoice && styles.rcmToggleTextOn]}>
+                  RCM invoice
+                </Text>
+              </Pressable>
+              <Text style={styles.rcmCaption}>
+                {rcmInvoice
+                  ? "Prints reverse-charge note + RCM INVOICE on the tax invoice"
+                  : "Mark when GST is payable by the recipient"}
+              </Text>
+            </View>
+          ) : null}
 
           <View style={styles.sectionRow}>
             <Text style={styles.section}>Line items</Text>
@@ -115,13 +154,60 @@ export function FinanceManualInvoicePanel({
                     <Field label="SKU" value={line.sku} onChange={(sku) => patch(line.id, { sku })} placeholder="SKU" />
                   </View>
                   <View style={styles.flex}>
-                    <Field
-                      label="HSN/SAC"
-                      value={line.hsnSac}
-                      onChange={(hsnSac) => patch(line.id, { hsnSac })}
-                      keyboard="number-pad"
-                      placeholder="HSN/SAC"
-                    />
+                    <View style={styles.field}>
+                      <View style={styles.codeLabelRow}>
+                        <Text style={styles.label}>Code</Text>
+                        <View style={styles.codeTypeToggle}>
+                          {(["HSN", "SAC"] as const).map((kind) => {
+                            const active =
+                              (line.codeType ?? (line.hsnSac.startsWith("99") ? "SAC" : "HSN")) === kind;
+                            return (
+                              <Pressable
+                                key={kind}
+                                style={[styles.codeTypePill, active && styles.codeTypePillOn]}
+                                onPress={() => patch(line.id, { codeType: kind })}
+                                accessibilityRole="button"
+                                accessibilityState={{ selected: active }}
+                                accessibilityLabel={`Use ${kind} code`}
+                              >
+                                <Text style={[styles.codeTypeText, active && styles.codeTypeTextOn]}>
+                                  {kind}
+                                </Text>
+                              </Pressable>
+                            );
+                          })}
+                        </View>
+                      </View>
+                      <TextInput
+                        style={styles.input}
+                        value={line.hsnSac}
+                        onChangeText={(raw) => {
+                          const upper = raw.toUpperCase();
+                          const nextCodeType = upper.includes("SAC")
+                            ? "SAC"
+                            : upper.includes("HSN")
+                              ? "HSN"
+                              : line.codeType;
+                          const digits = raw.replace(/\D/g, "").slice(0, 8);
+                          patch(line.id, {
+                            hsnSac: digits,
+                            ...(nextCodeType ? { codeType: nextCodeType } : {}),
+                          });
+                        }}
+                        placeholder={
+                          (line.codeType ?? (line.hsnSac.startsWith("99") ? "SAC" : "HSN")) === "SAC"
+                            ? "e.g. 996511"
+                            : "e.g. 8471"
+                        }
+                        placeholderTextColor={Theme.textMuted}
+                        keyboardType="default"
+                        accessibilityLabel="HSN or SAC code"
+                      />
+                      {line.hsnSac.length > 0 &&
+                      (line.hsnSac.length < 4 || line.hsnSac.length > 8) ? (
+                        <Text style={styles.fieldHint}>Enter 4–8 digits</Text>
+                      ) : null}
+                    </View>
                   </View>
                 </View>
                 <View style={styles.row}>
@@ -204,12 +290,14 @@ function Field({
   onChange,
   keyboard,
   placeholder,
+  hint,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
   keyboard?: "number-pad" | "decimal-pad";
   placeholder?: string;
+  hint?: string;
 }) {
   return (
     <View style={styles.field}>
@@ -223,6 +311,139 @@ function Field({
         keyboardType={keyboard}
         accessibilityLabel={label}
       />
+      {hint ? <Text style={styles.fieldHint}>{hint}</Text> : null}
+    </View>
+  );
+}
+
+function isIsoDate(value: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
+
+function formatDateDisplay(iso: string): string {
+  if (!isIsoDate(iso)) return iso || "YYYY-MM-DD";
+  const [y, m, d] = iso.split("-");
+  return `${d}/${m}/${y}`;
+}
+
+function dateFromIso(iso: string): Date {
+  if (!isIsoDate(iso)) return new Date();
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y, (m ?? 1) - 1, d ?? 1, 12, 0, 0, 0);
+}
+
+function isoFromDate(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function DateField({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const iso = isIsoDate(value) ? value : "";
+  const close = () => setOpen(false);
+
+  return (
+    <View style={styles.field}>
+      <Text style={styles.label}>{label}</Text>
+      <Pressable
+        style={styles.dateInput}
+        onPress={() => setOpen(true)}
+        accessibilityRole="button"
+        accessibilityLabel={`${label}, open date picker`}
+      >
+        <Text style={[styles.dateInputText, !iso && styles.dateInputPlaceholder]} numberOfLines={1}>
+          {formatDateDisplay(iso)}
+        </Text>
+        <FontAwesome name="calendar" size={12} color={Theme.textMuted} />
+      </Pressable>
+
+      {Platform.OS === "web" ? (
+        <Modal visible={open} transparent animationType="fade" onRequestClose={close}>
+          <View style={styles.datePickerBackdrop}>
+            <Pressable style={StyleSheet.absoluteFillObject} onPress={close} accessibilityLabel="Close date picker" />
+            <View style={styles.datePickerPopover}>
+              <Text style={styles.datePickerTitle}>{label}</Text>
+              <Calendar
+                current={iso || undefined}
+                onDayPress={(day: { dateString: string }) => {
+                  onChange(day.dateString);
+                  close();
+                }}
+                markedDates={
+                  iso
+                    ? {
+                        [iso]: {
+                          selected: true,
+                          selectedColor: Theme.primary,
+                          selectedTextColor: Theme.textOnPrimary,
+                        },
+                      }
+                    : undefined
+                }
+                theme={{
+                  backgroundColor: Theme.cardWhite,
+                  calendarBackground: Theme.cardWhite,
+                  textSectionTitleColor: Theme.textMuted,
+                  monthTextColor: Theme.textPrimaryDark,
+                  dayTextColor: Theme.textPrimaryDark,
+                  todayTextColor: Theme.primary,
+                  arrowColor: Theme.primary,
+                  selectedDayBackgroundColor: Theme.primary,
+                  selectedDayTextColor: Theme.textOnPrimary,
+                  textDayFontWeight: "500",
+                  textMonthFontWeight: "700",
+                  textDayHeaderFontWeight: "600",
+                }}
+              />
+            </View>
+          </View>
+        </Modal>
+      ) : null}
+
+      {open && Platform.OS === "android" ? (
+        <DateTimePicker
+          value={dateFromIso(iso)}
+          mode="date"
+          display="default"
+          onChange={(event, date) => {
+            setOpen(false);
+            if (event.type === "set" && date) onChange(isoFromDate(date));
+          }}
+        />
+      ) : null}
+
+      {Platform.OS === "ios" ? (
+        <Modal visible={open} transparent animationType="slide" onRequestClose={close}>
+          <Pressable style={styles.datePickerSheetBackdrop} onPress={close}>
+            <View style={styles.datePickerSheet}>
+              <View style={styles.datePickerSheetHeader}>
+                <Text style={styles.datePickerTitle}>{label}</Text>
+                <Pressable onPress={close} hitSlop={10} accessibilityRole="button" accessibilityLabel="Done">
+                  <Text style={styles.datePickerDone}>Done</Text>
+                </Pressable>
+              </View>
+              <DateTimePicker
+                value={dateFromIso(iso)}
+                mode="date"
+                display="spinner"
+                onChange={(_, date) => {
+                  if (date) onChange(isoFromDate(date));
+                }}
+              />
+            </View>
+          </Pressable>
+        </Modal>
+      ) : null}
     </View>
   );
 }
@@ -273,6 +494,50 @@ const styles = StyleSheet.create({
   },
   supplyLabel: { fontSize: 12, fontWeight: "400", color: Theme.textMuted },
   supplyValue: { fontSize: 12, fontWeight: "500", color: Theme.textPrimaryDark },
+  rcmBlock: {
+    marginTop: 10,
+    gap: 4,
+  },
+  rcmToggle: {
+    alignSelf: "flex-start",
+    minHeight: 28,
+    paddingHorizontal: 10,
+    borderRadius: 6,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.border,
+    backgroundColor: Theme.cardWhite,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  rcmToggleOn: {
+    borderColor: Theme.primary,
+    backgroundColor: Theme.surface,
+  },
+  rcmDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: Theme.border,
+  },
+  rcmDotOn: {
+    backgroundColor: Theme.primary,
+  },
+  rcmToggleText: {
+    fontSize: 11,
+    fontWeight: "600",
+    letterSpacing: 0.2,
+    color: Theme.textSecondary,
+    textTransform: "uppercase",
+  },
+  rcmToggleTextOn: {
+    color: Theme.primary,
+  },
+  rcmCaption: {
+    fontSize: 11,
+    fontWeight: "400",
+    color: Theme.textMuted,
+  },
   sectionRow: {
     marginTop: 16,
     marginBottom: 8,
@@ -300,6 +565,34 @@ const styles = StyleSheet.create({
   lineAmount: { fontSize: 13, fontWeight: "500", color: Theme.primary },
   field: { marginBottom: 8 },
   label: { fontSize: 11, fontWeight: "400", color: Theme.textMuted, marginBottom: 4 },
+  fieldHint: {
+    marginTop: 4,
+    fontSize: 11,
+    fontWeight: "400",
+    color: Theme.warning ?? Theme.textMuted,
+  },
+  codeLabelRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 6,
+    marginBottom: 4,
+  },
+  codeTypeToggle: { flexDirection: "row", alignItems: "center", gap: 4 },
+  codeTypePill: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.border,
+    backgroundColor: Theme.cardWhite,
+  },
+  codeTypePillOn: {
+    backgroundColor: Theme.primary,
+    borderColor: Theme.primary,
+  },
+  codeTypeText: { fontSize: 10, fontWeight: "600", color: Theme.textMuted },
+  codeTypeTextOn: { color: Theme.textOnPrimary },
   input: {
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: Theme.border,
@@ -311,6 +604,68 @@ const styles = StyleSheet.create({
     fontWeight: "400",
     backgroundColor: Theme.cardWhite,
   },
+  dateInput: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.border,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    minHeight: 40,
+    backgroundColor: Theme.cardWhite,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  dateInputText: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 13,
+    fontWeight: "400",
+    color: Theme.textPrimaryDark,
+  },
+  dateInputPlaceholder: { color: Theme.textMuted },
+  datePickerBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.45)",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 16,
+  },
+  datePickerPopover: {
+    width: "100%",
+    maxWidth: 360,
+    backgroundColor: Theme.cardWhite,
+    borderRadius: 12,
+    padding: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.border,
+  },
+  datePickerTitle: {
+    fontSize: 13,
+    fontWeight: "500",
+    color: Theme.textPrimaryDark,
+    marginBottom: 8,
+  },
+  datePickerSheetBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.4)",
+    justifyContent: "flex-end",
+  },
+  datePickerSheet: {
+    backgroundColor: Theme.cardWhite,
+    borderTopLeftRadius: 14,
+    borderTopRightRadius: 14,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 24,
+  },
+  datePickerSheetHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 4,
+  },
+  datePickerDone: { fontSize: 14, fontWeight: "600", color: Theme.primary },
   row: { flexDirection: "row", gap: 8 },
   flex: { flex: 1, minWidth: 0 },
   add: {

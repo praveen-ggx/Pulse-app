@@ -198,7 +198,7 @@ export function PartyHighlightsCard({
 const hl = {
   emptyValue: {
     color: METRONIC.muted,
-    fontStyle: "italic" as const,
+    fontStyle: "normal" as const,
     fontWeight: "500" as const,
   },
   expandBtn: {

@@ -389,9 +389,10 @@ export function InvoicePreviewPanel({
   ]);
 
   // Typed Qty flows into the lines, tax and total the paper, save and issue all use.
+  // Qty is draft-only: an issued invoice (including Revise) always shows its saved amounts.
   const draft = useMemo(
-    () => (baseDraft ? applyInvoiceLineQtyEdits(baseDraft, qtyEdits) : null),
-    [baseDraft, qtyEdits],
+    () => (baseDraft ? applyInvoiceLineQtyEdits(baseDraft, frozen ? {} : qtyEdits) : null),
+    [baseDraft, frozen, qtyEdits],
   );
 
   useEffect(() => {
@@ -900,14 +901,8 @@ export function InvoicePreviewPanel({
       notes,
       paymentTerms,
       document: {
+        // Amounts are final once issued: a revision never changes lines' amounts or the total.
         lines: linesWithPartyEdits.length > 0 ? linesWithPartyEdits : draft.lines,
-        totals: {
-          subtotal: draft.tax.taxable_base,
-          cgst: draft.tax.cgst_amount,
-          sgst: draft.tax.sgst_amount,
-          igst: draft.tax.igst_amount,
-          totalAmount: reverseCharge ? draft.tax.taxable_base : draft.tax.total_amount,
-        },
         issuer: {
           legal_name: draft.issuer.businessName,
           detail: issuedLock?.issuerLines ?? [],
@@ -1159,7 +1154,7 @@ export function InvoicePreviewPanel({
             : undefined
         }
         onLineQtyChange={
-          paperEditable
+          paperEditable && !frozen
             ? (lineId, qty) => {
                 setQtyEdits((prev) => ({ ...prev, [lineId]: qty }));
               }

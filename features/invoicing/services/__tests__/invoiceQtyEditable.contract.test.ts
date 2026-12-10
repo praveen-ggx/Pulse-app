@@ -21,7 +21,7 @@ describe("Invoice paper Qty is editable and flows into totals", () => {
   );
 
   it("the draft used everywhere is recalculated from the typed Qty", () => {
-    expect(panelSrc).toMatch(/const draft = useMemo\(\s*\(\) => \(baseDraft \? applyInvoiceLineQtyEdits\(baseDraft, qtyEdits\)/);
+    expect(panelSrc).toMatch(/const draft = useMemo\(\s*\(\) => \(baseDraft \? applyInvoiceLineQtyEdits\(baseDraft, frozen \? \{\} : qtyEdits\)/);
   });
 
   it("Qty is editable on drafts, and on issued invoices only in revise mode", () => {
@@ -35,10 +35,11 @@ describe("Invoice paper Qty is editable and flows into totals", () => {
     expect(panelSrc).toMatch(/amount: money\(line\.taxable_value\)/);
   });
 
-  it("a revision saves the totals, not only the lines", () => {
-    expect(panelSrc).toMatch(/totals: \{\s*subtotal: draft\.tax\.taxable_base/);
-    expect(listSrc).toMatch(/patch\.total_amount = totals\.totalAmount/);
-    expect(listSrc).toMatch(/patch\.subtotal = totals\.subtotal/);
+  it("on an issued invoice Qty is read-only and a revision never sends totals", () => {
+    expect(panelSrc).toMatch(/onLineQtyChange=\{\s*paperEditable && !frozen/);
+    expect(panelSrc).toMatch(/applyInvoiceLineQtyEdits\(baseDraft, frozen \? \{\} : qtyEdits\)/);
+    expect(panelSrc).not.toMatch(/totals: \{/);
+    expect(listSrc).not.toMatch(/patch\.total_amount = /);
   });
 
   it("issue checks freight against the trip rate, allowing Qty to change", () => {

@@ -113,7 +113,12 @@ export function invoiceIssueCheckAmounts(
     if (Math.abs((Number(line.rate) || 0) - trip.amount) > 0.02) {
       throw new Error("A trip rate on the invoice does not match its trip price. Refresh and try again.");
     }
-    return Number(line.taxable_value) || 0;
+    const amount = Number(line.taxable_value) || 0;
+    const qty = Number(line.qty) || 0;
+    const rate = Number(line.rate) || 0;
+    // The amount must be Qty × Rate, so a stored line cannot carry an amount the Qty does not explain.
+    if (Math.abs(amount - round2(qty * rate)) > 0.02) throw mismatch();
+    return amount;
   });
   const extrasTotal = round2(
     lines

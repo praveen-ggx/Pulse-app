@@ -28,6 +28,7 @@ Invoice-only work, split out of `sneha/V1.0.21`. Driver / PulsePilot / Play Stor
 - Manual Invoice line items: typing an SKU no longer copies into Item description when Description is empty; the SKU stays in its own field and the description falls back to `Line item`.
 - Manual Invoice line items: the HSN/SAC field is now typeable and has an explicit **HSN | SAC** toggle per line. The chosen code type is stored on the line (`code_type`) and shown on the invoice as `HSN <code>` or `SAC <code>`, so each item carries its own code.
 - Bill to edits now persist (correction to the bullet above): the edited client name and details flow into Preview, Download PDF, saved drafts (`client_name` + `client_snapshot`, reloaded from Drafts), issued invoices, and revisions.
+- Qty is draft-only (correction to the Qty bullets above): on issued invoices, including Revise, Qty is read-only, and a revision saves no amount columns (subtotal, GST, total). An issued invoice's amount is final; a wrong amount is corrected with a credit note. Issue also checks that each freight line amount equals Qty × Rate (within 0.02) and fails with "Refresh and try again" otherwise.
 - Added a **Download** button next to **Revise** on issued invoices. It generates a clean A4 PDF (via the existing finance document output: Save as PDF on web, share sheet on native). Trips, Drafts, and Manual flows are unchanged.
 
 ## Why
@@ -50,7 +51,8 @@ None.
 - Invoicing unit tests (`npx jest features/invoicing app/invoicing`): 70 suites, 472 tests passing.
 - Full `npx jest --ci --silent`: 992 suites passed (1 skipped), 7010 tests passed (4 skipped), 0 failed.
 - `npm run test:navigation-policy`: 69 tests passing.
-- Qty on the invoice paper is editable on drafts and on issued invoices (revise mode). Qty × rate sets the line amount; tax and total are recomputed from the lines, and the draft, issue and revision save those totals. Issue accepts a Qty change because freight is checked against each trip's rate, not its quantity.
+- Qty on the invoice paper is editable on drafts. Qty × rate sets the line amount; tax and total are recomputed from the lines, and the draft and issue save those totals. Issue accepts a Qty change because freight is checked against each trip's rate, and each amount must equal Qty × Rate (within 0.02).
+- New tests: "Revise on an issued invoice can't change Qty or the total" (`invoiceRevisionAmounts.service.test.ts`) and "fails issue when a freight line amount does not equal Qty × Rate" (`invoiceLineQty.util.test.ts`).
 - Duplicate invoice-number check matches the exact number (`%` and `_` are escaped).
 - Bill to name and details edited on the invoice paper now flow into Preview, Download PDF, saved drafts (`client_name` + `client_snapshot`), issued invoices, and revisions.
 - `npx jest features/invoicing`: 73 suites, 488 tests passing.

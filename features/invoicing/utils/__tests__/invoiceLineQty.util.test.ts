@@ -137,6 +137,13 @@ describe("invoiceIssueCheckAmounts", () => {
     );
   });
 
+  it("fails issue when a freight line amount does not equal Qty × Rate", () => {
+    const broken = { ...freight("trip-1", 1000, 2), taxable_value: 1500 };
+    expect(() => invoiceIssueCheckAmounts([broken], [{ id: "trip-1", amount: 1000 }])).toThrow(
+      /Refresh and try again/,
+    );
+  });
+
   it("rejects lines that do not cover every selected trip", () => {
     const lines = [freight("trip-1", 1000)];
     expect(() =>

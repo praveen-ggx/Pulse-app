@@ -27,6 +27,7 @@ Invoice-only work, split out of `sneha/V1.0.21`. Driver / PulsePilot / Play Stor
 - Tax Invoice paper: **Bill to** client name and details are editable inline on drafts (read-only on issued invoices). Edits are local to the paper for now; they are not yet persisted to the invoice record.
 - Manual Invoice line items: typing an SKU no longer copies into Item description when Description is empty; the SKU stays in its own field and the description falls back to `Line item`.
 - Manual Invoice line items: the HSN/SAC field is now typeable and has an explicit **HSN | SAC** toggle per line. The chosen code type is stored on the line (`code_type`) and shown on the invoice as `HSN <code>` or `SAC <code>`, so each item carries its own code.
+- Bill to edits now persist (correction to the bullet above): the edited client name and details flow into Preview, Download PDF, saved drafts (`client_name` + `client_snapshot`, reloaded from Drafts), issued invoices, and revisions.
 - Added a **Download** button next to **Revise** on issued invoices. It generates a clean A4 PDF (via the existing finance document output: Save as PDF on web, share sheet on native). Trips, Drafts, and Manual flows are unchanged.
 
 ## Why

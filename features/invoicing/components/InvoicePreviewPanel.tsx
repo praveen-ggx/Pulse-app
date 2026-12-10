@@ -907,7 +907,8 @@ export function InvoicePreviewPanel({
           legal_name: draft.issuer.businessName,
           detail: issuedLock?.issuerLines ?? [],
         },
-        client: savedClientSnapshot ?? {
+        // Bill to is locked after issue: always keep the issued client snapshot.
+        client: {
           legal_name: draft.client.legal_name,
           gstin: draft.client.gstin,
           billing_address: draft.client.billing_address,
@@ -1141,8 +1142,8 @@ export function InvoicePreviewPanel({
         onDownload={paperLocked && draft ? handleDownloadIssuedPdf : undefined}
         billToName={customerLabel}
         billToDetail={billToDetail}
-        onBillToNameChange={paperEditable ? setBillToNameEdit : undefined}
-        onBillToDetailChange={paperEditable ? setBillToDetailEdit : undefined}
+        onBillToNameChange={paperEditable && !frozen ? setBillToNameEdit : undefined}
+        onBillToDetailChange={paperEditable && !frozen ? setBillToDetailEdit : undefined}
         lines={documentLines}
         notes={notes}
         onNotes={paperEditable ? setNotes : undefined}

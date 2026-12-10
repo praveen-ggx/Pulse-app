@@ -29,6 +29,7 @@ Invoice-only work, split out of `sneha/V1.0.21`. Driver / PulsePilot / Play Stor
 - Manual Invoice line items: the HSN/SAC field is now typeable and has an explicit **HSN | SAC** toggle per line. The chosen code type is stored on the line (`code_type`) and shown on the invoice as `HSN <code>` or `SAC <code>`, so each item carries its own code.
 - Bill to edits now persist (correction to the bullet above): the edited client name and details flow into Preview, Download PDF, saved drafts (`client_name` + `client_snapshot`, reloaded from Drafts), issued invoices, and revisions.
 - Qty is draft-only (correction to the Qty bullets above): on issued invoices, including Revise, Qty is read-only, and a revision saves no amount columns (subtotal, GST, total). An issued invoice's amount is final; a wrong amount is corrected with a credit note. Issue also checks that each freight line amount equals Qty × Rate (within 0.02) and fails with "Refresh and try again" otherwise.
+- Revise on issued invoices locks Bill to (name, GSTIN, address) along with Qty, Rate, Amount, add/remove line items, GST/RCM/HSN, and invoice number/date; only Notes, Terms, Payment terms, Item description, and Consignor/Consignee stay editable. `saveIssuedInvoiceRevision` does not write `client_snapshot` or amount columns.
 - Added a **Download** button next to **Revise** on issued invoices. It generates a clean A4 PDF (via the existing finance document output: Save as PDF on web, share sheet on native). Trips, Drafts, and Manual flows are unchanged.
 
 ## Why

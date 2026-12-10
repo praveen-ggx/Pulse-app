@@ -163,7 +163,6 @@ export async function saveIssuedInvoiceRevision(args: {
     payment_terms: string | null;
     line_items?: unknown;
     issuer_snapshot?: unknown;
-    client_snapshot?: unknown;
     tax_snapshot?: unknown;
   } = {
     notes,
@@ -172,7 +171,7 @@ export async function saveIssuedInvoiceRevision(args: {
   if (args.document) {
     patch.line_items = args.document.lines;
     patch.issuer_snapshot = args.document.issuer;
-    patch.client_snapshot = args.document.client;
+    // Bill to (client_snapshot), amounts, invoice number and date stay locked after issue.
     patch.tax_snapshot = args.document.tax;
   }
   const { error } = await supabase()

@@ -21,12 +21,23 @@ jest.mock("@/lib/supabase", () => {
 
 import { saveIssuedInvoiceRevision } from "@/features/invoicing/services/invoiceList.service";
 
-const AMOUNT_COLUMNS = ["subtotal", "cgst_amount", "sgst_amount", "igst_amount", "total_amount"];
+const LOCKED_COLUMNS = [
+  "subtotal",
+  "cgst_amount",
+  "sgst_amount",
+  "igst_amount",
+  "total_amount",
+  "gst_rate",
+  "client_snapshot",
+  "client_name",
+  "invoice_number",
+  "invoice_date",
+];
 
 describe("Revise on an issued invoice", () => {
   beforeEach(() => mockUpdate.mockReset());
 
-  it("Revise on an issued invoice can't change Qty or the total", async () => {
+  it("Revise on an issued invoice can't change Qty, total, Bill to, tax, or invoice number/date", async () => {
     const result = await saveIssuedInvoiceRevision({
       orgId: "org-1",
       invoiceId: "inv-1",
@@ -36,7 +47,7 @@ describe("Revise on an issued invoice", () => {
       document: {
         lines: [{ description: "Base freight", qty: 1, rate: 50000, taxable_value: 50000 }],
         issuer: { legal_name: "Acme" },
-        client: { legal_name: "Megha" },
+        client: { legal_name: "Changed Client" },
         tax: {},
       },
     });
@@ -44,9 +55,10 @@ describe("Revise on an issued invoice", () => {
     expect(result.error).toBeNull();
     expect(mockUpdate).toHaveBeenCalledTimes(1);
     const patch = mockUpdate.mock.calls[0]![0] as Record<string, unknown>;
-    for (const column of AMOUNT_COLUMNS) {
+    for (const column of LOCKED_COLUMNS) {
       expect(patch).not.toHaveProperty(column);
     }
     expect(patch).toHaveProperty("notes");
+    expect(patch).toHaveProperty("payment_terms");
   });
 });

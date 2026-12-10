@@ -35,11 +35,31 @@ describe("Invoice paper Qty is editable and flows into totals", () => {
     expect(panelSrc).toMatch(/amount: money\(line\.taxable_value\)/);
   });
 
-  it("on an issued invoice Qty is read-only and a revision never sends totals", () => {
+  const docSrc = readFileSync(
+    join(__dirname, "../../components/PulseInvoiceDocument.tsx"),
+    "utf8",
+  );
+
+  it("on an issued invoice (including Revise) locked fields stay read-only while text corrections stay editable", () => {
+    // Locked after issue: Qty, Bill to, invoice number/date, RCM, extra lines, tax/HSN settings.
     expect(panelSrc).toMatch(/onLineQtyChange=\{\s*paperEditable && !frozen/);
     expect(panelSrc).toMatch(/applyInvoiceLineQtyEdits\(baseDraft, frozen \? \{\} : qtyEdits\)/);
+    expect(panelSrc).toMatch(/onBillToNameChange=\{paperEditable && !frozen \? setBillToNameEdit : undefined\}/);
+    expect(panelSrc).toMatch(/onBillToDetailChange=\{paperEditable && !frozen \? setBillToDetailEdit : undefined\}/);
+    expect(panelSrc).toMatch(/onInvoiceNumberChange=\{paperLocked \|\| readOnly \? undefined : handleInvoiceNumberChange\}/);
+    expect(panelSrc).toMatch(/onInvoiceDateChange=\{paperLocked \|\| readOnly \? undefined : handleInvoiceDateChange\}/);
+    expect(panelSrc).toMatch(/onReverseChargeChange=\{\s*paperLocked \|\| readOnly \? undefined : onPreferReverseChargeChange/);
+    expect(panelSrc).toMatch(/settingsHidden=\{paperLocked\}/);
+    expect(panelSrc).toMatch(/extraItems=\{\s*paperLocked \|\| readOnly \|\| externalDraft\s*\? null/);
+    expect(docSrc).toMatch(/readOnly \|\| \(!onBillToNameChange && !onBillToDetailChange\)/);
     expect(panelSrc).not.toMatch(/totals: \{/);
     expect(listSrc).not.toMatch(/patch\.total_amount = /);
+    expect(listSrc).not.toMatch(/patch\.client_snapshot = /);
+
+    // Editable in Revise: Notes, Payment terms, Item description, Consignor/Consignee.
+    expect(panelSrc).toMatch(/onNotes=\{paperEditable \? setNotes : undefined\}/);
+    expect(panelSrc).toMatch(/onLineDescriptionChange=\{\s*paperEditable/);
+    expect(panelSrc).toMatch(/onLinePartiesChange=\{\s*paperEditable/);
   });
 
   it("issue checks freight against the trip rate, allowing Qty to change", () => {

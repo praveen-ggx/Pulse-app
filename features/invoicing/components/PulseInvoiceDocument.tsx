@@ -1361,7 +1361,7 @@ export function PulseInvoiceDocument({
               <View style={styles.identityRow}>
                 <View style={styles.identityLeft}>
                   <Text style={styles.partyLabel}>Bill to</Text>
-                  {readOnly ? (
+                  {readOnly || (!onBillToNameChange && !onBillToDetailChange) ? (
                     <>
                       <Text style={styles.billName}>{billToNameDraft}</Text>
                       <Text style={styles.issuerDetail}>{billToDetailDraft || "Billing details stay on the client profile"}</Text>
@@ -1409,7 +1409,7 @@ export function PulseInvoiceDocument({
           <View style={[styles.split, compact && styles.splitStack]}>
             <View style={styles.billCol}>
               <Text style={styles.partyLabel}>Bill to</Text>
-              {readOnly ? (
+              {readOnly || (!onBillToNameChange && !onBillToDetailChange) ? (
                 <>
                   <Text style={styles.billName}>{billToNameDraft}</Text>
                   <Text style={styles.issuerDetail}>{billToDetailDraft || "Billing details stay on the client profile"}</Text>

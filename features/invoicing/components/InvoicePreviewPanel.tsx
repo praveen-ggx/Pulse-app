@@ -40,7 +40,7 @@ import {
 import Layout from "@/constants/Layout";
 import Theme from "@/constants/Theme";
 import type { IssuedInvoicePresentation } from "@/features/invoicing/utils/savedInvoicePreview.util";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Modal, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useInvoiceNumberPlan } from "@/features/invoicing/hooks/useInvoiceNumberPlan";
 import { checkInvoiceNumberAvailability } from "@/features/invoicing/services/invoiceNumbering.service";
@@ -169,15 +169,19 @@ export function InvoicePreviewPanel({
   onPaymentRecorded: _onPaymentRecorded,
 }: InvoicePreviewPanelProps) {
   const [paymentTerms, setPaymentTermsState] = useState("Net 30");
+  // Read the latest parent callback through a ref so the setter stays stable
+  // (effects that list it as a dependency must not re-run on every parent render).
+  const onPaymentTermsChangeRef = useRef(onPaymentTermsChange);
+  onPaymentTermsChangeRef.current = onPaymentTermsChange;
   const setPaymentTerms = useCallback(
     (next: string | ((current: string) => string)) => {
       setPaymentTermsState((current) => {
         const value = typeof next === "function" ? next(current) : next;
-        if (value !== current) onPaymentTermsChange?.(value);
+        if (value !== current) onPaymentTermsChangeRef.current?.(value);
         return value;
       });
     },
-    [onPaymentTermsChange],
+    [],
   );
   const [notes, setNotes] = useState("");
   const [partyEdits, setPartyEdits] = useState<
@@ -403,6 +407,7 @@ export function InvoicePreviewPanel({
     externalDraft?.invoice_number_label,
     externalDraft?.notes,
     externalDraft?.payment_terms,
+    setPaymentTerms,
   ]);
 
   // Keep the paper date in lockstep with the left-pane / draft date (manual compose).
@@ -456,7 +461,7 @@ export function InvoicePreviewPanel({
     const terms = (externalDraft.payment_terms ?? "").trim();
     if (!terms) return;
     setPaymentTerms((current) => (current === terms ? current : terms));
-  }, [frozen, externalDraft, externalDraft?.payment_terms]);
+  }, [frozen, externalDraft, externalDraft?.payment_terms, setPaymentTerms]);
 
   const taxView = draft ? presentInvoiceTax(draft.tax, reverseCharge) : null;
   const taxDisplay = taxView ? { rows: taxView.rows, warning: taxView.warning } : null;
@@ -748,21 +753,25 @@ export function InvoicePreviewPanel({
 
   const money = (value: number) =>
     `₹${value.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  const sourceLines =
-    frozen && issuedLock?.details == null
-      ? draft?.lines ?? []
-      : invoiceLinesForNoteSplit(draft?.lines ?? [], showSplit);
+  const sourceLines = useMemo(
+    () =>
+      frozen && issuedLock?.details == null
+        ? draft?.lines ?? []
+        : invoiceLinesForNoteSplit(draft?.lines ?? [], showSplit),
+    [frozen, issuedLock?.details, draft?.lines, showSplit],
+  );
   const documentLineIds = useMemo(
     () => sourceLines.map((line, index) => invoiceLineEditId(line, index)),
     [sourceLines],
   );
+  const documentLineKey = documentLineIds.join("|");
   useEffect(() => {
     setPartyEdits({});
     setQtyEdits({});
     setDescriptionEdits({});
     setBillToNameEdit(null);
     setBillToDetailEdit(null);
-  }, [documentLineIds.join("|"), draft?.client.client_id, draft?.preview_date]);
+  }, [documentLineKey, draft?.client.client_id, draft?.preview_date]);
   const selectedTripKeySet = useMemo(() => {
     const keys = new Set<string>();
     for (const trip of selectedTrips) {

@@ -1317,7 +1317,6 @@ export function InvoicingExecuteScreen({
     },
     [
       activeWorkspace,
-      draftInvoices,
       invoiceOrgId,
       manualBuiltLines,
       manualBusy,
@@ -1855,7 +1854,6 @@ export function InvoicingExecuteScreen({
       activeClientLabel,
       activeDraftId,
       buildBlockedReason,
-      draftInvoices,
       handleCreateInvoice,
       invoiceOrgId,
       issuedInvoices,

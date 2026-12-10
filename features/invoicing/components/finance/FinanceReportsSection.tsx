@@ -43,7 +43,7 @@ import type { InvoicingTripView } from "@/features/invoicing/services/invoicing.
 import { formatDocDate, formatInr, ledgerCsv, statementFileName, toCsv } from "@/features/invoicing/utils/financeDocuments.util";
 import { exportFinanceCsv } from "@/features/invoicing/utils/financeDocumentOutput.util";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
 type ReportKey = "aging" | "outstanding" | "invoices" | "payments" | "collections" | "ledger";
@@ -592,7 +592,7 @@ function CollectionsReport({
     enabled: valid,
     staleTime: 30_000,
   });
-  const rows = query.data?.data ?? [];
+  const rows = useMemo(() => query.data?.data ?? [], [query.data?.data]);
   useEffect(() => {
     registerExport(() => onExport(rows));
     return () => registerExport(null);

@@ -556,14 +556,20 @@ export function PulseInvoiceDocument({
     setFocus(next === "payment" ? "terms" : next);
     setDetailOpen(true);
   };
-  const setDetail = (key: keyof InvoiceStyleDetails, value: string | boolean) => {
-    if (styleEditor) styleEditor.onDetail(key, value);
-    else setLocalDetails((current) => ({ ...current, [key]: value }));
-  };
-  const changeNotes = (value: string) => {
-    setNotesDraft(value);
-    onNotes?.(value);
-  };
+  const setDetail = useCallback(
+    (key: keyof InvoiceStyleDetails, value: string | boolean) => {
+      if (styleEditor) styleEditor.onDetail(key, value);
+      else setLocalDetails((current) => ({ ...current, [key]: value }));
+    },
+    [styleEditor],
+  );
+  const changeNotes = useCallback(
+    (value: string) => {
+      setNotesDraft(value);
+      onNotes?.(value);
+    },
+    [onNotes],
+  );
   const changePayment = (value: string) => {
     setPaymentDraft(value);
     onPaymentTerms?.(value);
@@ -622,7 +628,9 @@ export function PulseInvoiceDocument({
       const strippedNotes = stripRcmNotes(notesDraft);
       if (strippedNotes !== notesDraft.trim()) changeNotes(strippedNotes);
     }
-  }, [details.reverseCharge, details.terms, notesDraft, readOnly, settingsHidden]);
+    // setDetail / changeNotes are re-created each render; the prevReverseCharge guard above
+    // keeps this a no-op unless the RCM flag actually flipped.
+  }, [details.reverseCharge, details.terms, notesDraft, readOnly, settingsHidden, changeNotes, setDetail]);
   // Real stored text — user can edit via Terms / Notes editors.
   const printedNotes = notesDraft;
   const printedTerms = details.terms;

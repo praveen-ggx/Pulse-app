@@ -1,6 +1,21 @@
-import type { InvoiceDraftModel } from "@/features/invoicing/services/invoicePreviewModel.service";
 import type { InvoiceLineSnapshot } from "@/features/invoicing/services/invoiceDocumentSnapshot.service";
-import { computeInvoiceTax } from "@/features/invoicing/services/invoiceTax.service";
+import { computeInvoiceTax, type InvoiceTaxResult } from "@/features/invoicing/services/invoiceTax.service";
+
+type QtyEditableDraft = {
+  issuer: {
+    orgId: string;
+    gstin: string | null;
+    gstNotApplicable: boolean;
+    state: string | null;
+  };
+  client: {
+    client_id: string | null;
+    gstin: string | null;
+    state: string | null;
+  };
+  lines: InvoiceLineSnapshot[];
+  tax: InvoiceTaxResult;
+};
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -21,7 +36,7 @@ export function parseInvoiceLineQty(text: string | undefined, fallback: number):
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }
 
-function recomputeTaxForLines(draft: InvoiceDraftModel, lines: InvoiceLineSnapshot[]) {
+function recomputeTaxForLines(draft: QtyEditableDraft, lines: InvoiceLineSnapshot[]) {
   const includeGst = draft.tax.snapshot.include_gst === true;
   return computeInvoiceTax({
     issuer: {
@@ -57,10 +72,10 @@ function recomputeTaxForLines(draft: InvoiceDraftModel, lines: InvoiceLineSnapsh
  * tax and total are recomputed from the lines, so the paper, the saved draft
  * and the issued invoice all show the same numbers.
  */
-export function applyInvoiceLineQtyEdits(
-  draft: InvoiceDraftModel,
+export function applyInvoiceLineQtyEdits<T extends QtyEditableDraft>(
+  draft: T,
   qtyEdits: Record<string, string>,
-): InvoiceDraftModel {
+): T {
   if (Object.keys(qtyEdits).length === 0) return draft;
   let changed = false;
   const lines = draft.lines.map((line, index) => {

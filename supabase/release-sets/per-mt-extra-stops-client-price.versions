@@ -1,0 +1,14 @@
+# Per MT trip client_price keeps extra-stop client charges (rate x tonnes + stop client charges).
+# V1 PR #233 (Praveen). Adds trip_extra_stop_client_charge(), replaces trigger function
+# trips_apply_sale_rate_snapshot (same body as trips-load-tons-precision plus the stop charge),
+# adds trigger trg_route_extra_stops_sync_per_mt_client_price, then repairs Per MT trips whose
+# client_price is still exactly rate x tonnes while they have a stop client charge.
+# Depends on set trips-load-tons-precision (applied on prod and preprod 2026-12-02).
+# PROD + PREPROD: already run by hand in the SQL editor (~2026-12-08) but NOT recorded in
+# migration history. Re-applying is idempotent (CREATE OR REPLACE, DROP TRIGGER IF EXISTS,
+# backfill only touches rows still equal to the stripped product) and records the version.
+# Preprod check 2026-12-10: objects live, 3 Per MT trips with stops, all 3 already include the
+# stop charge, 0 on a non-draft invoice -> expect 0 rows updated on re-apply.
+# Never `migration repair` this on prod; apply through scripts/db-push-set.sh only.
+# sha256 7b74ff7d153ed27dac71999aa066e88c1f9b14993fe0a535432ab4b0ef9158e5  20271208124500_per_mt_trip_client_price_keeps_extra_stops.sql
+20271208124500

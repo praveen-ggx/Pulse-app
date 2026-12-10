@@ -926,6 +926,8 @@ export function InvoicePreviewPanel({
     }
   };
   const paperLocked = frozen;
+  const paperEditable = revisingIssued || (!readOnly && !paperLocked);
+  const paperReadOnly = !paperEditable;
   const saveSnapshot = (): InvoiceDraftSaveSnapshot | undefined => {
     // Draft save must still work when tax is blocked (e.g. place of supply unset).
     // Issue stays gated by issueBlocked / invoiceIssueBlockedReason.
@@ -1135,37 +1137,33 @@ export function InvoicePreviewPanel({
         onDownload={paperLocked && draft ? handleDownloadIssuedPdf : undefined}
         billToName={customerLabel}
         billToDetail={billToDetail}
-        onBillToNameChange={
-          readOnly || (paperLocked && !revisingIssued) ? undefined : setBillToNameEdit
-        }
-        onBillToDetailChange={
-          readOnly || (paperLocked && !revisingIssued) ? undefined : setBillToDetailEdit
-        }
+        onBillToNameChange={paperEditable ? setBillToNameEdit : undefined}
+        onBillToDetailChange={paperEditable ? setBillToDetailEdit : undefined}
         lines={documentLines}
         notes={notes}
-        onNotes={paperLocked || readOnly ? undefined : setNotes}
+        onNotes={paperEditable ? setNotes : undefined}
         onLinePartiesChange={
-          paperLocked || readOnly
-            ? undefined
-            : (lineId, parties) => {
+          paperEditable
+            ? (lineId, parties) => {
                 setPartyEdits((prev) => ({ ...prev, [lineId]: parties }));
               }
+            : undefined
         }
         onLineQtyChange={
-          readOnly || (paperLocked && !revisingIssued)
-            ? undefined
-            : (lineId, qty) => {
+          paperEditable
+            ? (lineId, qty) => {
                 setQtyEdits((prev) => ({ ...prev, [lineId]: qty }));
               }
+            : undefined
         }
         onLineDescriptionChange={
-          paperLocked || readOnly
-            ? undefined
-            : (lineId, description) => {
+          paperEditable
+            ? (lineId, description) => {
                 setDescriptionEdits((prev) => ({ ...prev, [lineId]: description }));
               }
+            : undefined
         }
-        readOnly={readOnly}
+        readOnly={paperReadOnly}
         totals={taxDisplay?.rows ?? []}
         notice={missingOrgGstinNotice ?? taxDisplay?.warning}
         totalValue={draft ? money(payableAmount) : "₹0.00"}

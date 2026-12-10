@@ -25,9 +25,9 @@ describe("Invoice paper Qty is editable and flows into totals", () => {
   });
 
   it("Qty is editable on drafts, and on issued invoices only in revise mode", () => {
-    expect(panelSrc).toMatch(
-      /onLineQtyChange=\{\s*readOnly \|\| \(paperLocked && !revisingIssued\)/,
-    );
+    expect(panelSrc).toMatch(/const paperEditable = revisingIssued \|\| \(!readOnly && !paperLocked\);/);
+    expect(panelSrc).toMatch(/onLineQtyChange=\{\s*paperEditable/);
+    expect(panelSrc).toMatch(/readOnly=\{paperReadOnly\}/);
   });
 
   it("the paper shows the typed Qty and the recalculated line amount", () => {

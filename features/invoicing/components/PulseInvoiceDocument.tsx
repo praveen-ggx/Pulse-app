@@ -640,7 +640,7 @@ export function PulseInvoiceDocument({
     lines.find((line) => (line.consignor ?? "").trim().length > 0)?.consignor ?? "";
   const invoiceConsignee =
     lines.find((line) => (line.consignee ?? "").trim().length > 0)?.consignee ?? "";
-  const canEditParties = !readOnly && !settingsHidden && onLinePartiesChange != null && lines.length > 0;
+  const canEditParties = !readOnly && onLinePartiesChange != null && lines.length > 0;
   const updateInvoiceParties = (next: { consignor: string; consignee: string }) => {
     if (!onLinePartiesChange) return;
     for (const line of lines) {
@@ -1577,7 +1577,7 @@ export function PulseInvoiceDocument({
               <View key={`${line.id}-${numberFrom + index}`} style={[styles.tableRow, template === "statement" && index % 2 === 1 && { backgroundColor: Theme.surface }]}>
                 <View style={styles.colNum}><Text style={styles.td}>{numberFrom + index + 1}</Text></View>
                 <View style={styles.colDesc}>
-                  {!readOnly && !settingsHidden && onLineDescriptionChange ? (
+                  {!readOnly && onLineDescriptionChange ? (
                     <TextInput
                       value={line.description}
                       onChangeText={(next) => onLineDescriptionChange(line.id, next)}
@@ -1593,7 +1593,7 @@ export function PulseInvoiceDocument({
                   {line.detail ? <Text style={styles.detail}>{line.detail}</Text> : null}
                 </View>
                 <View style={styles.colQty}>
-                  {!readOnly && !settingsHidden && onLineQtyChange ? (
+                  {!readOnly && onLineQtyChange ? (
                     <TextInput
                       value={line.qty}
                       onChangeText={(next) =>

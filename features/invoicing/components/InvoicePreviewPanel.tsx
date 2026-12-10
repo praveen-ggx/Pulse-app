@@ -179,7 +179,6 @@ export function InvoicePreviewPanel({
   const [partyEdits, setPartyEdits] = useState<
     Record<string, { consignor: string; consignee: string }>
   >({});
-  const [qtyEdits, setQtyEdits] = useState<Record<string, string>>({});
   const [descriptionEdits, setDescriptionEdits] = useState<Record<string, string>>({});
   const [revising, setRevising] = useState(false);
   const [reasonOpen, setReasonOpen] = useState(false);
@@ -722,7 +721,6 @@ export function InvoicePreviewPanel({
   );
   useEffect(() => {
     setPartyEdits({});
-    setQtyEdits({});
     setDescriptionEdits({});
   }, [documentLineIds.join("|"), draft?.client.client_id, draft?.preview_date]);
   const selectedTripKeySet = useMemo(() => {
@@ -744,14 +742,8 @@ export function InvoicePreviewPanel({
         })
       : { consignor: "", consignee: "" };
     const edited = partyEdits[id];
-    const editedQtyText = qtyEdits[id];
-    const parsedQty = editedQtyText != null ? Number(editedQtyText) : NaN;
-    const effectiveQty =
-      Number.isFinite(parsedQty) && parsedQty > 0 ? parsedQty : line.qty;
-    const effectiveAmount =
-      editedQtyText != null && Number.isFinite(parsedQty) && parsedQty > 0
-        ? Math.round(effectiveQty * line.rate * 100) / 100
-        : line.taxable_value;
+    // Qty is read-only on the paper: amounts always come from the saved line,
+    // so the line amounts, subtotal, tax and total stay in agreement.
     const canAdjustTripCnDn =
       !readOnly &&
       !frozen &&
@@ -763,9 +755,9 @@ export function InvoicePreviewPanel({
       detail: freightLineDetail(line, draft?.shipment.trips ?? []),
       consignor: edited?.consignor ?? parties.consignor,
       consignee: edited?.consignee ?? parties.consignee,
-      qty: editedQtyText ?? String(line.qty),
+      qty: String(line.qty),
       rate: money(line.rate),
-      amount: money(effectiveAmount),
+      amount: money(line.taxable_value),
       actionLabel: canAdjustTripCnDn ? "CN/DN" : undefined,
     };
   });
@@ -1100,13 +1092,6 @@ export function InvoicePreviewPanel({
             ? undefined
             : (lineId, parties) => {
                 setPartyEdits((prev) => ({ ...prev, [lineId]: parties }));
-              }
-        }
-        onLineQtyChange={
-          paperLocked || readOnly
-            ? undefined
-            : (lineId, qty) => {
-                setQtyEdits((prev) => ({ ...prev, [lineId]: qty }));
               }
         }
         onLineDescriptionChange={

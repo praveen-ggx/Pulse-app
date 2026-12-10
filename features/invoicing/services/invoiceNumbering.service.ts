@@ -28,6 +28,7 @@ import {
   sequenceInReference,
   type InvoiceNumberSettings,
 } from "@/features/invoicing/utils/invoiceNumberPlan.util";
+import { escapeIlikeExactMatch } from "@/features/invoicing/utils/invoiceNumberSearch.util";
 
 const cacheKey = (orgId: string) => `@pulse/invoice-numbering-v1:${orgId}`;
 
@@ -141,7 +142,7 @@ export async function checkInvoiceNumberAvailability(args: {
       .from("invoices")
       .select("id, invoice_number")
       .eq("org_id", args.orgId)
-      .ilike("invoice_number", trimmed)
+      .ilike("invoice_number", escapeIlikeExactMatch(trimmed))
       .limit(5);
     if (args.excludeDraftId) {
       query = query.neq("id", args.excludeDraftId);

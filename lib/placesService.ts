@@ -160,6 +160,13 @@ const MAPBOX_HARD_CAP = { capacity: 20, refillMs: 60 * 1000 } as const;
 const MAPBOX_CIRCUIT_BREAKER_MS = 5 * 60 * 1000;
 // Google is billed per request; same per-device cap so a stuck screen can't run up the bill.
 const GOOGLE_HARD_CAP = { capacity: 20, refillMs: 60 * 1000 } as const;
+// Per-device daily cap (persisted), on top of the per-minute cap above.
+const GOOGLE_DAILY_CAP = 200;
+const GOOGLE_DAILY_KEY = 'pulse_google_places_daily';
+// Google needs a few more letters than Mapbox, and a longer typing pause.
+const GOOGLE_MIN_QUERY_LENGTH = 4;
+const GOOGLE_EXTRA_PAUSE_MS_DEFAULT = 300;
+let googleExtraPauseMs: number = GOOGLE_EXTRA_PAUSE_MS_DEFAULT;
 
 const PLACES_DEBUG =
   typeof process !== 'undefined' &&
@@ -195,6 +202,62 @@ function tryConsumeGoogleToken(): boolean {
   if (googleBucket.tokens <= 0) return false;
   googleBucket.tokens -= 1;
   return true;
+}
+
+type GoogleDailyUsage = { day: string; count: number };
+let googleDaily: GoogleDailyUsage | null = null;
+
+function localDayKey(): string {
+  const d = new Date();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${mm}-${dd}`;
+}
+
+async function tryConsumeGoogleDaily(): Promise<boolean> {
+  const day = localDayKey();
+  if (!googleDaily) {
+    try {
+      const raw = await AsyncStorage.getItem(GOOGLE_DAILY_KEY);
+      const parsed = raw ? (JSON.parse(raw) as Partial<GoogleDailyUsage>) : null;
+      googleDaily =
+        parsed && typeof parsed.day === 'string' && typeof parsed.count === 'number'
+          ? { day: parsed.day, count: parsed.count }
+          : { day, count: 0 };
+    } catch {
+      googleDaily = { day, count: 0 };
+    }
+  }
+  if (googleDaily.day !== day) googleDaily = { day, count: 0 };
+  if (googleDaily.count >= GOOGLE_DAILY_CAP) return false;
+  googleDaily.count += 1;
+  AsyncStorage.setItem(GOOGLE_DAILY_KEY, JSON.stringify(googleDaily)).catch(() => {});
+  return true;
+}
+
+/** Wait, but stop early (AbortError) when the user keeps typing. */
+function pauseUnlessAborted(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const abortError = () => Object.assign(new Error('Aborted'), { name: 'AbortError' });
+    if (signal?.aborted) {
+      reject(abortError());
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    function onAbort() {
+      clearTimeout(timer);
+      reject(abortError());
+    }
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+/** Test-only: change the extra typing pause before a Google call. */
+export function setGooglePauseMsForTests(ms: number) {
+  googleExtraPauseMs = ms;
 }
 
 function tryConsumeMapboxToken(): boolean {
@@ -237,6 +300,7 @@ export function resetPlacesSearchMemoryForTests() {
   mapboxBlockedUntil = 0;
   googleBucket.tokens = GOOGLE_HARD_CAP.capacity;
   googleBucket.lastRefillAt = Date.now();
+  googleDaily = { day: localDayKey(), count: 0 };
 }
 
 function cacheGet(key: string): PlaceResult[] | null {
@@ -453,10 +517,16 @@ async function searchGooglePlaces(query: string, opts?: SearchOpts): Promise<Pla
   if (!apiKey) return [];
 
   const trimmed = query.trim();
-  if (!trimmed) return [];
+  if (trimmed.length < GOOGLE_MIN_QUERY_LENGTH) return [];
+  // Extra pause so fast typing makes one paid call, not one per keystroke.
+  if (googleExtraPauseMs > 0) await pauseUnlessAborted(googleExtraPauseMs, opts?.signal);
   if (!canCallProvider('google')) return [];
   if (!tryConsumeGoogleToken()) {
     if (PLACES_DEBUG) console.warn('[places] google hard cap reached; skipping');
+    return [];
+  }
+  if (!(await tryConsumeGoogleDaily())) {
+    if (PLACES_DEBUG) console.warn('[places] google daily cap reached; skipping');
     return [];
   }
 

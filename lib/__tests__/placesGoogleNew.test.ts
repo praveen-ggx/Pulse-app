@@ -4,6 +4,7 @@ import {
   resetPlacesSearchMemoryForTests,
   resolvePlaceSelection,
   searchPlacesInIndia,
+  setGooglePauseMsForTests,
 } from '@/lib/placesService';
 
 const json = (body: unknown, ok = true, status = 200) =>
@@ -45,6 +46,7 @@ describe('Google Places API (New) search', () => {
   beforeEach(() => {
     resetPlacesSearchMemoryForTests();
     resetPlacesProviderCooldownsForTests();
+    setGooglePauseMsForTests(0);
     process.env.EXPO_PUBLIC_MAPBOX_TOKEN = 'test-mapbox-token';
     process.env.EXPO_PUBLIC_GOOGLE_PLACES_API_KEY = 'test-google-key';
     delete process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY;
@@ -298,6 +300,49 @@ describe('Google Places API (New) search', () => {
     const results = await searchPlacesInIndia('Madhavaram');
     expect(results[0].lat).toBeCloseTo(13.148);
     expect(isPendingGooglePlace(results[0])).toBe(false);
+  });
+
+  it('does not ask Google for fewer than 4 letters', async () => {
+    delete process.env.EXPO_PUBLIC_MAPBOX_TOKEN;
+    const fetchMock = jest.fn(() => json([]));
+    global.fetch = fetchMock as unknown as typeof fetch;
+    await searchPlacesInIndia('Ali');
+    expect(fetchMock.mock.calls.some(([u]) => String(u).includes('googleapis'))).toBe(false);
+  });
+
+  it('skips Google when typing continues during the pause', async () => {
+    setGooglePauseMsForTests(50);
+    delete process.env.EXPO_PUBLIC_MAPBOX_TOKEN;
+    const fetchMock = jest.fn((url: string) =>
+      url.includes('places:autocomplete') ? json(AUTOCOMPLETE) : json([]),
+    );
+    global.fetch = fetchMock as unknown as typeof fetch;
+    const controller = new AbortController();
+    const pending = searchPlacesInIndia('Alipir', { signal: controller.signal });
+    controller.abort();
+    await pending;
+    expect(fetchMock.mock.calls.some(([u]) => String(u).includes('googleapis'))).toBe(false);
+  });
+
+  it('stops asking Google after 200 searches in a day on this device', async () => {
+    delete process.env.EXPO_PUBLIC_MAPBOX_TOKEN;
+    const fetchMock = jest.fn((url: string) =>
+      url.includes('places:autocomplete') ? json({ suggestions: [] }) : json([]),
+    );
+    global.fetch = fetchMock as unknown as typeof fetch;
+    const realNow = Date.now;
+    let fakeNow = realNow();
+    Date.now = () => fakeNow;
+    try {
+      for (let i = 0; i < 205; i++) {
+        fakeNow += 61 * 1000; // past the per-minute cap and every cooldown
+        await searchPlacesInIndia(`Nowhere daily ${i}`);
+      }
+    } finally {
+      Date.now = realNow;
+    }
+    const googleCalls = fetchMock.mock.calls.filter(([u]) => String(u).includes('googleapis'));
+    expect(googleCalls).toHaveLength(200);
   });
 
   it('non-Google results pass through unchanged', async () => {

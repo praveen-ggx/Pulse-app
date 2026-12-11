@@ -8,5 +8,5 @@
 # Depends on set per-mt-extra-stops-client-price (20271208124500).
 # Preprod check 2026-12-11: 63 trips missing stops (16 clean, 47 invoiced/ledgered), 0 cross-org per-MT.
 # Never `migration repair` this on prod; apply through scripts/db-push-set.sh only.
-# sha256 ef3bf47333ec3b64936c73ab9b8ff56aad508dc19494670d56eb407854421a7d  20271211133000_copy_indent_extra_stops_to_trips.sql
+# sha256 fee741ca83ef8526587fbcbf6eef4c20beaeeb15e5e8a973da297a452865d0b6  20271211133000_copy_indent_extra_stops_to_trips.sql
 20271211133000

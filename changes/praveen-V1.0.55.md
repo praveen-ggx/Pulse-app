@@ -12,6 +12,9 @@
   - Removed the `copyIndentExtraStopsToTrip` call from `createTrip` so the DB trigger is the single copy path and cannot collide on `(trip_id, sequence)`. Legacy `?indentId=` handling in `app/add-trip/index.tsx` left untouched for separate cleanup.
 - **Voyage Manifest (`features/trips/components/trip-detail/TripDetailFinanceView.tsx`):**
   - Read trip stops via `useRouteExtraStopRowsFor("trip", trip.id)` and render `pickup → stops (in sequence) → drop` in Voyage Manifest while keeping the existing layout. Single-stop trips render identically.
+- **Review follow-up (PR #241):**
+  - Revoked `EXECUTE` on `public.trips_copy_indent_extra_stops()` from `authenticated` (in addition to `PUBLIC`) and updated the release-set SHA-256 + contract test.
+  - Skipped `insertRouteExtraStops` in `createTrip` when `indent_id` is set so a form sending stops alongside `indent_id` cannot collide with the trigger's copied rows on `(trip_id, sequence)`.
 
 ## Why
 - Multi-stop indents (e.g. Blue Star, Vengal → Pattukottai via Perambalur) showed stops during indent creation, but once assigned only pickup and drop appeared on the trip.

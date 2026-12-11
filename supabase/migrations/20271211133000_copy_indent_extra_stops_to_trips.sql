@@ -146,8 +146,7 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.trips_copy_indent_extra_stops() FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.trips_copy_indent_extra_stops() TO authenticated, service_role;
+REVOKE ALL ON FUNCTION public.trips_copy_indent_extra_stops() FROM PUBLIC, authenticated;
 
 DROP TRIGGER IF EXISTS trg_trips_copy_indent_extra_stops ON public.trips;
 CREATE TRIGGER trg_trips_copy_indent_extra_stops

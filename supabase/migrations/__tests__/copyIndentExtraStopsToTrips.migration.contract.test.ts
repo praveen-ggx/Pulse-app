@@ -10,13 +10,14 @@ const MIGRATION_PATH = path.join(
 describe("20271211133000_copy_indent_extra_stops_to_trips migration contract", () => {
   const sql = fs.readFileSync(MIGRATION_PATH, "utf8");
 
-  it("runs trips_copy_indent_extra_stops as SECURITY DEFINER with search_path locked and PUBLIC revoked", () => {
+  it("runs trips_copy_indent_extra_stops as SECURITY DEFINER with search_path locked and PUBLIC/authenticated revoked", () => {
     expect(sql).toMatch(
       /CREATE OR REPLACE FUNCTION public\.trips_copy_indent_extra_stops\(\)[\s\S]*?SECURITY DEFINER[\s\S]*?SET search_path TO public/,
     );
     expect(sql).toContain(
-      "REVOKE ALL ON FUNCTION public.trips_copy_indent_extra_stops() FROM PUBLIC;",
+      "REVOKE ALL ON FUNCTION public.trips_copy_indent_extra_stops() FROM PUBLIC, authenticated;",
     );
+    expect(sql).not.toMatch(/GRANT EXECUTE ON FUNCTION public\.trips_copy_indent_extra_stops\(\) TO authenticated/);
   });
 
   it("uses AFTER INSERT trigger on public.trips gated on NEW.indent_id IS NOT NULL", () => {

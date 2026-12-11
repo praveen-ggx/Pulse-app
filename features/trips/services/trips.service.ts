@@ -2830,8 +2830,9 @@ export async function createTrip(
   const trip = result.trip;
   if (result.error || !trip) return result;
 
+  const indentId = normalizeNullableUuid(data.indent_id);
   const { error: stopsError } =
-    stops.length > 0
+    !indentId && stops.length > 0
       ? await insertRouteExtraStops(orgId, { tripId: trip.id }, stops)
       : { error: null };
   if (stopsError) {

@@ -71,6 +71,8 @@ export function DriverProfileHub({
     if (vehicleLabel?.trim()) model.subtitle = vehicleLabel.trim();
     model.ratingEmpty = true;
     model.ratingDisplay = "—";
+    // No "Verified partner" next to a NOT VERIFIED badge.
+    if (!model.showVerified) model.metaChips = [];
     return model;
   }, [driver, vehicleLabel]);
 

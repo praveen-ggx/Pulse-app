@@ -101,6 +101,8 @@ export function vehicleToChromeModel(v: VehicleRow, tripCount: number): PartyPro
     name: entity.name,
     subtitle: entity.subtitle ?? "",
     linkLabel: `FLEET ${entity.metrics[2]?.value ?? "ACTIVE"}`,
+    // No "Verified partner" next to a NOT VERIFIED badge.
+    metaChips: entity.isVerified ? publicEntityToChromeModel(entity).metaChips : [],
   };
 }
 

@@ -28,6 +28,8 @@ import {
   type OrgVerificationInput,
 } from "@/features/network/utils/orgVerification.util";
 import { useSuppliersQuery } from "@/lib/queries";
+import { queryKeys } from "@/lib/queryKeys";
+import { useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -68,6 +70,7 @@ export function SupplierProfileScreen({ supplierId, onBack }: Props) {
   const { currentOrganization } = useOrganization();
   const orgId = currentOrganization?.id ?? null;
   const { can: canSurface } = useMemberAccess();
+  const queryClient = useQueryClient();
   const bundleQ = useSupplierManagementBundleQuery(orgId, supplierId);
   const directoryQ = useSuppliersQuery(orgId);
 
@@ -107,6 +110,9 @@ export function SupplierProfileScreen({ supplierId, onBack }: Props) {
     if (!supplier) return null;
     const model = publicEntityToChromeModel(supplierToPublicEntity(supplier));
     model.verificationState = resolveOrgVerificationState(supplier as OrgVerificationInput);
+    // "Verified partner" next to a NOT VERIFIED badge contradicts itself.
+    // On-platform status already shows in the link label.
+    if (model.verificationState !== "verified") model.metaChips = [];
     model.ratingEmpty = true;
     model.ratingDisplay = "—";
     return model;
@@ -188,9 +194,14 @@ export function SupplierProfileScreen({ supplierId, onBack }: Props) {
           ) : undefined
         }
         onClose={onBack}
+        canEdit={canSurface("sales.suppliers.edit")}
         onEditPress={() => {}}
-        onProfileEntitiesChange={() => {
-          void bundleQ.refetch();
+        onProfileEntitiesChange={async () => {
+          // Prefix covers this supplier's bundle, the finance page cache and the
+          // directory list, so the finance page shows the edit after Back.
+          await queryClient.invalidateQueries({
+            queryKey: queryKeys.suppliers.all(orgId),
+          });
         }}
       />
     </View>

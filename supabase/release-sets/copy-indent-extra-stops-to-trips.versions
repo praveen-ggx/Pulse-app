@@ -1,0 +1,12 @@
+# Copy indent route_extra_stops to trips automatically on trip insert + backfill.
+# V1 PR (Praveen, praveen/V1.0.55). Adds AFTER INSERT trigger trg_trips_copy_indent_extra_stops
+# (SECURITY DEFINER, SET search_path = public, NOT EXISTS guard) on public.trips, adds a
+# transaction-local GUC guard (app.copying_indent_stops) to sync_per_mt_trip_client_price_from_stops()
+# turned on before copy and off immediately after, and backfills existing indent-created trips
+# missing route_extra_stops with a before/after snapshot enforcing 0 price movement across
+# client_price, supplier_rate, and indents.supplier_target.
+# Depends on set per-mt-extra-stops-client-price (20271208124500).
+# Preprod check 2026-12-11: 63 trips missing stops (16 clean, 47 invoiced/ledgered), 0 cross-org per-MT.
+# Never `migration repair` this on prod; apply through scripts/db-push-set.sh only.
+# sha256 fee741ca83ef8526587fbcbf6eef4c20beaeeb15e5e8a973da297a452865d0b6  20271211133000_copy_indent_extra_stops_to_trips.sql
+20271211133000

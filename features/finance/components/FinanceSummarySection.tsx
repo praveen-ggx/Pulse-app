@@ -667,7 +667,8 @@ export function FinanceSummarySection({
             searchQuery={searchQuery}
             onSearchChange={onSearchChange}
             searchPlaceholder={searchPlaceholder}
-            hideSearch
+            hideSearch={activeTab !== "suppliers"}
+            compactSearch={activeTab === "suppliers"}
             onReportPress={onReportPress}
             entityFilter={entityFilter}
             onEntityFilterChange={onEntityFilterChange}

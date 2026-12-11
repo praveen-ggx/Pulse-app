@@ -71,6 +71,8 @@ export interface TreasurySummaryCardProps {
   searchPlaceholder?: string;
   /** Finance header: the search lives on the filter row, not in this card. */
   hideSearch?: boolean;
+  /** Keep the inline search box compact instead of stretching across the toolbar. */
+  compactSearch?: boolean;
   /** Omitted when the viewer lacks `finance.reports` — hides the Report action. */
   onReportPress?: () => void;
   entityFilter?: EntityListFilter;
@@ -324,6 +326,7 @@ export function TreasurySummaryCard({
   onSearchChange,
   searchPlaceholder = 'Search entities…',
   hideSearch = false,
+  compactSearch = false,
   onReportPress,
   entityFilter = 'all',
   onEntityFilterChange,
@@ -1444,13 +1447,15 @@ export function TreasurySummaryCard({
             styles.toolbarRow,
             styles.toolbarRowNetwork,
             styles.toolbarOrderFirst,
+            compactSearch && styles.toolbarRowLeftAligned,
           ]}
         >
-          <View style={[styles.toolbarLeft, styles.toolbarLeftNetwork]}>
+          <View style={[styles.toolbarLeft, styles.toolbarLeftNetwork, compactSearch && styles.toolbarLeftCompact]}>
             <View
               style={[
                 chatChrome.toolbarStack,
                 showInlineSourceChips && styles.toolbarStackInlineChips,
+                compactSearch && styles.toolbarLeftCompact,
               ]}
             >
               {showInlineSourceChips ? (
@@ -1471,10 +1476,11 @@ export function TreasurySummaryCard({
                 style={[
                   chatChrome.searchScopeStrip,
                   showInlineSourceChips && styles.toolbarStackInlineChipsSearch,
+                  compactSearch && styles.toolbarLeftCompact,
                 ]}
               >
                 {hideSearch ? null : (
-                <View style={chatChrome.searchWrap}>
+                <View style={[chatChrome.searchWrap, compactSearch && styles.searchWrapCompact]}>
                   <AnimatedIcon
                     name="search"
                     size={12}
@@ -1553,9 +1559,21 @@ export function TreasurySummaryCard({
           {!tripPills ? toolbarActionIcons : null}
         </View>
       ) : !tripPills ? (
-        <View style={[styles.toolbarRow, compactToolbar && styles.toolbarRowStacked]}>
+        <View
+          style={[
+            styles.toolbarRow,
+            compactToolbar && styles.toolbarRowStacked,
+            compactSearch && styles.toolbarRowLeftAligned,
+          ]}
+        >
           {hideSearch ? null : (
-          <View style={[styles.searchWrap, compactToolbar && styles.searchWrapStacked]}>
+          <View
+            style={[
+              styles.searchWrap,
+              compactToolbar && styles.searchWrapStacked,
+              compactSearch && styles.searchWrapCompact,
+            ]}
+          >
             <AnimatedIcon name="search" size={11} color={Theme.textMutedDemo} style={styles.searchIcon} />
             <TextInput
               style={[
@@ -1573,6 +1591,17 @@ export function TreasurySummaryCard({
               spellCheck={false}
               autoComplete="off"
             />
+            {compactSearch && searchQuery !== "" ? (
+              <TouchableOpacity
+                onPress={() => onSearchChange("")}
+                style={styles.searchClearIcon}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Clear search"
+              >
+                <FontAwesome name="times-circle" size={12} color={Theme.textMutedDemo} />
+              </TouchableOpacity>
+            ) : null}
           </View>
           )}
 
@@ -1953,6 +1982,29 @@ const styles = StyleSheet.create({
     flex: 0,
     width: '100%',
     alignSelf: 'stretch',
+  },
+  searchWrapCompact: {
+    flexGrow: 0,
+    flexShrink: 0,
+    flexBasis: 'auto',
+    width: 220,
+    maxWidth: 220,
+    height: 34,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: Theme.borderLight,
+    backgroundColor: Theme.cardWhite,
+  },
+  toolbarRowLeftAligned: {
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  toolbarLeftCompact: {
+    flexGrow: 0,
+    flexShrink: 0,
+    flexBasis: 'auto',
+    width: 'auto',
   },
   searchIcon: {
     marginRight: 6,

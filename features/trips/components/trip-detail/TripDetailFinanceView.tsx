@@ -27,11 +27,11 @@ import {
     REVENUE_REASON_OPTIONS,
 } from "@/features/trips/services/tripAdjustments";
 import type { TripRow } from "@/features/trips/services/trips.service";
+import { useRouteExtraStopRowsFor } from "@/features/trips/hooks/useRouteExtraStopsQuery";
 import { formatTrackingDateTime } from "@/features/trips/utils/formatTrackingTimestamp.util";
 import { splitTripLocationDisplay } from "@/features/trips/utils/tripLocationDisplay.util";
 import FontAwesome from "@expo/vector-icons/FontAwesome";
-import type { ComponentProps, ReactNode } from "react";
-import { useCallback, useMemo, useState } from "react";
+import { Fragment, useCallback, useMemo, useState, type ComponentProps, type ReactNode } from "react";
 import {
     Modal,
     Platform,
@@ -340,6 +340,11 @@ export function TripDetailFinanceView({
   onTripFinancialLedgerCta,
 }: TripDetailFinanceViewProps) {
   const { t } = useLanguage();
+  const rawTripExtraStops = useRouteExtraStopRowsFor("trip", trip.id);
+  const tripExtraStops = useMemo(
+    () => [...rawTripExtraStops].sort((a, b) => a.sequence - b.sequence),
+    [rawTripExtraStops],
+  );
   const tabsEnabled =
     typeof onTripDetailTabChange === "function" && tripDetailTab != null;
   const [showFinanceProvisionPanel, setShowFinanceProvisionPanel] =
@@ -643,11 +648,20 @@ export function TripDetailFinanceView({
             <View style={styles.manifestRouteRow}>
               <View style={styles.manifestDotsCol}>
                 <View style={[styles.manifestDot, styles.manifestDotStart]} />
+                {tripExtraStops.map((stop) => (
+                  <Fragment key={stop.id}>
+                    <View style={styles.manifestRouteLine} />
+                    <View style={[styles.manifestDot, styles.manifestDotStop]} />
+                  </Fragment>
+                ))}
                 <View style={styles.manifestRouteLine} />
                 <View style={[styles.manifestDot, styles.manifestDotEnd]} />
               </View>
               <View style={styles.manifestTextCol}>
                 <ManifestRouteStop location={trip.pickup_area} />
+                {tripExtraStops.map((stop) => (
+                  <ManifestRouteStop key={stop.id} location={stop.location} />
+                ))}
                 <ManifestRouteStop location={trip.drop_location} />
               </View>
             </View>
@@ -1801,6 +1815,9 @@ const styles = StyleSheet.create({
   },
   manifestDotStart: {
     backgroundColor: Theme.positive,
+  },
+  manifestDotStop: {
+    backgroundColor: Theme.primary,
   },
   manifestDotEnd: {
     backgroundColor: Theme.teslaRed,

@@ -27,7 +27,6 @@ import {
 import { shouldMarkAssignedOnFirstAssign } from "@/features/trips/utils/tripReassign.util";
 import { TRIP_REASSIGN_STALE_ERROR } from "@/features/trips/utils/tripReassignConflict.util";
 import {
-    copyIndentExtraStopsToTrip,
     insertRouteExtraStops,
 } from "@/features/trips/services/routeExtraStops.service";
 import {
@@ -2831,13 +2830,10 @@ export async function createTrip(
   const trip = result.trip;
   if (result.error || !trip) return result;
 
-  const indentId = normalizeNullableUuid(data.indent_id);
   const { error: stopsError } =
     stops.length > 0
       ? await insertRouteExtraStops(orgId, { tripId: trip.id }, stops)
-      : indentId && data.extra_stops === undefined
-        ? await copyIndentExtraStopsToTrip(orgId, indentId, trip.id)
-        : { error: null };
+      : { error: null };
   if (stopsError) {
     return {
       ...result,

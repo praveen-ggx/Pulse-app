@@ -391,6 +391,9 @@ export function WorkspaceHubMenu({
     [clientsQ.data, driversQ.data, suppliersQ.data, vehiclesQ.data],
   );
 
+  // Push over the workspace overlay. Calling onExit (router.back) first races
+  // the push on web: history loses the entry and Back on the target page
+  // goes nowhere. Back now returns to this hub.
   const navigate = (path: string) => {
     router.push(path as Parameters<typeof router.push>[0]);
   };
@@ -494,7 +497,6 @@ export function WorkspaceHubMenu({
                 return;
               }
               if (row.route) {
-                onExit?.();
                 navigate(row.route);
               }
             }}
@@ -682,7 +684,6 @@ export function WorkspaceHubMenu({
             <Pressable
               style={({ pressed }) => [hubStyles.quickAction, pressed && { opacity: 0.85 }]}
               onPress={() => {
-                onExit?.();
                 navigate(ROUTES.support({ sourceScreen: "workspace_hub" }));
               }}
               accessibilityRole="button"
@@ -723,7 +724,6 @@ export function WorkspaceHubMenu({
               kinds={visiblePartyKinds}
               counts={partyCounts}
               onSelect={(kind) => {
-                onExit?.();
                 navigate(ROUTES.partyDirectory(kind));
               }}
               title="Operations"

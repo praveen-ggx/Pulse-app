@@ -215,7 +215,7 @@ function AuthenticatedWorkspaceScreen() {
           onEdit={() => openPanel("account-edit")}
           onOpenPanel={openPanel}
           onOpenRoute={(path) => {
-            closeOverlay();
+            // Push over the overlay (no back() first — it races the push on web).
             router.push(path as Parameters<typeof router.push>[0]);
           }}
         />
@@ -237,7 +237,7 @@ function AuthenticatedWorkspaceScreen() {
           onOpenPanel={openPanel}
           onOpenOrgSection={openOrgSection}
           onOpenRoute={(path) => {
-            closeOverlay();
+            // Push over the overlay (no back() first — it races the push on web).
             router.push(path as Parameters<typeof router.push>[0]);
           }}
         />

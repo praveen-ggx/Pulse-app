@@ -1,5 +1,4 @@
 import { CenteredLoadingView } from "@/components/CenteredLoadingView";
-import { CounterpartyProfileSystemCard } from "@/components/CounterpartyProfileSystemCard";
 import { DatePresetPillBar } from "@/components/DatePresetPillBar";
 import { DateRangePickerModal } from "@/components/DateRangePickerModal";
 import { EntityIntelWidgetRow } from "@/components/entityIntel/EntityIntelWidgetRow";
@@ -54,9 +53,6 @@ import { getProfileImageBatch } from "@/features/finance/services/finance.servic
 import type { FinancePeriodFilter } from "@/features/finance/types";
 import { allocateAmountsToLargestDueTrips } from "@/features/finance/utils/allocateToLargestDue";
 import { EditSupplierModal } from "@/features/suppliers/components/EditSupplierModal";
-import { getSupplierKycDocuments } from "@/features/suppliers/services/supplierKycDocuments.service";
-import { mapSupplierVerificationVaultDocs } from "@/features/suppliers/utils/supplierVerificationVault.util";
-import { SupplierVendorOnboardingVault } from "@/features/suppliers/components/vendor-onboarding/SupplierVendorOnboardingVault";
 import {
     getTripDisplayNumber,
     type TripRow,
@@ -91,7 +87,6 @@ import {
     Animated,
     Easing,
     Image,
-    Modal,
     Platform,
     Pressable,
     RefreshControl,
@@ -109,7 +104,6 @@ import { useFinanceAlignedSupplierLedger } from "@/features/finance/hooks/useFin
 import {
     getLinkedOrgProfileForSupplier,
     getSupplierDetails,
-    readSupplierPrimaryRegion,
     updateSupplier,
     type SupplierRow,
     type UpdateSupplierData,
@@ -118,25 +112,6 @@ import {
   clearInitialSupplierForDetail,
   getInitialSupplierForDetail,
 } from "../initialSupplierForDetail";
-
-/** Treat DB placeholders or internal ids as empty for display. */
-function normalizeContactDisplay(value: string | null | undefined): string {
-  const s = (value ?? "").trim();
-  if (!s || s === "nameLabel" || s === "contactPerson" || s === "contact")
-    return "";
-  return s;
-}
-
-/** Treat linked-org placeholder or UUID in phone as empty for display. */
-function normalizePhoneDisplay(value: string | null | undefined): string {
-  const s = (value ?? "").trim();
-  if (!s || /^linked-/i.test(s) || s.toLowerCase().includes("linked-"))
-    return "";
-  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s))
-    return "";
-  if (/^[0-9a-f-]{36,}$/i.test(s)) return "";
-  return s;
-}
 
 const TRIP_TABLE_AVATAR = 24;
 
@@ -221,10 +196,6 @@ export default function SupplierDetailScreen({
   const [refreshing, setRefreshing] = useState(false);
   const isRefreshingRef = useRef(false);
   const [showEditModal, setShowEditModal] = useState(false);
-  const [showProfileModal, setShowProfileModal] = useState(false);
-  const [vaultKycDocs, setVaultKycDocs] = useState(() =>
-    mapSupplierVerificationVaultDocs([]),
-  );
   const [detailSubTab, setDetailSubTab] = useState<"trips" | "cash">(
     initialDetailSubTab ?? "trips",
   );
@@ -299,40 +270,6 @@ export default function SupplierDetailScreen({
 
   const linkedOrgDisplayMap = useLinkedOrgProfileMap(clients, orgSuppliers);
 
-  const loadVaultKyc = useCallback(async () => {
-    const orgId = currentOrganization?.id;
-    if (!orgId || !supplierId) {
-      setVaultKycDocs(mapSupplierVerificationVaultDocs([]));
-      return;
-    }
-    const { documents } = await getSupplierKycDocuments(orgId, supplierId);
-    setVaultKycDocs(mapSupplierVerificationVaultDocs(documents));
-  }, [currentOrganization?.id, supplierId]);
-
-  const refreshSupplierProfile = useCallback(async () => {
-    const orgId = currentOrganization?.id;
-    if (!orgId || !supplierId) return;
-    void loadVaultKyc();
-    await queryClient.invalidateQueries({
-      queryKey: queryKeys.suppliers.pageBootstrap(orgId, supplierId),
-    });
-    await queryClient.invalidateQueries({
-      queryKey: queryKeys.suppliers.managementBundle(orgId, supplierId),
-    });
-    const bundle = await queryClient.fetchQuery({
-      queryKey: queryKeys.suppliers.pageBootstrap(orgId, supplierId),
-      queryFn: () => querySupplierPageBootstrap(orgId, supplierId),
-    });
-    if (bundle?.supplier && activeSupplierIdRef.current === supplierId) {
-      setSupplier(bundle.supplier);
-    }
-  }, [currentOrganization?.id, supplierId, queryClient, loadVaultKyc]);
-
-  useEffect(() => {
-    if (!showProfileModal) return;
-    void loadVaultKyc();
-  }, [showProfileModal, loadVaultKyc]);
-
   useEffect(() => {
     const collectDriverIds = (rows: LedgerRow[]) => {
       const out: string[] = [];
@@ -368,9 +305,14 @@ export default function SupplierDetailScreen({
   const hasInAppProfile =
     Boolean(supplier?.linked_organization_id) || isInApp || isLinked;
 
+  // One supplier profile page for finance and workspace (same data, same edit rules).
+  const openFullProfile = useCallback(() => {
+    router.push(ROUTES.supplierProfile(supplierId) as never);
+  }, [router, supplierId]);
+
   useEffect(() => {
-    if (autoOpenProfile) setShowProfileModal(true);
-  }, [autoOpenProfile]);
+    if (autoOpenProfile) router.replace(ROUTES.supplierProfile(supplierId) as never);
+  }, [autoOpenProfile, router, supplierId]);
 
   useEffect(() => {
     const phone = supplier?.phone?.trim();
@@ -1462,7 +1404,7 @@ export default function SupplierDetailScreen({
                 </View>
                 <TouchableOpacity
                   style={styles.profilePreviewTopAction}
-                  onPress={() => setShowProfileModal(true)}
+                  onPress={openFullProfile}
                   activeOpacity={0.85}
                   accessibilityLabel="Open supplier full profile"
                 >
@@ -1478,7 +1420,7 @@ export default function SupplierDetailScreen({
               </View>
               <TouchableOpacity
                 style={ecc.dossierIdentity}
-                onPress={() => setShowProfileModal(true)}
+                onPress={openFullProfile}
                 activeOpacity={0.85}
                 accessibilityLabel="Open supplier full profile"
               >
@@ -2193,105 +2135,6 @@ export default function SupplierDetailScreen({
         }
         hideCashSummary={supplierReportKind === "payable"}
       />
-      <Modal
-        visible={showProfileModal}
-        animationType="slide"
-        presentationStyle="pageSheet"
-        onRequestClose={() => setShowProfileModal(false)}
-      >
-        <View
-          style={[styles.profileModalWrap, { paddingTop: insets.top, paddingBottom: insets.bottom }]}
-        >
-          <CounterpartyProfileSystemCard
-            visible={showProfileModal}
-            presentation="page"
-            profileTitle="Partner Profile"
-            type="supplier"
-            organizationName={
-              (supplier?.name ??
-                supplier?.company_name ??
-                supplier?.contact_person ??
-                "—") as string
-            }
-            adminName={normalizeContactDisplay(supplier?.contact_person)}
-            email={normalizeContactDisplay(supplier?.email)}
-            phone={normalizePhoneDisplay(supplier?.phone)}
-            gstNumber={normalizeContactDisplay(supplier?.gstin)}
-            panNumber={normalizeContactDisplay(supplier?.pan_number)}
-            billingAddress={normalizeContactDisplay(supplier?.address)}
-            primaryRegion={readSupplierPrimaryRegion(supplier)}
-            gridVolumeLabel={formatINR(contractValue)}
-            networkTrustLabel="94.2%"
-            isIntegrated={Boolean(
-              supplier?.supplier_type === "integrated" ||
-              supplier?.linked_organization_id ||
-              isInApp,
-            )}
-            entityDisplayId={supplier?.id?.slice(0, 8) ?? null}
-            organizationId={currentOrganization?.id}
-            supplierId={supplierId}
-            kycDocs={vaultKycDocs}
-            supplierVaultSlot={
-              currentOrganization?.id && supplierId ? (
-                <SupplierVendorOnboardingVault
-                  organizationId={currentOrganization.id}
-                  supplierId={supplierId}
-                  canEdit={canSurface("sales.suppliers.edit")}
-                />
-              ) : undefined
-            }
-            onClose={() => setShowProfileModal(false)}
-            canEdit={canSurface("sales.suppliers.edit")}
-            onProfileEntitiesChange={() => refreshSupplierProfile()}
-            onEditPress={() => {
-              setShowProfileModal(false);
-              setShowEditModal(true);
-            }}
-          />
-          <View style={styles.profileModalFooter}>
-            {!supplier?.linked_organization_id && isInApp && !isLinked && (
-              <TouchableOpacity
-                style={styles.profileSecondaryBtn}
-                onPress={() => void handleSendInvitation()}
-                activeOpacity={0.8}
-                disabled={sendingInvitation}
-              >
-                <FontAwesome
-                  name="paper-plane"
-                  size={14}
-                  color={Theme.primary}
-                />
-                <Text style={styles.profileSecondaryBtnText}>
-                  {sendingInvitation ? "Sending..." : "Send request"}
-                </Text>
-              </TouchableOpacity>
-            )}
-            {!supplier?.linked_organization_id && isInApp && isLinked && (
-              <View style={[styles.profileSecondaryBtn, { opacity: 0.7 }]}>
-                <FontAwesome name="check" size={14} color={Theme.primary} />
-                <Text style={styles.profileSecondaryBtnText}>
-                  Invitation sent
-                </Text>
-              </View>
-            )}
-            {!supplier?.linked_organization_id && !isInApp && (
-              <TouchableOpacity
-                style={styles.profileSecondaryBtn}
-                onPress={() => {
-                  const message = `Join me on Pulse to sync our ledger and compare books with ${supplierName}. Download Pulse to get started.`;
-                  Share.share({ message, title: "Invite to Pulse" });
-                }}
-                activeOpacity={0.8}
-              >
-                <FontAwesome name="link" size={14} color={Theme.primary} />
-                <Text style={styles.profileSecondaryBtnText}>
-                  {t("linkToAppAccount")}
-                </Text>
-              </TouchableOpacity>
-            )}
-          </View>
-        </View>
-      </Modal>
 
       <EditSupplierModal
         visible={showEditModal && canSurface("sales.suppliers.edit")}
@@ -2328,18 +2171,6 @@ const styles = StyleSheet.create({
     right: Layout.fabRightOffset,
     zIndex: 100,
     elevation: 10,
-  },
-  profileModalWrap: {
-    flex: 1,
-    backgroundColor: Theme.surface,
-  },
-  profileModalFooter: {
-    borderTopWidth: 1,
-    borderTopColor: Theme.surfaceBorder,
-    paddingHorizontal: Layout.screenPaddingHorizontal,
-    paddingTop: 10,
-    paddingBottom: 4,
-    backgroundColor: Theme.surface,
   },
   profileModalHeader: {
     flexDirection: "row",
@@ -2548,21 +2379,6 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: "800",
     color: Theme.buttonPrimaryText,
-    letterSpacing: 1,
-    textTransform: "uppercase",
-  },
-  profileSecondaryBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 12,
-    paddingVertical: 14,
-    backgroundColor: Theme.surface,
-  },
-  profileSecondaryBtnText: {
-    fontSize: 10,
-    fontWeight: "800",
-    color: Theme.primary,
     letterSpacing: 1,
     textTransform: "uppercase",
   },

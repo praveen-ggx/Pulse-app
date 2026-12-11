@@ -18,6 +18,10 @@ export const aws = StyleSheet.create({
     maxHeight: "100%",
     backgroundColor: Theme.assignmentPageBg,
   },
+  dialogShellCompact: {
+    height: "100%",
+    justifyContent: "flex-start",
+  },
   swapSheet: {
     width: "100%",
     backgroundColor: Theme.cardWhite,
@@ -230,8 +234,8 @@ export const aws = StyleSheet.create({
   dialogVehicleLead: {
     ...partyPageChrome.card,
     paddingHorizontal: 14,
-    paddingVertical: 12,
-    gap: 8,
+    paddingVertical: 10,
+    gap: 6,
   },
   dialogVehicleIdentity: {
     flexDirection: "row",
@@ -358,6 +362,11 @@ export const aws = StyleSheet.create({
     flexGrow: 0,
     flexShrink: 1,
   },
+  dialogScrollCompact: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: "auto",
+  },
   dialogContext: {
     gap: 10,
   },
@@ -373,8 +382,8 @@ export const aws = StyleSheet.create({
   dialogRouteCard: {
     ...partyPageChrome.card,
     paddingHorizontal: 14,
-    paddingVertical: 12,
-    gap: 6,
+    paddingVertical: 10,
+    gap: 4,
     justifyContent: "center",
   },
   dialogFitRoute: {
@@ -424,12 +433,13 @@ export const aws = StyleSheet.create({
     minWidth: 0,
     flexBasis: "auto",
     flexGrow: 0,
+    borderRadius: 16,
   },
   dialogBody: {
     paddingHorizontal: 16,
-    paddingTop: 14,
+    paddingTop: 10,
     paddingBottom: 12,
-    gap: 12,
+    gap: 10,
   },
   dialogRoute: {
     backgroundColor: Theme.assignmentHeroBg,
@@ -1051,12 +1061,22 @@ export const aws = StyleSheet.create({
   },
   identityDock: {
     width: "100%",
-    borderRadius: 16,
+    borderTopLeftRadius: 0,
+    borderTopRightRadius: 0,
+    borderBottomLeftRadius: 16,
+    borderBottomRightRadius: 16,
     backgroundColor: Theme.buttonDark,
-    paddingHorizontal: 12,
+    paddingHorizontal: 14,
     paddingTop: 12,
     paddingBottom: 12,
-    gap: 10,
+    gap: 8,
+  },
+  panelBodyDock: {
+    paddingHorizontal: 0,
+    paddingTop: 2,
+    paddingBottom: 0,
+    gap: 8,
+    flexGrow: 1,
   },
   modeRow: {
     flexDirection: "row",
@@ -1099,7 +1119,8 @@ export const aws = StyleSheet.create({
   },
   dockLabel: {
     fontSize: 11,
-    marginBottom: 6,
+    marginTop: 2,
+    marginBottom: -4,
     color: Theme.buttonDarkText,
     opacity: 0.7,
   },
@@ -1118,7 +1139,7 @@ export const aws = StyleSheet.create({
     color: Theme.buttonDarkText,
   },
   dockHint: {
-    marginTop: 6,
+    marginTop: 0,
     fontSize: 12,
     lineHeight: 16,
     color: Theme.buttonDarkText,

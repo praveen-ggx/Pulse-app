@@ -2,7 +2,7 @@
 
 ## What
 - Change vehicle sheet: keep **Change** only (same as driver). Edit is removed because Edit and Change both opened the same plate form via `editCurrentVehicle()`.
-  - Vehicle party card stays visible for current plate/context.
+  - Context row keeps the vehicle plate; the signal card shows the **driver** (name/phone) instead of a second plate — same pairing as Change driver (vehicle + driver).
   - Sheet opens on Change with the current plate filled, so plate correction still works on that single path.
 - Driver Change behaviour from #239 is unchanged: opens on Change with phone and name cleared.
 - Trip mobile vehicle tile: when no vehicle photo, show a compact truck icon instead of the plate last-4 digits in the avatar slot (`VehicleAvatar` `fallback="icon"`). Garage/list tiles keep the plate-digit fallback.

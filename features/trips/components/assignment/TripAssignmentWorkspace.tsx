@@ -610,30 +610,18 @@ export function TripAssignmentWorkspace({
   if (contained && directSave && showPartyPanels) {
     const dialogTitle = panelScope === "vehicle" ? "Change vehicle" : "Change driver";
     const partyKind = panelScope === "vehicle" ? "vehicle" : "driver";
-    const partyName = partyKind === "driver" ? driverDisplayName : vehicleDisplayLabel;
-    const fleetSpec = [vehicleTypeLabel, vehicleCapacityLabel, vehicleMakeLabel]
-      .map((part) => part?.trim())
-      .filter(Boolean)
-      .join(" · ");
-    const partyMeta =
-      partyKind === "driver"
-        ? driverPhoneDisplay
-        : fleetSpec || vehicleCategory?.trim() || null;
+    // Signal card shows the other party that stays on the trip (driver sheet →
+    // vehicle above + driver card; vehicle sheet → vehicle above + driver card).
+    const signalKind: "driver" | "vehicle" = "driver";
+    const signalName = driverDisplayName;
+    const signalMeta = driverPhoneDisplay;
     const partyAction = partyKind === "driver" ? driverAction : vehicleAction;
-    const partyAssigned =
-      partyKind === "driver"
-        ? Boolean((trip.driver_id ?? "").trim()) ||
-          Boolean(
-            driverDisplayName.trim() &&
-              !["unassigned", "select driver"].includes(driverDisplayName.trim().toLowerCase()),
-          )
-        : Boolean((trip.vehicle_id ?? "").trim()) ||
-          Boolean(
-            vehicleDisplayLabel.trim() &&
-              !["unassigned", "select vehicle"].includes(
-                vehicleDisplayLabel.trim().toLowerCase(),
-              ),
-          );
+    const signalAssigned =
+      Boolean((trip.driver_id ?? "").trim()) ||
+      Boolean(
+        driverDisplayName.trim() &&
+          !["unassigned", "select driver"].includes(driverDisplayName.trim().toLowerCase()),
+      );
     return (
       <View style={[aws.dialogShell, compact && aws.dialogShellCompact]}>
         <View style={aws.dialogTop}>
@@ -748,16 +736,16 @@ export function TripAssignmentWorkspace({
 
           <View style={[aws.panel, aws.panelSingle, aws.dialogFitPanel]}>
             <AssignmentPartySignalCard
-              kind={partyKind}
-              name={partyName}
-              meta={partyMeta}
+              kind={signalKind}
+              name={signalName}
+              meta={signalMeta}
               omitEmptyMeta
               tripLabel={tripLabel}
               action={partyAction}
               hideActions
-              assigned={partyAssigned}
-              avatarUrl={partyKind === "driver" ? driverAvatarUrl : vehicleAvatarUrl}
-              avatarSeed={partyKind === "driver" ? driverAvatarSeed : vehicleAvatarSeed}
+              assigned={signalAssigned}
+              avatarUrl={driverAvatarUrl}
+              avatarSeed={driverAvatarSeed}
               avatarSize={40}
               onEdit={() => {
                 if (partyKind === "driver") {

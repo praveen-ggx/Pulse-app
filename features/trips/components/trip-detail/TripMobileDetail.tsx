@@ -273,6 +273,7 @@ function AssetSwapTile({
             avatarUrl={vehicleAvatarUrl}
             avatarSeed={vehicleAvatarSeed}
             size={ASSET_FACE}
+            fallback="icon"
           />
         )}
       </View>

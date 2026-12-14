@@ -1,3 +1,4 @@
+import FontAwesome from "@expo/vector-icons/FontAwesome";
 import { memo, useEffect, useState } from "react";
 import { Image, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 
@@ -19,6 +20,8 @@ export type VehicleAvatarProps = {
   avatarSeed?: string | null;
   size?: number;
   style?: StyleProp<ViewStyle>;
+  /** When no photo resolves: plate tail (lists) or compact truck glyph (trip tiles). */
+  fallback?: "plate" | "icon";
 };
 
 function vehiclePlateShortLabel(vehicleNumber: string): string {
@@ -34,6 +37,7 @@ export const VehicleAvatar = memo(function VehicleAvatar({
   avatarSeed,
   size = 32,
   style,
+  fallback = "plate",
 }: VehicleAvatarProps) {
   const displayNumber =
     formatIndianVehicleNumber(vehicleNumber) || vehicleNumber.trim() || "Vehicle";
@@ -92,7 +96,7 @@ export const VehicleAvatar = memo(function VehicleAvatar({
   }
 
   const bg = partyAvatarBackgroundColor(vehicleId);
-  const label = vehiclePlateShortLabel(displayNumber);
+  const ink = partyAvatarInitialsTextColor(bg);
   return (
     <View
       style={[
@@ -105,19 +109,28 @@ export const VehicleAvatar = memo(function VehicleAvatar({
         },
         style,
       ]}
+      accessibilityLabel={displayNumber}
     >
-      <Text
-        style={[
-          styles.plateText,
-          {
-            fontSize: Math.max(8, Math.round(size * 0.28)),
-            color: partyAvatarInitialsTextColor(bg),
-          },
-        ]}
-        numberOfLines={1}
-      >
-        {label}
-      </Text>
+      {fallback === "icon" ? (
+        <FontAwesome
+          name="truck"
+          size={Math.max(12, Math.round(size * 0.42))}
+          color={ink}
+        />
+      ) : (
+        <Text
+          style={[
+            styles.plateText,
+            {
+              fontSize: Math.max(8, Math.round(size * 0.28)),
+              color: ink,
+            },
+          ]}
+          numberOfLines={1}
+        >
+          {vehiclePlateShortLabel(displayNumber)}
+        </Text>
+      )}
     </View>
   );
 });

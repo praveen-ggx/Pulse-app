@@ -6861,23 +6861,6 @@ export default function TripDetailScreen({
               </View>
             </View>
             <View style={neoStyles.manifestNavActions}>
-              {detail.driverPhone?.trim() ? (
-                <TouchableOpacity
-                  style={neoStyles.manifestPhoneBtn}
-                  activeOpacity={0.85}
-                  onPress={() => {
-                    const digits = detail.driverPhone!.replace(/[^\d+]/g, "");
-                    if (digits) void Linking.openURL(`tel:${digits}`);
-                  }}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Call driver ${formatPhoneForDisplay(detail.driverPhone)}`}
-                >
-                  <Feather name="phone" size={14} color={Theme.driverEmerald} />
-                  <Text style={neoStyles.manifestPhoneBtnText} numberOfLines={1}>
-                    {formatPhoneForDisplay(detail.driverPhone)}
-                  </Text>
-                </TouchableOpacity>
-              ) : null}
               {isSourcingOnly ? null : (
               <ElrTripDetailAction
                 uploadedBy={detail.currentUserId}

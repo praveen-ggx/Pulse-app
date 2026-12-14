@@ -6,6 +6,7 @@
   - Sheet opens on Change with the current plate filled, so plate correction still works on that single path.
 - Driver Change behaviour from #239 is unchanged: opens on Change with phone and name cleared.
 - Trip mobile vehicle tile: when no vehicle photo, show a compact truck icon instead of the plate last-4 digits in the avatar slot (`VehicleAvatar` `fallback="icon"`). Garage/list tiles keep the plate-digit fallback.
+- Trip detail desktop header: remove the duplicate driver phone pill next to Activity; phone stays under the driver name in Manifest Assets.
 
 ## Why
 - Duplicate Edit/Change chips on the vehicle sheet did the same work. One Change path is enough; plate can still be corrected there. Confirmed with ops intent: drop vehicle Edit deliberately (not a regression of #239’s alignment work).
@@ -14,6 +15,7 @@
 - `features/trips/components/assignment/TripAssignmentWorkspace.tsx`
 - `features/trips/components/allocation/TripPhoneAssignmentWizard.tsx`
 - `features/trips/components/trip-detail/TripMobileDetail.tsx`
+- `features/trips/components/trip-detail/TripDetailScreen.tsx`
 - `features/vehicles/components/VehicleAvatar.tsx`
 
 ## Migrations

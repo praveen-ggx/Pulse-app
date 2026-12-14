@@ -165,7 +165,7 @@ export function FleetAssignWorkspace({
   const { width: windowWidth } = useWindowDimensions();
   const isCompact = windowWidth < 720;
   const [driverAction, setDriverAction] = useState<AssignmentPanelAction>(() =>
-    focus === "driver" ? "EDIT" : "PREVIEW",
+    focus === "driver" ? "SWAP" : "PREVIEW",
   );
   const [vehicleAction, setVehicleAction] = useState<AssignmentPanelAction>(() =>
     focus === "vehicle" ? "EDIT" : "PREVIEW",
@@ -214,7 +214,7 @@ export function FleetAssignWorkspace({
       return;
     }
     setVehicleAction("PREVIEW");
-    setDriverAction((prev) => (prev === "PREVIEW" ? "EDIT" : prev));
+    setDriverAction((prev) => (prev === "PREVIEW" ? "SWAP" : prev));
   }, [focus]);
 
   const selectedDriver = useMemo(

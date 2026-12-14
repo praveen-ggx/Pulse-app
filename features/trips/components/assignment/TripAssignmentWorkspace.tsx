@@ -193,6 +193,7 @@ function AssignmentPartySignalCard({
   hideActions,
   avatarUrl,
   avatarSeed,
+  avatarSize,
 }: {
   kind: "driver" | "vehicle";
   name: string;
@@ -208,6 +209,7 @@ function AssignmentPartySignalCard({
   hideActions?: boolean;
   avatarUrl?: string | null;
   avatarSeed?: string | null;
+  avatarSize?: number;
 }) {
   const isDriver = kind === "driver";
   const displayName = name.trim() || "Unassigned";
@@ -223,7 +225,7 @@ function AssignmentPartySignalCard({
           initialsColorSeed={name || tripLabel}
           avatarUrl={avatarUrl}
           avatarSeed={avatarSeed}
-          size={desktop ? 40 : 36}
+          size={avatarSize ?? (desktop ? 40 : 36)}
           shape={isDriver ? "circle" : "rounded"}
         />
         <View style={aws.notifyCopy}>
@@ -256,13 +258,14 @@ function AssignmentPartySignalCard({
           />
           {hideActions ? null : (
           <View style={aws.notifyIconRow}>
+            {isDriver ? null : (
             <Pressable
               onPress={onEdit}
               hitSlop={6}
               style={aws.notifyIconItem}
               accessibilityRole="button"
               accessibilityState={{ selected: editing }}
-              accessibilityLabel={isDriver ? "Edit driver details" : "Edit vehicle specs"}
+              accessibilityLabel="Edit vehicle specs"
             >
               <View style={[aws.notifyIconBtn, editing && aws.notifyIconBtnActive]}>
                 <FontAwesome
@@ -275,6 +278,7 @@ function AssignmentPartySignalCard({
                 Edit
               </Text>
             </Pressable>
+            )}
             <Pressable
               onPress={onSwap}
               hitSlop={6}
@@ -482,21 +486,6 @@ export function TripAssignmentWorkspace({
               <View style={aws.notifyIconRow}>
                 <Pressable
                   onPress={() =>
-                    onDriverActionChange(driverAction === "EDIT" ? "PREVIEW" : "EDIT")
-                  }
-                  hitSlop={8}
-                  style={[aws.notifyIconBtn, driverAction === "EDIT" && aws.notifyIconBtnActive]}
-                  accessibilityRole="button"
-                  accessibilityLabel="Edit driver details"
-                >
-                  <FontAwesome
-                    name="pencil"
-                    size={12}
-                    color={driverAction === "EDIT" ? Theme.actionBtnInk : Theme.textSecondary}
-                  />
-                </Pressable>
-                <Pressable
-                  onPress={() =>
                     onDriverActionChange(driverAction === "SWAP" ? "PREVIEW" : "SWAP")
                   }
                   hitSlop={8}
@@ -646,8 +635,7 @@ export function TripAssignmentWorkspace({
               ),
           );
     return (
-      <View style={aws.dialogShell}>
-        {compact ? <View style={aws.sheetHandle} /> : null}
+      <View style={[aws.dialogShell, compact && aws.dialogShellCompact]}>
         <View style={aws.dialogTop}>
           <TouchableOpacity
             style={aws.iconBtn}
@@ -662,10 +650,10 @@ export function TripAssignmentWorkspace({
               {dialogTitle}
             </Text>
             <View style={aws.dialogTitleRow}>
-              <Text style={aws.tripCode} numberOfLines={1}>
+              <Text style={[aws.tripCode, compact && aws.tripCodePhone]} numberOfLines={1}>
                 {tripLabel}
               </Text>
-              <View style={aws.statusPill}>
+              <View style={[aws.statusPill, compact && aws.statusPillPhone]}>
                 <Text style={aws.statusPillText} numberOfLines={1}>
                   {statusLabel}
                 </Text>
@@ -683,7 +671,7 @@ export function TripAssignmentWorkspace({
         </View>
 
         <ScrollView
-          style={aws.dialogScroll}
+          style={[aws.dialogScroll, compact && aws.dialogScrollCompact]}
           contentContainerStyle={aws.dialogBody}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
@@ -759,6 +747,7 @@ export function TripAssignmentWorkspace({
           </View>
 
           <View style={[aws.panel, aws.panelSingle, aws.dialogFitPanel]}>
+            {partyKind === "vehicle" ? null : (
             <AssignmentPartySignalCard
               kind={partyKind}
               name={partyName}
@@ -770,6 +759,7 @@ export function TripAssignmentWorkspace({
               assigned={partyAssigned}
               avatarUrl={partyKind === "driver" ? driverAvatarUrl : vehicleAvatarUrl}
               avatarSeed={partyKind === "driver" ? driverAvatarSeed : vehicleAvatarSeed}
+              avatarSize={40}
               onEdit={() => {
                 if (partyKind === "driver") {
                   onDriverActionChange(driverAction === "EDIT" ? "PREVIEW" : "EDIT");
@@ -785,38 +775,26 @@ export function TripAssignmentWorkspace({
                 }
               }}
             />
+            )}
             <AssignmentSurfaceContext.Provider value="dock">
             <View style={aws.identityDock}>
             <View style={aws.modeRow}>
               <Pressable
                 onPress={() => {
-                  if (partyKind === "driver") onDriverActionChange("EDIT");
-                  else onVehicleActionChange("EDIT");
-                }}
-                style={[aws.modeChip, partyAction === "EDIT" && aws.modeChipOn]}
-                accessibilityRole="button"
-                accessibilityState={{ selected: partyAction === "EDIT" }}
-              >
-                <Text style={[aws.modeChipText, partyAction === "EDIT" && aws.modeChipTextOn]}>
-                  Edit
-                </Text>
-              </Pressable>
-              <Pressable
-                onPress={() => {
                   if (partyKind === "driver") onDriverActionChange("SWAP");
                   else onVehicleActionChange("SWAP");
                 }}
-                style={[aws.modeChip, partyAction === "SWAP" && aws.changeChipOn]}
+                style={[aws.modeChip, partyAction === "SWAP" && aws.modeChipOn]}
                 accessibilityRole="button"
                 accessibilityState={{ selected: partyAction === "SWAP" }}
               >
-                <Text style={[aws.modeChipText, partyAction === "SWAP" && aws.changeChipTextOn]}>
+                <Text style={[aws.modeChipText, partyAction === "SWAP" && aws.modeChipTextOn]}>
                   Change
                 </Text>
               </Pressable>
             </View>
             {partyAction !== "PREVIEW" ? (
-              <View style={aws.panelBody}>
+              <View style={aws.panelBodyDock}>
                 <View style={aws.fieldsArea}>
                   {partyKind === "driver" ? driverPanelBody : vehiclePanelBody}
                 </View>

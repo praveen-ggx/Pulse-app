@@ -466,13 +466,18 @@ export function TripPhoneAssignmentWizard({
     if (initialFocus === "vehicle") {
       editCurrentVehicle();
       setDriverAction("PREVIEW");
-      setVehicleAction("EDIT");
+      setVehicleAction("SWAP");
     } else if (isReassign) {
       editCurrentDriver();
-      setDriverAction("EDIT");
+      // Edit option removed: open on Change (same state as tapping Change).
+      setDriverAction("SWAP");
+      setDriverNameManual(false);
+      onDriverPhoneChange("");
+      onDriverNameChange("");
+      setWizardStep("driverPhone");
       setVehicleAction("PREVIEW");
     } else {
-      setDriverAction("EDIT");
+      setDriverAction("SWAP");
       setVehicleAction("PREVIEW");
     }
     // Only when opening; editCurrentDriver identity changes often.
@@ -803,10 +808,10 @@ export function TripPhoneAssignmentWizard({
           useAssignmentWorkspace
             ? {
                 flex: 1,
-                backgroundColor: Theme.overlayBackdrop,
-                justifyContent: windowWidth >= 720 ? "center" : "flex-end",
+                backgroundColor: windowWidth >= 720 ? Theme.overlayBackdrop : Theme.assignmentPageBg,
+                justifyContent: windowWidth >= 720 ? "center" : "flex-start",
                 alignItems: "center",
-                paddingTop: windowWidth >= 720 ? insets.top + 24 : insets.top + 28,
+                paddingTop: windowWidth >= 720 ? insets.top + 24 : insets.top,
                 paddingBottom: windowWidth >= 720 ? insets.bottom + 24 : 0,
                 paddingHorizontal: windowWidth >= 720 ? 24 : 0,
               }
@@ -831,21 +836,22 @@ export function TripPhoneAssignmentWizard({
               ? {
                   width: "100%",
                   maxWidth: windowWidth >= 720 ? 560 : "100%",
-                  maxHeight: "92%",
+                  height: windowWidth >= 720 ? undefined : "100%",
+                  maxHeight: windowWidth >= 720 ? "92%" : "100%",
                   minHeight: 0,
-                  flexBasis: "auto",
-                  flexGrow: 0,
-                  flexShrink: 0,
+                  flexBasis: windowWidth >= 720 ? "auto" : undefined,
+                  flexGrow: windowWidth >= 720 ? 0 : 1,
+                  flexShrink: windowWidth >= 720 ? 0 : 1,
                   borderRadius: windowWidth >= 720 ? 24 : 0,
-                  borderTopLeftRadius: 24,
-                  borderTopRightRadius: 24,
+                  borderTopLeftRadius: windowWidth >= 720 ? 24 : 0,
+                  borderTopRightRadius: windowWidth >= 720 ? 24 : 0,
                   overflow: "hidden",
                   padding: 0,
                   backgroundColor: Theme.assignmentPageBg,
                   ...Platform.select({
-                    web: {
-                      boxShadow: "0 24px 64px rgba(12, 16, 29, 0.28)",
-                    } as object,
+                    web: windowWidth >= 720
+                      ? ({ boxShadow: "0 24px 64px rgba(12, 16, 29, 0.28)" } as object)
+                      : {},
                     default: {},
                   }),
                 }

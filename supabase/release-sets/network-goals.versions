@@ -1,0 +1,9 @@
+# Network hub Goals: org-scoped JSON store so targets sync across devices (nihas V1.0.113).
+# 20271209124730 adds table public.organization_network_goals (no data backfill).
+# 20271214045641 limits writes to active org owner/admin (read stays org members).
+#
+# Preprod: dry-run first, then apply with MIGRATION_APPLY_CONFIRM.
+# sha256 93959a753a94a617e911d3b5373de0d236d0cbe04ef389bd4fd09520837f5b54  20271209124730_organization_network_goals.sql
+20271209124730
+# sha256 0214f0bc31d94c1021f0a06a0752aa3c640265b3224632d15a368df3313b0716  20271214045641_network_goals_write_owner_admin_only.sql
+20271214045641

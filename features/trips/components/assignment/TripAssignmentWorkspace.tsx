@@ -747,7 +747,6 @@ export function TripAssignmentWorkspace({
           </View>
 
           <View style={[aws.panel, aws.panelSingle, aws.dialogFitPanel]}>
-            {partyKind === "vehicle" ? null : (
             <AssignmentPartySignalCard
               kind={partyKind}
               name={partyName}
@@ -775,20 +774,42 @@ export function TripAssignmentWorkspace({
                 }
               }}
             />
-            )}
             <AssignmentSurfaceContext.Provider value="dock">
             <View style={aws.identityDock}>
             <View style={aws.modeRow}>
+              {partyKind === "vehicle" ? (
+                <Pressable
+                  onPress={() => onVehicleActionChange("EDIT")}
+                  style={[aws.modeChip, partyAction === "EDIT" && aws.modeChipOn]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: partyAction === "EDIT" }}
+                  accessibilityLabel="Edit vehicle specs"
+                >
+                  <Text style={[aws.modeChipText, partyAction === "EDIT" && aws.modeChipTextOn]}>
+                    Edit
+                  </Text>
+                </Pressable>
+              ) : null}
               <Pressable
                 onPress={() => {
                   if (partyKind === "driver") onDriverActionChange("SWAP");
                   else onVehicleActionChange("SWAP");
                 }}
-                style={[aws.modeChip, partyAction === "SWAP" && aws.modeChipOn]}
+                style={[
+                  aws.modeChip,
+                  partyAction === "SWAP" &&
+                    (partyKind === "vehicle" ? aws.changeChipOn : aws.modeChipOn),
+                ]}
                 accessibilityRole="button"
                 accessibilityState={{ selected: partyAction === "SWAP" }}
               >
-                <Text style={[aws.modeChipText, partyAction === "SWAP" && aws.modeChipTextOn]}>
+                <Text
+                  style={[
+                    aws.modeChipText,
+                    partyAction === "SWAP" &&
+                      (partyKind === "vehicle" ? aws.changeChipTextOn : aws.modeChipTextOn),
+                  ]}
+                >
                   Change
                 </Text>
               </Pressable>

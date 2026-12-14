@@ -89,6 +89,8 @@ export type TripMobileDetailProps = {
   startedAtIso?: string | null;
   origin: string;
   destination: string;
+  /** Intermediate FTL stops between pickup and drop (ordered). */
+  extraStops?: readonly string[];
   vehicleLabel: string;
   vehicleType?: string;
   loadTonsLabel?: string;
@@ -723,6 +725,7 @@ export const TripMobileDetail = memo(function TripMobileDetail({
   startedAtIso,
   origin,
   destination,
+  extraStops = [],
   vehicleLabel,
   vehicleType = "",
   loadTonsLabel,
@@ -913,6 +916,11 @@ export const TripMobileDetail = memo(function TripMobileDetail({
               <Text style={styles.itemBrand} numberOfLines={2}>
                 {origin || "—"}
               </Text>
+              {extraStops.length > 0 ? (
+                <Text style={styles.itemDesc} numberOfLines={3}>
+                  Via {extraStops.join(" · ")}
+                </Text>
+              ) : null}
               <Text style={styles.itemDesc} numberOfLines={2}>
                 To {destination || "—"}
               </Text>
@@ -1199,6 +1207,14 @@ export const TripMobileDetail = memo(function TripMobileDetail({
           <Text style={styles.addrName}>{partyName}</Text>
           <Text style={styles.addrKicker}>Pickup</Text>
           <Text style={styles.addrBody}>{origin || "—"}</Text>
+          {extraStops.map((stop, index) => (
+            <View key={`extra-stop-${index}-${stop}`}>
+              <Text style={[styles.addrKicker, styles.addrGap]}>
+                Stop {index + 1}
+              </Text>
+              <Text style={styles.addrBody}>{stop || "—"}</Text>
+            </View>
+          ))}
           <Text style={[styles.addrKicker, styles.addrGap]}>Drop</Text>
           <Text style={styles.addrBody}>{destination || "—"}</Text>
           {phoneDisplay ? (

@@ -11,6 +11,7 @@ import { EntityAvatar as PartyAvatar } from '@/components/EntityAvatar';
 import { ThemedAlertModal } from "@/components/ThemedAlertModal";
 import { useAssignmentPaint } from "@/features/trips/hooks/useAssignmentPaint";
 import { useDriverDeclineBusinessAlert } from "@/features/trips/hooks/useDriverDeclineBusinessAlert";
+import { useRouteExtraStopRowsFor } from "@/features/trips/hooks/useRouteExtraStopsQuery";
 import { dismissAssignmentConfirm } from "@/features/trips/utils/assignmentPaint.util";
 import { useOptionalChangeDriverPopup } from "@/contexts/ChangeDriverPopupContext";
 import { assignedVehiclePlate as visibleAssignedVehiclePlate } from "@/features/trips/utils/tripAssignmentVehicle.util";
@@ -1129,6 +1130,20 @@ export default function TripDetailScreen({
     !isTripCompleted(tripForReassignGate);
   const { migrationBlocked: reassignMigrationBlocked } =
     useReassignMigrationGate(reassignMigrationCheckEnabled);
+
+  // FTL extra stops for the live trip page (must run before early returns).
+  const tripExtraStopRows = useRouteExtraStopRowsFor(
+    "trip",
+    detail.trip?.id ?? null,
+  );
+  const tripExtraStopLabels = useMemo(
+    () =>
+      [...tripExtraStopRows]
+        .sort((a, b) => a.sequence - b.sequence)
+        .map((stop) => stop.location?.trim() ?? "")
+        .filter(Boolean),
+    [tripExtraStopRows],
+  );
 
   const previewGalleryDocs = useMemo(() => {
     if (detail.isVehicleGalleryDoc) {
@@ -7203,6 +7218,7 @@ export default function TripDetailScreen({
                   trip.drop_location ||
                   "—"
                 }
+                extraStops={tripExtraStopLabels}
                 vehicleLabel={allocatedVehicleLabel}
                 vehicleType={vehicleTypeLabel}
                 loadTonsLabel={loadTonsLabel}
@@ -7927,6 +7943,42 @@ export default function TripDetailScreen({
                             ) : null}
                           </View>
                         </View>
+                        {tripExtraStopLabels.length > 0 ? (
+                          <View
+                            style={{
+                              marginBottom: 12,
+                              paddingHorizontal: 2,
+                              gap: 4,
+                            }}
+                            accessibilityLabel="Trip route with stops"
+                          >
+                            <Text
+                              style={{
+                                fontSize: 11,
+                                fontWeight: "700",
+                                color: Theme.textMuted,
+                                letterSpacing: 0.4,
+                                textTransform: "uppercase",
+                              }}
+                            >
+                              Route
+                            </Text>
+                            <Text
+                              style={{
+                                fontSize: 13,
+                                fontWeight: "600",
+                                color: Theme.textPrimaryDark,
+                                lineHeight: 18,
+                              }}
+                            >
+                              {[
+                                (trip.pickup_area ?? "").trim() || "Pickup",
+                                ...tripExtraStopLabels,
+                                (trip.drop_location ?? "").trim() || "Drop",
+                              ].join(" → ")}
+                            </Text>
+                          </View>
+                        ) : null}
                         {visibleJourneyLogs.map((log, index) => {
                           const expanded = expandedLog === index;
                           const isLast = index === visibleJourneyLogs.length - 1;

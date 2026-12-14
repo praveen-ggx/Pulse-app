@@ -466,8 +466,8 @@ export function TripPhoneAssignmentWizard({
     if (initialFocus === "vehicle") {
       editCurrentVehicle();
       setDriverAction("PREVIEW");
-      // Vehicle keeps Edit so ops can correct plate/specs; Change swaps the truck.
-      setVehicleAction("EDIT");
+      // Edit and Change both ran the same plate form; keep Change only.
+      setVehicleAction("SWAP");
     } else if (isReassign) {
       editCurrentDriver();
       // Driver Edit removed: open on Change (cleared phone/name for a new driver).

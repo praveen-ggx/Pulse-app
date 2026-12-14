@@ -1,15 +1,14 @@
 # praveen/V1.0.58
 
 ## What
-- Restored **vehicle Edit** on the Change vehicle sheet after #239 removed it for both parties by mistake while intending driver-only removal:
-  - Mode row shows Edit + Change again when the sheet is vehicle-scoped (driver sheet stays Change-only).
-  - Vehicle party card is visible again in that sheet (current plate/context).
-  - Opening Change vehicle starts on Edit with the current plate filled, so ops can correct plate/specs without swapping first.
+- Change vehicle sheet: keep **Change** only (same as driver). Edit is removed because Edit and Change both opened the same plate form via `editCurrentVehicle()`.
+  - Vehicle party card stays visible for current plate/context.
+  - Sheet opens on Change with the current plate filled, so plate correction still works on that single path.
 - Driver Change behaviour from #239 is unchanged: opens on Change with phone and name cleared.
 - Trip mobile vehicle tile: when no vehicle photo, show a compact truck icon instead of the plate last-4 digits in the avatar slot (`VehicleAvatar` `fallback="icon"`). Garage/list tiles keep the plate-digit fallback.
 
 ## Why
-- #239 said “Vehicle Edit is unchanged”, but the shared mode row / card hide also dropped vehicle Edit. Ops could only swap a truck, not correct plate or specs from that sheet.
+- Duplicate Edit/Change chips on the vehicle sheet did the same work. One Change path is enough; plate can still be corrected there. Confirmed with ops intent: drop vehicle Edit deliberately (not a regression of #239’s alignment work).
 
 ## Areas
 - `features/trips/components/assignment/TripAssignmentWorkspace.tsx`

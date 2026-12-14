@@ -299,7 +299,11 @@ const CF = (patch: Partial<PerformanceCrossFilter> = {}): PerformanceCrossFilter
 
 const CLIENTS = [{ id: 'apple' }, { id: 'ajio' }, { id: 'acme' }];
 const KAM_ASSIGNMENTS = { apple: 'bhujesh', ajio: 'bhujesh', acme: 'ravi' };
-const CLIENT_REGIONS = { apple: 'south', ajio: 'north', acme: 'south' };
+const CLIENT_REGIONS: Record<string, string[]> = {
+  apple: ['south'],
+  ajio: ['north'],
+  acme: ['south'],
+};
 
 describe('resolveClientIdsForFilter', () => {
   it('no client-derived dimension active -> null ("no restriction"), not an empty set', () => {
@@ -734,7 +738,7 @@ describe('Phase 2 Commit 3: breakdown Actuals must match aggregate KPI period (n
       },
     },
     kamAssignments: { apple: 'bhujesh' },
-    clientRegions: { apple: 'south' },
+    clientRegions: { apple: ['south'] },
     yearlyTargets: {},
     quarterlyTargets: {},
     updatedAt: '',

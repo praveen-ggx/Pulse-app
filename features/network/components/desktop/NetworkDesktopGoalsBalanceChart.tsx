@@ -3,12 +3,12 @@
  */
 import Theme from "@/constants/Theme";
 import type { BalanceTrendPoint } from "@/features/network/utils/connectionGoalsAnalytics.util";
-import { formatINRChip } from "@/lib/format";
+import { formatINR } from "@/lib/format";
 import { useMemo } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import Svg, { Circle, G, Line, Path, Text as SvgText } from "react-native-svg";
 
-const PAD = { top: 14, right: 10, bottom: 26, left: 44 };
+const PAD = { top: 14, right: 10, bottom: 26, left: 78 };
 const RECEIVABLE_COLOR = "#3E97FF";
 const PAYABLE_COLOR = "#F1416C";
 
@@ -64,7 +64,7 @@ export function NetworkDesktopGoalsBalanceChart({
     const gridLines = Array.from({ length: gridSteps + 1 }).map((_, i) => {
       const y = PAD.top + (innerH / gridSteps) * i;
       const val = maxVal - (maxVal / gridSteps) * i;
-      return { y, label: formatINRChip(val) };
+      return { y, label: formatINR(Math.round(val)) };
     });
 
     return {
@@ -139,6 +139,15 @@ export function NetworkDesktopGoalsBalanceChart({
             cy={p.y}
             r={3}
             fill={RECEIVABLE_COLOR}
+          />
+        ))}
+        {chart.payPts.map((p, i) => (
+          <Circle
+            key={`pay-${i}`}
+            cx={p.x}
+            cy={p.y}
+            r={3}
+            fill={PAYABLE_COLOR}
           />
         ))}
         {data.map((d, i) => (

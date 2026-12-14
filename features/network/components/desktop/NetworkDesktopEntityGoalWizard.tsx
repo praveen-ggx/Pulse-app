@@ -10,9 +10,12 @@ import {
 } from "@/features/network/components/desktop/networkDesktopHub.styles";
 import type { GoalFocus } from "@/features/network/services/networkGoalsStorage.service";
 import {
+  GOAL_REGION_PRESETS,
+  getClientTerritoryTarget,
   getMonthStore,
   monthLabelFromKey,
   previousMonthKey,
+  resolveClientMonthTarget,
 } from "@/features/network/services/networkGoalsStorage.service";
 import type { NetworkGoalsStore } from "@/features/network/services/networkGoalsStorage.service";
 import {
@@ -24,7 +27,7 @@ import {
 } from "@/features/network/utils/connectionGoalsAnalytics.util";
 import type { TripRow } from "@/features/trips/services/trips.service";
 import { formatINRChip } from "@/lib/format";
-import { Copy, Sparkles, Target, X } from "lucide-react-native";
+import { ChevronDown, ChevronRight, Copy, Sparkles, Target, X } from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -37,6 +40,13 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+export type GoalWizardSavePayload = {
+  revenueInr: number;
+  tripCount: number;
+  /** When set, client goal is saved as per-territory targets (sum = client total). */
+  territoryTargets?: Record<string, number>;
+};
+
 type Props = {
   visible: boolean;
   focus: GoalFocus;
@@ -47,7 +57,7 @@ type Props = {
   trips: readonly TripRow[];
   saving?: boolean;
   onClose: () => void;
-  onSave: (revenueInr: number, tripCount: number) => Promise<void>;
+  onSave: (payload: GoalWizardSavePayload) => Promise<void>;
 };
 
 function HistoryRow({ row, showTrips }: { row: EntityMonthPerformance; showTrips: boolean }) {
@@ -87,11 +97,32 @@ export function NetworkDesktopEntityGoalWizard({
   const [revenueDraft, setRevenueDraft] = useState("");
   const [tripsDraft, setTripsDraft] = useState("");
   const [planMode, setPlanMode] = useState<"recommend" | "carry" | "custom">("recommend");
+  const [territoryOpen, setTerritoryOpen] = useState(true);
+  const [territoryDrafts, setTerritoryDrafts] = useState<Record<string, string>>(
+    {},
+  );
 
   const historyMonthKeys = useMemo(
     () => getPriorMonthKeys(selectedMonthKey, 3),
     [selectedMonthKey],
   );
+
+  const clientTerritories = useMemo(() => {
+    if (!entity || focus !== "client") return [] as string[];
+    const tagged = entity.regions ?? [];
+    // N/S/E/W first, then hubs (Periyapalayam / oragadam / …)
+    const ordered = [
+      ...tagged.filter((t) =>
+        (GOAL_REGION_PRESETS as readonly string[]).includes(t),
+      ),
+      ...tagged.filter(
+        (t) => !(GOAL_REGION_PRESETS as readonly string[]).includes(t),
+      ),
+    ];
+    return [...new Set(ordered)];
+  }, [entity, focus]);
+
+  const hasTerritoryMode = focus === "client" && clientTerritories.length > 0;
 
   const history = useMemo(() => {
     if (!entity) return [];
@@ -130,15 +161,22 @@ export function NetworkDesktopEntityGoalWizard({
 
   const currentMonthTarget = useMemo(() => {
     if (!entity) return { revenueInr: 0, tripCount: 0 };
+    if (focus === "client") {
+      return resolveClientMonthTarget(goalsStore, selectedMonthKey, entity.id);
+    }
     const month = getMonthStore(goalsStore, selectedMonthKey);
-    const bucket =
-      focus === "client"
-        ? month.clients
-        : focus === "vehicle"
-          ? month.vehicles
-          : month.drivers;
+    const bucket = focus === "vehicle" ? month.vehicles : month.drivers;
     return bucket[entity.id] ?? { revenueInr: 0, tripCount: 0 };
   }, [entity, focus, goalsStore, selectedMonthKey]);
+
+  const territoryDraftSum = useMemo(() => {
+    let sum = 0;
+    for (const t of clientTerritories) {
+      const n = Number((territoryDrafts[t] ?? "").replace(/,/g, "").trim());
+      if (Number.isFinite(n) && n > 0) sum += n;
+    }
+    return sum;
+  }, [clientTerritories, territoryDrafts]);
 
   useEffect(() => {
     if (!visible || !entity) return;
@@ -153,7 +191,32 @@ export function NetworkDesktopEntityGoalWizard({
     setRevenueDraft(initialRevenue > 0 ? String(initialRevenue) : "");
     setTripsDraft(initialTrips > 0 ? String(initialTrips) : "");
     setPlanMode(currentMonthTarget.revenueInr > 0 ? "custom" : "recommend");
-  }, [visible, entity, currentMonthTarget, recommendation]);
+    setTerritoryOpen(true);
+    if (focus === "client") {
+      const nextDrafts: Record<string, string> = {};
+      for (const t of clientTerritories) {
+        const cur = getClientTerritoryTarget(
+          goalsStore,
+          selectedMonthKey,
+          entity.id,
+          t,
+        );
+        nextDrafts[t] = cur.revenueInr > 0 ? String(cur.revenueInr) : "";
+      }
+      setTerritoryDrafts(nextDrafts);
+    } else {
+      setTerritoryDrafts({});
+    }
+  }, [
+    visible,
+    entity,
+    currentMonthTarget,
+    recommendation,
+    focus,
+    clientTerritories,
+    goalsStore,
+    selectedMonthKey,
+  ]);
 
   if (!entity) return null;
 
@@ -170,11 +233,19 @@ export function NetworkDesktopEntityGoalWizard({
 
   const applyRecommendation = () => {
     setPlanMode("recommend");
-    setRevenueDraft(
+    const amount =
       recommendation.recommendedRevenue > 0
         ? String(recommendation.recommendedRevenue)
-        : "",
-    );
+        : "";
+    setRevenueDraft(amount);
+    if (hasTerritoryMode && clientTerritories.length > 0) {
+      // Put full recommendation on the first territory; user can split.
+      const first = clientTerritories[0];
+      const next: Record<string, string> = {};
+      for (const t of clientTerritories) next[t] = t === first ? amount : "";
+      setTerritoryDrafts(next);
+      setTerritoryOpen(true);
+    }
     if (showTrips) {
       setTripsDraft(
         recommendation.recommendedTrips > 0
@@ -187,11 +258,18 @@ export function NetworkDesktopEntityGoalWizard({
   const applyCarryForward = () => {
     if (!canCarryForward) return;
     setPlanMode("carry");
-    setRevenueDraft(
+    const amount =
       previousMonthTarget.revenueInr > 0
         ? String(previousMonthTarget.revenueInr)
-        : "",
-    );
+        : "";
+    setRevenueDraft(amount);
+    if (hasTerritoryMode && clientTerritories.length > 0) {
+      const first = clientTerritories[0];
+      const next: Record<string, string> = {};
+      for (const t of clientTerritories) next[t] = t === first ? amount : "";
+      setTerritoryDrafts(next);
+      setTerritoryOpen(true);
+    }
     if (showTrips) {
       setTripsDraft(
         previousMonthTarget.tripCount > 0
@@ -202,13 +280,35 @@ export function NetworkDesktopEntityGoalWizard({
   };
 
   const handleSave = async () => {
-    const revenue = Number(revenueDraft.replace(/,/g, "").trim());
     const tripCount = showTrips
       ? Number(tripsDraft.replace(/,/g, "").trim())
       : 0;
-    if (!Number.isFinite(revenue) || revenue < 0) return;
     if (showTrips && (!Number.isFinite(tripCount) || tripCount < 0)) return;
-    await onSave(revenue, showTrips ? Math.round(tripCount) : 0);
+
+    if (hasTerritoryMode) {
+      const territoryTargets: Record<string, number> = {};
+      for (const t of clientTerritories) {
+        const raw = (territoryDrafts[t] ?? "").replace(/,/g, "").trim();
+        if (!raw) continue;
+        const n = Number(raw);
+        if (!Number.isFinite(n) || n < 0) return;
+        if (n > 0) territoryTargets[t] = n;
+      }
+      const revenue = Object.values(territoryTargets).reduce((a, b) => a + b, 0);
+      await onSave({
+        revenueInr: revenue,
+        tripCount: 0,
+        territoryTargets,
+      });
+      return;
+    }
+
+    const revenue = Number(revenueDraft.replace(/,/g, "").trim());
+    if (!Number.isFinite(revenue) || revenue < 0) return;
+    await onSave({
+      revenueInr: revenue,
+      tripCount: showTrips ? Math.round(tripCount) : 0,
+    });
   };
 
   return (
@@ -381,18 +481,75 @@ export function NetworkDesktopEntityGoalWizard({
             ) : null}
 
             <Text style={styles.goalsWizardSectionTitle}>Set target for {monthLabelFromKey(selectedMonthKey)}</Text>
-            <Text style={styles.goalsWizardFieldLabel}>Revenue (INR)</Text>
-            <TextInput
-              style={styles.goalsWizardInput}
-              value={revenueDraft}
-              onChangeText={(v) => {
-                setPlanMode("custom");
-                setRevenueDraft(v);
-              }}
-              keyboardType="numeric"
-              placeholder="e.g. 200000"
-              placeholderTextColor={METRONIC.muted}
-            />
+
+            {hasTerritoryMode ? (
+              <View style={{ marginBottom: 8 }}>
+                <Pressable
+                  onPress={() => setTerritoryOpen((v) => !v)}
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 6,
+                    marginBottom: 8,
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Territory breakdown"
+                >
+                  {territoryOpen ? (
+                    <ChevronDown size={16} color={METRONIC.link} />
+                  ) : (
+                    <ChevronRight size={16} color={METRONIC.link} />
+                  )}
+                  <Text style={styles.goalsWizardFieldLabel}>
+                    Territory breakdown · total{" "}
+                    {territoryDraftSum > 0
+                      ? formatINRChip(territoryDraftSum)
+                      : "—"}
+                  </Text>
+                </Pressable>
+                <Text style={[styles.goalsWizardHeroMeta, { marginBottom: 8 }]}>
+                  Client target = sum of territories (South / North / East / West).
+                </Text>
+                {territoryOpen
+                  ? clientTerritories.map((territory) => (
+                      <View key={territory} style={{ marginBottom: 10 }}>
+                        <Text style={styles.goalsWizardFieldLabel}>
+                          {territory} · Revenue (INR)
+                        </Text>
+                        <TextInput
+                          style={styles.goalsWizardInput}
+                          value={territoryDrafts[territory] ?? ""}
+                          onChangeText={(v) => {
+                            setPlanMode("custom");
+                            setTerritoryDrafts((prev) => ({
+                              ...prev,
+                              [territory]: v,
+                            }));
+                          }}
+                          keyboardType="numeric"
+                          placeholder={`e.g. target for ${territory}`}
+                          placeholderTextColor={METRONIC.muted}
+                        />
+                      </View>
+                    ))
+                  : null}
+              </View>
+            ) : (
+              <>
+                <Text style={styles.goalsWizardFieldLabel}>Revenue (INR)</Text>
+                <TextInput
+                  style={styles.goalsWizardInput}
+                  value={revenueDraft}
+                  onChangeText={(v) => {
+                    setPlanMode("custom");
+                    setRevenueDraft(v);
+                  }}
+                  keyboardType="numeric"
+                  placeholder="e.g. 200000"
+                  placeholderTextColor={METRONIC.muted}
+                />
+              </>
+            )}
             {showTrips ? (
               <>
                 <Text style={styles.goalsWizardFieldLabel}>Trip count</Text>

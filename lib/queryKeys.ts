@@ -497,6 +497,10 @@ export const queryKeys = {
   unlinkedCounterparties: (orgId: string) =>
     ["q", "network", "unlinked-counterparties", orgId] as const,
 
+  /** Network Goals: client hubs + indent→hub map. */
+  networkGoalsHubIndex: (orgId: string) =>
+    ["q", "network", "goals-hub-index", orgId] as const,
+
   networkNotifications: {
     all: (orgId: string) => ["q", "network", "notifications", orgId] as const,
     list: (orgId: string, statusFilter: string) =>

@@ -412,7 +412,7 @@ export function NetworkDesktopPerformancePanel({ orgId }: Props) {
     const scopedClients = clients.filter((c) =>
       progressEntity.kind === "kam"
         ? goalsStore.kamAssignments[c.id] === progressEntity.id
-        : goalsStore.clientRegions[c.id] === progressEntity.id,
+        : (goalsStore.clientRegions[c.id] ?? []).includes(progressEntity.id),
     );
     const scopedClientIds = new Set(scopedClients.map((c) => c.id));
     const scopedTrips = filteredTrips.filter((t) => t.client_id && scopedClientIds.has(t.client_id));
@@ -450,7 +450,9 @@ export function NetworkDesktopPerformancePanel({ orgId }: Props) {
       const scopedClientIds = new Set(
         clients
           .filter((c) =>
-            kind === "kam" ? goalsStore.kamAssignments[c.id] === id : goalsStore.clientRegions[c.id] === id,
+            kind === "kam"
+              ? goalsStore.kamAssignments[c.id] === id
+              : (goalsStore.clientRegions[c.id] ?? []).includes(id),
           )
           .map((c) => c.id),
       );

@@ -1,9 +1,15 @@
 /**
- * Goals tab — monthly sales targets, KAM assignments, regional targets,
- * annual/quarterly target hierarchy, Power BI-style cross-filtering.
+ * Goals tab — monthly sales targets, client hub groups with KAMs and
+ * month-range targets, annual/quarterly hierarchy, KAM/region filters.
+ * Only org owners/admins can change goals (UI gate); everyone else views.
  */
 import Theme from "@/constants/Theme";
+import { useAuth } from "@/contexts/AuthContext";
+import { NetworkDesktopClientGoalsTable, type GoalsTableView, type KamTarget } from "@/features/network/components/desktop/NetworkDesktopClientGoalsTable";
+import { NetworkDesktopClientGroupModal } from "@/features/network/components/desktop/NetworkDesktopClientGroupModal";
 import { NetworkDesktopEntityGoalWizard } from "@/features/network/components/desktop/NetworkDesktopEntityGoalWizard";
+import { NetworkDesktopGoalMonthStepper } from "@/features/network/components/desktop/NetworkDesktopGoalMonthStepper";
+import { NetworkDesktopGoalTargetModal, type GoalTargetModalSubject } from "@/features/network/components/desktop/NetworkDesktopGoalTargetModal";
 import { NetworkDesktopGoalsBalanceChart } from "@/features/network/components/desktop/NetworkDesktopGoalsBalanceChart";
 import { NetworkDesktopSidebarFeatureAd } from "@/features/network/components/desktop/NetworkDesktopSidebarFeatureAd";
 import {
@@ -11,26 +17,43 @@ import {
   networkDesktopHubStyles as styles,
 } from "@/features/network/components/desktop/networkDesktopHub.styles";
 import { useProfileHubCompactLayout } from "@/features/party/hooks/useProfileHubCompactLayout";
+import { useGoalsHubIndexQuery } from "@/features/network/hooks/useGoalsHubIndexQuery";
 import {
   carryForwardGoals,
   DEFAULT_NETWORK_GOALS_STORE,
+  getClientGroupMonthTarget,
+  getClientGroups,
+  getGoalsPlanningMonthKeys,
   getMonthStore,
   getQuarterlyTarget,
-  loadNetworkGoalsStore,
+  loadNetworkGoalsSnapshot,
+  monthKeysBetween,
   monthLabelFromKey,
+  newClientGoalGroupId,
   patchAggregateTarget,
-  patchClientRegion,
   patchEntityTarget,
   patchKamAssignment,
   patchQuarterlyTarget,
   previousMonthKey,
+  removeClientGroup,
   saveNetworkGoalsStore,
+  setClientGroupKam,
+  setClientTargetForMonths,
+  shiftMonthKey,
+  upsertClientGroup,
   yearFromMonthKey,
   yearQuarterKeys,
+  type ClientGoalGroup,
   type GoalFocus,
   type NetworkGoalsStore,
   type SalesTargetMetrics,
 } from "@/features/network/services/networkGoalsStorage.service";
+import {
+  buildClientGoalTree,
+  GOAL_ACHIEVED_BASIS_LABEL,
+  isGoalAchievedTrip,
+  sortClientGoalNodes,
+} from "@/features/network/utils/clientGoalTree.util";
 import {
   balancePeriodMonthKeys,
   buildBalanceTrendPoints,
@@ -39,7 +62,7 @@ import {
   buildPeriodSummary,
   computeGoalsActualsForRollup,
   computePayableReceivableSnapshot,
-  getRecentMonthKeys,
+  rollupMonthKeys,
   type EntityGoalRow,
   type GoalTargetRow,
   type GoalsRollup,
@@ -71,6 +94,7 @@ import {
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
+  AppState,
   FlatList,
   Modal,
   Pressable,
@@ -132,14 +156,14 @@ function FilterChip({
 function formatMetricValue(row: GoalTargetRow): string {
   if (row.unit === "trips") return String(Math.round(row.actual));
   if (row.unit === "pct") return `${row.actual.toFixed(1)}%`;
-  return formatINRChip(row.actual);
+  return formatINR(row.actual);
 }
 
 function formatMetricTarget(row: GoalTargetRow): string {
   if (row.target <= 0) return "Not set";
   if (row.unit === "trips") return `${Math.round(row.target)} trips`;
   if (row.unit === "pct") return `${row.target.toFixed(1)}%`;
-  return formatINRChip(row.target);
+  return formatINR(row.target);
 }
 
 function BalanceWidget({
@@ -223,6 +247,7 @@ function GoalTargetCard({
   onStartEdit,
   onSave,
   onCancel,
+  readOnly = false,
 }: {
   row: GoalTargetRow;
   editing: boolean;
@@ -231,6 +256,7 @@ function GoalTargetCard({
   onStartEdit: () => void;
   onSave: () => void;
   onCancel: () => void;
+  readOnly?: boolean;
 }) {
   const hasTarget = row.target > 0;
   const placeholder =
@@ -240,9 +266,11 @@ function GoalTargetCard({
     <View style={styles.goalsTargetCard}>
       <View style={styles.goalsTargetCardHeader}>
         <Text style={styles.goalsTargetCardTitle}>{row.label}</Text>
-        <Pressable onPress={onStartEdit} hitSlop={8}>
-          <Pencil size={14} color={METRONIC.muted} />
-        </Pressable>
+        {readOnly ? null : (
+          <Pressable onPress={onStartEdit} hitSlop={8} accessibilityLabel={`Edit ${row.label} goal`}>
+            <Pencil size={14} color={METRONIC.muted} />
+          </Pressable>
+        )}
       </View>
       <Text style={styles.goalsTargetCardHint}>{row.subtitle}</Text>
       <View style={styles.goalsTargetInner}>
@@ -251,10 +279,12 @@ function GoalTargetCard({
           <Text style={styles.goalsTargetMeta} numberOfLines={2}>
             {hasTarget
               ? `${row.progressPct}% of ${formatMetricTarget(row)}`
-              : "Set a monthly target for the selected month."}
+              : readOnly
+                ? "No target set for this month."
+                : "Set a monthly target for the selected month."}
           </Text>
         </View>
-        {editing ? (
+        {readOnly ? null : editing ? (
           <View style={styles.goalsTargetEditCol}>
             <TextInput
               style={styles.goalsTargetInput}
@@ -387,10 +417,12 @@ const goalsExtra = StyleSheet.create({
   hierarchyEditRow: {
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "flex-end",
     gap: 6,
+    width: "100%",
   },
   hierarchyInput: {
-    width: 110,
+    width: 96,
     height: 32,
     borderRadius: 6,
     borderWidth: StyleSheet.hairlineWidth,
@@ -399,6 +431,7 @@ const goalsExtra = StyleSheet.create({
     fontSize: 13,
     color: METRONIC.text,
     backgroundColor: "#fff",
+    textAlign: "right",
   },
   hierarchySaveBtn: {
     width: 28,
@@ -468,49 +501,6 @@ const goalsExtra = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: "#F5F8FF",
-  },
-
-  // ── Entity table with KAM column (grid columns live in networkDesktopHub.styles) ──
-  entityNameSubRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    flexWrap: "wrap",
-  },
-  kamCellName: {
-    fontSize: 11,
-    color: METRONIC.link,
-    fontWeight: "500",
-    flexShrink: 1,
-  },
-
-  // ── Region chip ─────────────────────────────────────────────────────────────
-  regionChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 3,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 10,
-    backgroundColor: "#EEF6FF",
-  },
-  regionChipText: {
-    fontSize: 10,
-    color: METRONIC.link,
-    fontWeight: "500",
-    maxWidth: 60,
-  },
-  regionChipEmpty: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 10,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "#B5BED5",
-    borderStyle: "dashed",
-  },
-  regionChipEmptyText: {
-    fontSize: 10,
-    color: METRONIC.muted,
   },
 
   // ── Cross-filter bar ─────────────────────────────────────────────────────────
@@ -595,61 +585,44 @@ const goalsExtra = StyleSheet.create({
     fontWeight: "700",
   },
 
-  // ── Region modal ─────────────────────────────────────────────────────────────
-  regionModalCard: {
-    backgroundColor: "#fff",
-    borderRadius: 16,
-    padding: 20,
-    width: "100%",
-    maxWidth: 360,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.15,
-    shadowRadius: 24,
-    elevation: 12,
-  },
-  regionInput: {
-    height: 44,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: METRONIC.link,
-    paddingHorizontal: 12,
-    fontSize: 15,
-    color: METRONIC.text,
-    marginBottom: 16,
-  },
-  regionModalActions: {
+  // ── Save error banner ────────────────────────────────────────────────────────
+  errorBanner: {
     flexDirection: "row",
-    justifyContent: "flex-end",
+    alignItems: "center",
     gap: 8,
-  },
-  regionClearBtn: {
-    paddingHorizontal: 16,
+    paddingHorizontal: 12,
     paddingVertical: 10,
-    borderRadius: 8,
+    borderRadius: 10,
+    backgroundColor: Theme.destructiveWash,
+    marginBottom: 12,
+  },
+  errorBannerText: { flex: 1, fontSize: 13, color: Theme.negative, fontWeight: "600" },
+  errorBannerClose: { width: 32, height: 32, alignItems: "center", justifyContent: "center" },
+
+  // ── Client table toolbar ─────────────────────────────────────────────────────
+  tableToolbar: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 12,
+    paddingHorizontal: 12,
+    paddingBottom: 10,
+  },
+  segment: {
+    flexDirection: "row",
     borderWidth: 1,
-    borderColor: "#EEF0F8",
-  },
-  regionClearText: {
-    fontSize: 14,
-    color: METRONIC.muted,
-    fontWeight: "500",
-  },
-  regionSaveBtn: {
-    paddingHorizontal: 20,
-    paddingVertical: 10,
+    borderColor: METRONIC.border,
     borderRadius: 8,
-    backgroundColor: METRONIC.link,
+    overflow: "hidden",
   },
-  regionSaveBtnDisabled: {
-    opacity: 0.55,
-  },
-  regionSaveBtnText: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: Theme.buttonPrimaryText,
-  },
+  segmentBtn: { minHeight: 44, paddingHorizontal: 14, justifyContent: "center" },
+  segmentBtnOn: { backgroundColor: METRONIC.link },
+  segmentText: { fontSize: 13, fontWeight: "600", color: METRONIC.subtle },
+  segmentTextOn: { color: Theme.buttonPrimaryText },
+  todayBtn: { minHeight: 44, justifyContent: "center", paddingHorizontal: 4 },
+  toolbarWarn: { fontSize: 12, color: Theme.warning, flexBasis: "100%" },
 });
+
 
 
 // ─── KAM + period target sub-components ───────────────────────────────────────
@@ -742,19 +715,34 @@ function HierarchyTargetRow({
   );
 }
 
+function currentMonthKeyOf(now = new Date()): string {
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+}
+
+/** Stable empty list so `?? NO_ROWS` does not change memo deps every render. */
+const NO_ROWS: never[] = [];
+
+/** Timeline shows 6 months: 4 before the anchor, the anchor, and 1 after. */
+const TIMELINE_MONTHS = 6;
+const TIMELINE_BEFORE = 4;
+
 export function NetworkDesktopGoalsPanel({ orgId }: Props) {
   const layout = useProfileHubCompactLayout();
-  const monthOptions = useMemo(() => getRecentMonthKeys(3), []);
-  const [selectedMonthKey, setSelectedMonthKey] = useState(
-    () => monthOptions[monthOptions.length - 1] ?? getRecentMonthKeys(1)[0],
-  );
+  const { user } = useAuth();
+  const todayMonthKey = useMemo(() => currentMonthKeyOf(), []);
+  // Quick picks: past 5 + current + next 3. The table's ‹ › reaches any month.
+  const monthOptions = useMemo(() => getGoalsPlanningMonthKeys(5, 3), []);
+  const [selectedMonthKey, setSelectedMonthKey] = useState(todayMonthKey);
   const [rollup, setRollup] = useState<GoalsRollup>("month");
   const [activeFocus, setActiveFocus] = useState<GoalFocus>("client");
   const [balancePeriod, setBalancePeriod] = useState<SalesDateRange>("3m");
   const [goalsStore, setGoalsStore] = useState<NetworkGoalsStore>(
     DEFAULT_NETWORK_GOALS_STORE,
   );
+  /** Server row updated_at the store was read at (compare-and-set base). */
+  const [baseUpdatedAt, setBaseUpdatedAt] = useState<string | null>(null);
   const [goalsLoading, setGoalsLoading] = useState(true);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [editingMetric, setEditingMetric] = useState<
     GoalTargetRow["metric"] | null
   >(null);
@@ -765,17 +753,21 @@ export function NetworkDesktopGoalsPanel({ orgId }: Props) {
   const [balanceChartWidth, setBalanceChartWidth] = useState(420);
   const [saving, setSaving] = useState(false);
 
-  // ── Cross-filter state (Power BI-style) ──────────────────────────────────────
+  // ── Client table view ────────────────────────────────────────────────────────
+  const [tableView, setTableView] = useState<GoalsTableView>("period");
+  const [timelineStart, setTimelineStart] = useState(() =>
+    shiftMonthKey(todayMonthKey, -TIMELINE_BEFORE),
+  );
+  const [targetSubject, setTargetSubject] = useState<GoalTargetModalSubject | null>(null);
+  const [targetAnchorMonth, setTargetAnchorMonth] = useState(todayMonthKey);
+  const [groupModalClientId, setGroupModalClientId] = useState<string | null>(null);
+
+  // ── Cross-filter state ───────────────────────────────────────────────────────
   const [selectedKamFilter, setSelectedKamFilter] = useState<string | null>(null);
   const [selectedRegionFilter, setSelectedRegionFilter] = useState<string | null>(null);
-  const [groupByRegion, setGroupByRegion] = useState(false);
 
-  // ── KAM assignment modal ─────────────────────────────────────────────────────
-  const [kamModalClientId, setKamModalClientId] = useState<string | null>(null);
-
-  // ── Region assignment modal ───────────────────────────────────────────────────
-  const [regionModalClientId, setRegionModalClientId] = useState<string | null>(null);
-  const [regionDraft, setRegionDraft] = useState("");
+  // ── KAM assignment modal (client, or one hub group) ──────────────────────────
+  const [kamModalTarget, setKamModalTarget] = useState<KamTarget | null>(null);
 
   // ── Yearly / quarterly target editing ────────────────────────────────────────
   const [editingPeriodKey, setEditingPeriodKey] = useState<string | null>(null);
@@ -788,40 +780,68 @@ export function NetworkDesktopGoalsPanel({ orgId }: Props) {
   const driversQ = useDriversQuery(orgId);
   const vehiclesQ = useVehiclesQuery(orgId);
   const orgMembersQ = useOrgMembersData(orgId);
+  const hubIndexQ = useGoalsHubIndexQuery(orgId);
 
-  const trips = tripsQ.data ?? [];
-  const transactions = txQ.data ?? [];
-  const clients = clientsQ.data ?? [];
-  const suppliers = suppliersQ.data ?? [];
-  const drivers = driversQ.data ?? [];
-  const vehicles = vehiclesQ.data ?? [];
+  const trips = tripsQ.data ?? NO_ROWS;
+  /** Trips that count toward goals: driver + truck assigned, not cancelled. */
+  const goalTrips = useMemo(() => trips.filter(isGoalAchievedTrip), [trips]);
+  const transactions = txQ.data ?? NO_ROWS;
+  const clients = clientsQ.data ?? NO_ROWS;
+  const suppliers = suppliersQ.data ?? NO_ROWS;
+  const drivers = driversQ.data ?? NO_ROWS;
+  const vehicles = vehiclesQ.data ?? NO_ROWS;
+  const allMembers = orgMembersQ.data?.members ?? NO_ROWS;
   // Only include non-driver members as potential KAMs
   const teamMembers = useMemo(
-    () => (orgMembersQ.data?.members ?? []).filter((m) => m.role !== "driver" && m.status === "active"),
-    [orgMembersQ.data],
+    () => allMembers.filter((m) => m.role !== "driver" && m.status === "active"),
+    [allMembers],
   );
   const memberById = useMemo(
     () => new Map(teamMembers.map((m) => [m.user_id, m])),
     [teamMembers],
   );
+  /** UI gate only: active owner/admin may change goals; others view. */
+  const canEdit = useMemo(() => {
+    const me = allMembers.find((m) => m.user_id === user?.uid);
+    return !!me && me.status === "active" && (me.role === "owner" || me.role === "admin");
+  }, [allMembers, user?.uid]);
+
+  const reloadGoals = useCallback(async () => {
+    const snapshot = await loadNetworkGoalsSnapshot(orgId);
+    setGoalsStore(snapshot.store);
+    setBaseUpdatedAt(snapshot.baseUpdatedAt);
+  }, [orgId]);
 
   useEffect(() => {
     let cancelled = false;
     setGoalsLoading(true);
-    void loadNetworkGoalsStore(orgId).then((loaded) => {
-      if (!cancelled) {
-        setGoalsStore(loaded);
-        setGoalsLoading(false);
-      }
+    void loadNetworkGoalsSnapshot(orgId).then((snapshot) => {
+      if (cancelled) return;
+      setGoalsStore(snapshot.store);
+      setBaseUpdatedAt(snapshot.baseUpdatedAt);
+      setGoalsLoading(false);
     });
     return () => {
       cancelled = true;
     };
   }, [orgId]);
 
+  // Coming back to the app/tab: pick up goals saved on another device.
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (next) => {
+      if (next === "active" && !saving) void reloadGoals();
+    });
+    return () => sub.remove();
+  }, [reloadGoals, saving]);
+
+  // Keep the timeline around the month being looked at.
+  useEffect(() => {
+    setTimelineStart(shiftMonthKey(selectedMonthKey, -TIMELINE_BEFORE));
+  }, [selectedMonthKey]);
+
   const actuals = useMemo(
-    () => computeGoalsActualsForRollup(trips, selectedMonthKey, rollup),
-    [trips, selectedMonthKey, rollup],
+    () => computeGoalsActualsForRollup(goalTrips, selectedMonthKey, rollup),
+    [goalTrips, selectedMonthKey, rollup],
   );
 
   const periodSummary = useMemo(
@@ -846,9 +866,21 @@ export function NetworkDesktopGoalsPanel({ orgId }: Props) {
     () => balancePeriodMonthKeys(balancePeriod, selectedMonthKey),
     [balancePeriod, selectedMonthKey],
   );
+  // A single month is one point and cannot draw a line, so the Month view
+  // shows the trend for the 6 months ending at the selected month.
+  const balanceTrendKeys = useMemo(() => {
+    if (balanceMonthKeys.length > 1) return balanceMonthKeys;
+    const keys = [selectedMonthKey];
+    while (keys.length < 6) {
+      const prev = previousMonthKey(keys[0]);
+      if (!prev) break;
+      keys.unshift(prev);
+    }
+    return keys;
+  }, [balanceMonthKeys, selectedMonthKey]);
   const balanceTrend = useMemo(
-    () => buildBalanceTrendPoints(trips, balanceMonthKeys),
-    [trips, balanceMonthKeys],
+    () => buildBalanceTrendPoints(trips, balanceTrendKeys),
+    [trips, balanceTrendKeys],
   );
 
   const summaryRows = useMemo(
@@ -856,67 +888,87 @@ export function NetworkDesktopGoalsPanel({ orgId }: Props) {
     [goalsStore, actuals, selectedMonthKey, rollup],
   );
 
-  const allEntityRows = useMemo(
+  // Vehicles / drivers table (clients use the hub-group tree below).
+  const assetRows = useMemo(
     () =>
-      buildEntityGoalRows(
-        activeFocus,
-        goalsStore,
-        clients,
-        drivers,
-        vehicles,
-        trips,
-        selectedMonthKey,
-        rollup,
-        50,
-      ),
-    [
-      activeFocus,
-      goalsStore,
-      clients,
-      drivers,
-      vehicles,
-      trips,
-      selectedMonthKey,
-      rollup,
-    ],
+      activeFocus === "client"
+        ? []
+        : buildEntityGoalRows(
+            activeFocus,
+            goalsStore,
+            clients,
+            drivers,
+            vehicles,
+            goalTrips,
+            selectedMonthKey,
+            rollup,
+            50,
+          ),
+    [activeFocus, goalsStore, clients, drivers, vehicles, goalTrips, selectedMonthKey, rollup],
   );
 
-  // Cross-filter: apply KAM + region filters
-  const entityRows = useMemo(() => {
-    let rows = allEntityRows;
+  // ── Client hub-group tree ────────────────────────────────────────────────────
+  const periodKeys = useMemo(
+    () => rollupMonthKeys(selectedMonthKey, rollup),
+    [selectedMonthKey, rollup],
+  );
+  const timelineKeys = useMemo(
+    () => monthKeysBetween(timelineStart, shiftMonthKey(timelineStart, TIMELINE_MONTHS - 1)),
+    [timelineStart],
+  );
+  const hubs = useMemo(() => hubIndexQ.data?.hubs ?? [], [hubIndexQ.data]);
+  const clientTree = useMemo(() => {
+    if (activeFocus !== "client") return [];
+    const nodes = buildClientGoalTree({
+      store: goalsStore,
+      clients,
+      trips: goalTrips,
+      hubs,
+      indentHub: hubIndexQ.data?.indentHub ?? {},
+      monthKeys: [...new Set([...periodKeys, ...timelineKeys])],
+    });
+    return sortClientGoalNodes(nodes, tableView === "period" ? periodKeys : timelineKeys);
+  }, [activeFocus, goalsStore, clients, goalTrips, hubs, hubIndexQ.data, periodKeys, timelineKeys, tableView]);
+
+  const filteredClientTree = useMemo(() => {
+    let nodes = clientTree;
     if (selectedKamFilter) {
-      rows = rows.filter((r) => r.kamUserId === selectedKamFilter);
+      nodes = nodes.filter(
+        (n) =>
+          n.kamUserId === selectedKamFilter ||
+          [...n.looseGroups, ...n.territories.flatMap((t) => t.groups)].some(
+            (g) => g.kamUserId === selectedKamFilter,
+          ),
+      );
     }
     if (selectedRegionFilter) {
-      rows = rows.filter((r) => r.region === selectedRegionFilter);
+      nodes = nodes.filter((n) => n.territories.some((t) => t.territory === selectedRegionFilter));
     }
-    return rows;
-  }, [allEntityRows, selectedKamFilter, selectedRegionFilter]);
+    return nodes;
+  }, [clientTree, selectedKamFilter, selectedRegionFilter]);
 
-  // Unique KAMs present in client rows (for sidebar filter pills)
+  // KAMs and regions present in the client tree (sidebar filter pills)
   const activeKams = useMemo(() => {
-    if (activeFocus !== "client") return [];
     const seen = new Set<string>();
     const result: OrgMember[] = [];
-    for (const row of allEntityRows) {
-      if (row.kamUserId && !seen.has(row.kamUserId)) {
-        seen.add(row.kamUserId);
-        const member = memberById.get(row.kamUserId);
-        if (member) result.push(member);
-      }
+    const add = (id: string | null) => {
+      if (!id || seen.has(id)) return;
+      seen.add(id);
+      const m = memberById.get(id);
+      if (m) result.push(m);
+    };
+    for (const n of clientTree) {
+      add(n.kamUserId);
+      [...n.looseGroups, ...n.territories.flatMap((t) => t.groups)].forEach((g) => add(g.kamUserId));
     }
     return result;
-  }, [activeFocus, allEntityRows, memberById]);
+  }, [clientTree, memberById]);
 
-  // Unique regions present in client rows (for sidebar filter pills)
   const activeRegions = useMemo(() => {
-    if (activeFocus !== "client") return [];
     const seen = new Set<string>();
-    for (const row of allEntityRows) {
-      if (row.region) seen.add(row.region);
-    }
+    clientTree.forEach((n) => n.territories.forEach((t) => seen.add(t.territory)));
     return [...seen].sort();
-  }, [activeFocus, allEntityRows]);
+  }, [clientTree]);
 
   const hasActiveFilters = selectedKamFilter != null || selectedRegionFilter != null;
 
@@ -951,6 +1003,7 @@ export function NetworkDesktopGoalsPanel({ orgId }: Props) {
     selectedMonthStore.aggregate.tripCount > 0 ||
     selectedMonthStore.aggregate.marginPct > 0 ||
     Object.keys(selectedMonthStore.clients).length > 0 ||
+    Object.keys(selectedMonthStore.groupTargets).length > 0 ||
     Object.keys(selectedMonthStore.vehicles).length > 0 ||
     Object.keys(selectedMonthStore.drivers).length > 0;
 
@@ -970,17 +1023,38 @@ export function NetworkDesktopGoalsPanel({ orgId }: Props) {
   const payableProgress =
     payableTotal > 0 ? Math.round((payablePaid / payableTotal) * 100) : 0;
 
+  /**
+   * Save the whole store. Only succeeds if nobody saved since we loaded
+   * (compare-and-set); on conflict the latest goals are shown and the user
+   * redoes the change. Returns true when saved.
+   */
   const persistStore = useCallback(
-    async (next: NetworkGoalsStore) => {
+    async (next: NetworkGoalsStore): Promise<boolean> => {
+      if (!canEdit) return false;
       setSaving(true);
+      setSaveError(null);
+      const previous = goalsStore;
       setGoalsStore(next);
       try {
-        await saveNetworkGoalsStore(orgId, next);
+        const result = await saveNetworkGoalsStore(orgId, next, { baseUpdatedAt });
+        if (result.ok) {
+          setGoalsStore(result.store);
+          setBaseUpdatedAt(result.baseUpdatedAt);
+          return true;
+        }
+        if (result.reason === "conflict") {
+          setGoalsStore(result.store);
+          setBaseUpdatedAt(result.baseUpdatedAt);
+        } else {
+          setGoalsStore(previous);
+        }
+        setSaveError(result.error);
+        return false;
       } finally {
         setSaving(false);
       }
     },
-    [orgId],
+    [baseUpdatedAt, canEdit, goalsStore, orgId],
   );
 
   const startAggregateEdit = (row: GoalTargetRow) => {
@@ -998,9 +1072,10 @@ export function NetworkDesktopGoalsPanel({ orgId }: Props) {
           ? { tripCount: Math.round(parsed) }
           : { marginPct: Math.min(100, parsed) };
     const next = patchAggregateTarget(goalsStore, selectedMonthKey, patch);
-    await persistStore(next);
-    setEditingMetric(null);
-    setDraftTarget("");
+    if (await persistStore(next)) {
+      setEditingMetric(null);
+      setDraftTarget("");
+    }
   };
 
   const handleCarryForward = async () => {
@@ -1014,55 +1089,128 @@ export function NetworkDesktopGoalsPanel({ orgId }: Props) {
     await persistStore(next);
   };
 
-  const goalWizardClient = useMemo(() => {
-    if (!goalWizardEntity || activeFocus !== "client") return null;
-    return clients.find((c) => c.id === goalWizardEntity.id) ?? null;
-  }, [activeFocus, clients, goalWizardEntity]);
-
-  const saveGoalWizard = async (revenueInr: number, tripCount: number) => {
-    if (!goalWizardEntity) return;
-    setSaving(true);
-    try {
-      const next = patchEntityTarget(
-        goalsStore,
-        selectedMonthKey,
-        activeFocus,
-        goalWizardEntity.id,
-        {
-          revenueInr,
-          tripCount,
-        },
-      );
-      await persistStore(next);
-      setGoalWizardEntity(null);
-    } finally {
-      setSaving(false);
-    }
+  // Vehicle / driver goal wizard (client goals use the target modal).
+  const saveGoalWizard = async (payload: {
+    revenueInr: number;
+    tripCount: number;
+  }) => {
+    if (!goalWizardEntity || activeFocus === "client") return;
+    const next = patchEntityTarget(
+      goalsStore,
+      selectedMonthKey,
+      activeFocus,
+      goalWizardEntity.id,
+      { revenueInr: payload.revenueInr, tripCount: payload.tripCount },
+    );
+    if (await persistStore(next)) setGoalWizardEntity(null);
   };
 
-  // ── KAM assignment ───────────────────────────────────────────────────────────
-  const handleAssignKam = useCallback(
-    async (clientId: string, userId: string | null) => {
-      const next = patchKamAssignment(goalsStore, clientId, userId);
-      await persistStore(next);
-      setKamModalClientId(null);
+  // ── Client / group targets over a month range ────────────────────────────────
+  const openTargetModal = useCallback(
+    (subject: GoalTargetModalSubject, monthKey?: string) => {
+      setTargetAnchorMonth(monthKey ?? selectedMonthKey);
+      setTargetSubject(subject);
     },
-    [goalsStore, persistStore],
+    [selectedMonthKey],
   );
 
-  // ── Region assignment ────────────────────────────────────────────────────────
-  const openRegionModal = useCallback((clientId: string, currentRegion: string | null) => {
-    setRegionModalClientId(clientId);
-    setRegionDraft(currentRegion ?? "");
-  }, []);
+  const currentTargetFor = useCallback(
+    (monthKey: string) => {
+      if (!targetSubject) return 0;
+      return targetSubject.groupId
+        ? getClientGroupMonthTarget(goalsStore, monthKey, targetSubject.clientId, targetSubject.groupId)
+            .revenueInr
+        : (getMonthStore(goalsStore, monthKey).clients[targetSubject.clientId]?.revenueInr ?? 0);
+    },
+    [goalsStore, targetSubject],
+  );
 
-  const saveRegion = useCallback(async () => {
-    if (!regionModalClientId) return;
-    const next = patchClientRegion(goalsStore, regionModalClientId, regionDraft);
-    await persistStore(next);
-    setRegionModalClientId(null);
-    setRegionDraft("");
-  }, [goalsStore, persistStore, regionDraft, regionModalClientId]);
+  const saveTargetRange = useCallback(
+    async (monthKeys: string[], monthlyRevenue: number | null) => {
+      if (!targetSubject) return;
+      const next = setClientTargetForMonths(
+        goalsStore,
+        targetSubject.clientId,
+        targetSubject.groupId,
+        monthKeys,
+        monthlyRevenue != null && monthlyRevenue > 0
+          ? { revenueInr: monthlyRevenue, tripCount: 0 }
+          : null,
+      );
+      if (await persistStore(next)) setTargetSubject(null);
+    },
+    [goalsStore, persistStore, targetSubject],
+  );
+
+  // ── Hub groups ───────────────────────────────────────────────────────────────
+  const groupModalClient = useMemo(
+    () => clientTree.find((n) => n.clientId === groupModalClientId) ?? null,
+    [clientTree, groupModalClientId],
+  );
+  const groupModalHubs = useMemo(
+    () =>
+      hubs
+        .filter((h) => h.clientId === groupModalClientId)
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    [hubs, groupModalClientId],
+  );
+
+  const saveGroup = useCallback(
+    async (group: ClientGoalGroup) => {
+      if (!groupModalClientId) return;
+      await persistStore(upsertClientGroup(goalsStore, groupModalClientId, group));
+    },
+    [goalsStore, groupModalClientId, persistStore],
+  );
+
+  const deleteGroup = useCallback(
+    async (groupId: string) => {
+      if (!groupModalClientId) return;
+      await persistStore(removeClientGroup(goalsStore, groupModalClientId, groupId));
+    },
+    [goalsStore, groupModalClientId, persistStore],
+  );
+
+  const splitHubs = useCallback(
+    async (hubIds: string[]) => {
+      if (!groupModalClientId) return;
+      let next = goalsStore;
+      for (const hubId of hubIds) {
+        const hub = hubs.find((h) => h.id === hubId);
+        if (!hub) continue;
+        next = upsertClientGroup(next, groupModalClientId, {
+          id: newClientGoalGroupId(),
+          name: hub.name,
+          territory: null,
+          hubIds: [hubId],
+          kamUserId: null,
+        });
+      }
+      await persistStore(next);
+    },
+    [goalsStore, groupModalClientId, hubs, persistStore],
+  );
+
+  // ── KAM assignment (client or one group) ─────────────────────────────────────
+  const kamAssignedId = kamModalTarget
+    ? kamModalTarget.groupId
+      ? (getClientGroups(goalsStore, kamModalTarget.clientId).find(
+          (g) => g.id === kamModalTarget.groupId,
+        )?.kamUserId ?? null)
+      : (goalsStore.kamAssignments[kamModalTarget.clientId] ?? null)
+    : null;
+
+  const handleAssignKam = useCallback(
+    async (userId: string | null) => {
+      if (!kamModalTarget) return;
+      const { clientId, groupId } = kamModalTarget;
+      const next = groupId
+        ? setClientGroupKam(goalsStore, clientId, groupId, userId)
+        : patchKamAssignment(goalsStore, clientId, userId);
+      if (await persistStore(next)) setKamModalTarget(null);
+    },
+    [goalsStore, kamModalTarget, persistStore],
+  );
 
   // ── Hierarchy targets (annual / quarterly) ───────────────────────────────────
   const startPeriodEdit = useCallback((key: string, current: SalesTargetMetrics) => {
@@ -1076,9 +1224,10 @@ export function NetworkDesktopGoalsPanel({ orgId }: Props) {
     if (!Number.isFinite(parsed) || parsed < 0) return;
     if (/^\d{4}$/.test(editingPeriodKey)) return;
     const next = patchQuarterlyTarget(goalsStore, editingPeriodKey, { revenueInr: parsed });
-    await persistStore(next);
-    setEditingPeriodKey(null);
-    setPeriodTargetDraft("");
+    if (await persistStore(next)) {
+      setEditingPeriodKey(null);
+      setPeriodTargetDraft("");
+    }
   }, [editingPeriodKey, goalsStore, periodTargetDraft, persistStore]);
 
   const dataLoading =
@@ -1096,7 +1245,9 @@ export function NetworkDesktopGoalsPanel({ orgId }: Props) {
           <View style={[styles.salesCard, styles.salesCardPad]}>
             <Text style={styles.cardTitle}>Goal filters</Text>
             <Text style={styles.salesFilterHint}>
-              Set targets per month · view month, quarter, or YTD
+              {canEdit
+                ? "Set/edit per month (synced online) · view month, quarter, or YTD"
+                : "View only — only the org owner or an admin can change goals"}
             </Text>
 
             <Text style={styles.salesFilterGroup}>Target month</Text>
@@ -1135,7 +1286,7 @@ export function NetworkDesktopGoalsPanel({ orgId }: Props) {
               ))}
             </View>
 
-            {!monthHasTargets && prevMonthKey ? (
+            {canEdit && !monthHasTargets && prevMonthKey ? (
               <Pressable
                 style={styles.goalsCarryForwardBtn}
                 onPress={() => void handleCarryForward()}
@@ -1179,6 +1330,7 @@ export function NetworkDesktopGoalsPanel({ orgId }: Props) {
                 onDraftChange={setPeriodTargetDraft}
                 onSave={() => void savePeriodTarget()}
                 onCancel={() => { setEditingPeriodKey(null); setPeriodTargetDraft(""); }}
+                readOnly={!canEdit}
               />
             ))}
           </View>
@@ -1242,11 +1394,6 @@ export function NetworkDesktopGoalsPanel({ orgId }: Props) {
                 )}
               </View>
               <View style={[styles.tagWrap, { marginTop: 8 }]}>
-                <FilterChip
-                  label="Group by region"
-                  active={groupByRegion}
-                  onPress={() => setGroupByRegion((v) => !v)}
-                />
                 {activeRegions.map((region) => (
                   <FilterChip
                     key={region}
@@ -1313,11 +1460,11 @@ export function NetworkDesktopGoalsPanel({ orgId }: Props) {
           <View style={[styles.salesCard, styles.salesCardPad]}>
             <Text style={styles.cardTitle}>Net position</Text>
             <Text style={styles.goalsNetValue}>
-              {formatINRChip(balanceSnapshot.netPosition)}
+              {formatINR(balanceSnapshot.netPosition)}
             </Text>
             <Text style={styles.goalsNetSub}>
-              Receivable {formatINRChip(balanceSnapshot.receivableDue)} ·
-              Payable {formatINRChip(balanceSnapshot.totalPayable)}
+              Receivable {formatINR(balanceSnapshot.receivableDue)} ·
+              Payable {formatINR(balanceSnapshot.totalPayable)}
             </Text>
           </View>
 
@@ -1331,6 +1478,19 @@ export function NetworkDesktopGoalsPanel({ orgId }: Props) {
             </View>
           ) : (
             <>
+              {saveError ? (
+                <View style={goalsExtra.errorBanner} accessibilityRole="alert">
+                  <Text style={goalsExtra.errorBannerText}>{saveError}</Text>
+                  <Pressable
+                    onPress={() => setSaveError(null)}
+                    hitSlop={8}
+                    style={goalsExtra.errorBannerClose}
+                    accessibilityLabel="Dismiss"
+                  >
+                    <X size={14} color={Theme.negative} />
+                  </Pressable>
+                </View>
+              ) : null}
               <View style={styles.goalsBalanceRow}>
                 <BalanceWidget
                   title="Receivable"
@@ -1339,7 +1499,7 @@ export function NetworkDesktopGoalsPanel({ orgId }: Props) {
                     /\s/g,
                     "",
                   )}
-                  sub={`Collected ${formatINRChip(balanceSnapshot.receivableCollected)} of ${formatINRChip(balanceSnapshot.receivableBilled)} billed`}
+                  sub={`Collected ${formatINR(balanceSnapshot.receivableCollected)} of ${formatINR(balanceSnapshot.receivableBilled)} billed`}
                   progress={receivableProgress}
                   progressLabel={`${receivableProgress}% collected`}
                   tone="receivable"
@@ -1356,7 +1516,7 @@ export function NetworkDesktopGoalsPanel({ orgId }: Props) {
                     /\s/g,
                     "",
                   )}
-                  sub={`Supplier ${formatINRChip(balanceSnapshot.supplierPayable)} · Driver ${formatINRChip(balanceSnapshot.driverPayable)}`}
+                  sub={`Supplier ${formatINR(balanceSnapshot.supplierPayable)} · Driver ${formatINR(balanceSnapshot.driverPayable)}`}
                   progress={payableProgress}
                   progressLabel={`${payableProgress}% settled`}
                   tone="payable"
@@ -1374,7 +1534,7 @@ export function NetworkDesktopGoalsPanel({ orgId }: Props) {
                   <Text style={styles.goalsChartSub}>
                     Receivable vs payable ·{" "}
                     {balancePeriod === "3m"
-                      ? monthLabelFromKey(selectedMonthKey)
+                      ? `6 months to ${monthLabelFromKey(selectedMonthKey)}`
                       : balancePeriod === "6m"
                         ? `quarter to ${monthLabelFromKey(selectedMonthKey)}`
                         : balancePeriod === "12m"
@@ -1404,7 +1564,9 @@ export function NetworkDesktopGoalsPanel({ orgId }: Props) {
                   Aggregate targets · {monthLabelFromKey(selectedMonthKey)}
                 </Text>
                 <Text style={styles.goalsMonthBannerSub}>
-                  {rollup === "month"
+                  {!canEdit
+                    ? "View only"
+                    : rollup === "month"
                     ? "Editing this month only"
                     : `${periodSummary.rollupLabel} compares cumulative actuals vs summed monthly targets`}
                 </Text>
@@ -1424,6 +1586,7 @@ export function NetworkDesktopGoalsPanel({ orgId }: Props) {
                       setEditingMetric(null);
                       setDraftTarget("");
                     }}
+                    readOnly={!canEdit}
                   />
                 ))}
               </View>
@@ -1432,30 +1595,59 @@ export function NetworkDesktopGoalsPanel({ orgId }: Props) {
                 <View style={styles.salesTableTitleRow}>
                   <View style={styles.salesTripTableTitleCol}>
                     <Text style={styles.salesCardTitle}>
-                      {FOCUS_TABS.find((t) => t.id === activeFocus)?.label}{" "}
-                      targets
+                      {FOCUS_TABS.find((t) => t.id === activeFocus)?.label} targets
                     </Text>
                     <Text style={styles.salesTripTableSub}>
                       {activeFocus === "client"
-                        ? "Revenue per client · set for "
-                        : "Revenue & trips per asset · set for "}
-                      {monthLabelFromKey(selectedMonthKey)}
-                      {rollup !== "month"
-                        ? ` · showing ${periodSummary.rollupLabel} actuals`
-                        : ""}
+                        ? GOAL_ACHIEVED_BASIS_LABEL
+                        : `Revenue & trips per asset · ${periodSummary.rollupLabel}`}
                     </Text>
                   </View>
-                  {saving ? (
-                    <ActivityIndicator size="small" color={METRONIC.link} />
-                  ) : (
-                    <Pressable style={styles.salesCardMenu}>
-                      <MoreVertical size={15} color={METRONIC.muted} />
-                    </Pressable>
-                  )}
+                  {saving ? <ActivityIndicator size="small" color={METRONIC.link} /> : null}
                 </View>
 
+                {activeFocus === "client" ? (
+                  <View style={goalsExtra.tableToolbar}>
+                    <View style={goalsExtra.segment}>
+                      {(["period", "timeline"] as const).map((v) => (
+                        <Pressable
+                          key={v}
+                          onPress={() => setTableView(v)}
+                          style={[goalsExtra.segmentBtn, tableView === v && goalsExtra.segmentBtnOn]}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: tableView === v }}
+                        >
+                          <Text
+                            style={[goalsExtra.segmentText, tableView === v && goalsExtra.segmentTextOn]}
+                          >
+                            {v === "period" ? periodSummary.rollupLabel : "Month by month"}
+                          </Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                    <NetworkDesktopGoalMonthStepper
+                      value={selectedMonthKey}
+                      onChange={setSelectedMonthKey}
+                    />
+                    {selectedMonthKey !== todayMonthKey ? (
+                      <Pressable
+                        onPress={() => setSelectedMonthKey(todayMonthKey)}
+                        style={goalsExtra.todayBtn}
+                        accessibilityRole="button"
+                      >
+                        <Text style={goalsExtra.clearFilterText}>This month</Text>
+                      </Pressable>
+                    ) : null}
+                    {hubIndexQ.isError ? (
+                      <Text style={goalsExtra.toolbarWarn}>
+                        Hubs could not load — group/hub achieved may show under “Not in a group”.
+                      </Text>
+                    ) : null}
+                  </View>
+                ) : null}
+
                 {/* Cross-filter active bar */}
-                {hasActiveFilters ? (
+                {activeFocus === "client" && hasActiveFilters ? (
                   <View style={goalsExtra.crossFilterBar}>
                     <Filter size={12} color={METRONIC.link} />
                     <Text style={goalsExtra.crossFilterBarText}>
@@ -1474,186 +1666,109 @@ export function NetworkDesktopGoalsPanel({ orgId }: Props) {
                         setSelectedRegionFilter(null);
                       }}
                       hitSlop={8}
+                      accessibilityLabel="Clear filters"
                     >
                       <X size={13} color={METRONIC.muted} />
                     </Pressable>
                   </View>
                 ) : null}
 
-                <View style={styles.salesTableScroll}>
-                  <View style={styles.goalsEntityTableHead}>
-                    <View
-                      style={
-                        activeFocus === "client"
-                          ? styles.goalsEntityTableGridKam
-                          : styles.goalsEntityTableGrid
-                      }
-                    >
-                      <Text style={[styles.goalsEntityHeadCell, styles.goalsEntityColName]}>
-                        Name
-                      </Text>
-                      {activeFocus === "client" && (
-                        <Text style={[styles.goalsEntityHeadCell, styles.goalsEntityColKam]}>
-                          KAM
-                        </Text>
-                      )}
-                      <Text
-                        style={[
-                          styles.goalsEntityHeadCell,
-                          styles.goalsEntityColActual,
-                          styles.goalsEntityHeadNum,
-                        ]}
-                      >
-                        Actual
-                      </Text>
-                      <Text
-                        style={[
-                          styles.goalsEntityHeadCell,
-                          styles.goalsEntityColTarget,
-                          styles.goalsEntityHeadNum,
-                        ]}
-                      >
-                        Target
-                      </Text>
-                      <Text
-                        style={[
-                          styles.goalsEntityHeadCell,
-                          styles.goalsEntityColProgress,
-                          styles.goalsEntityHeadNum,
-                        ]}
-                      >
-                        Progress
-                      </Text>
-                      <View style={styles.goalsEntityColAction} />
-                    </View>
-                  </View>
-
-                {entityRows.length === 0 ? (
-                  <View style={styles.salesTableEmpty}>
-                    <Text style={styles.emptyText}>
-                      {hasActiveFilters
+                {activeFocus === "client" ? (
+                  <NetworkDesktopClientGoalsTable
+                    nodes={filteredClientTree}
+                    view={tableView}
+                    periodKeys={periodKeys}
+                    periodLabel={periodSummary.rollupLabel}
+                    timelineKeys={timelineKeys}
+                    currentMonthKey={todayMonthKey}
+                    memberById={memberById}
+                    canEdit={canEdit}
+                    emptyText={
+                      hasActiveFilters
                         ? "No clients match the active filters."
-                        : `No ${activeFocus}s found. Add connections to set targets.`}
-                    </Text>
-                  </View>
+                        : "No clients yet. Add clients to set targets."
+                    }
+                    onShiftTimeline={(delta) => setTimelineStart((k) => shiftMonthKey(k, delta))}
+                    onSetTarget={openTargetModal}
+                    onEditGroups={setGroupModalClientId}
+                    onAssignKam={setKamModalTarget}
+                  />
                 ) : (
-                  entityRows.map((entity, idx) => {
-                    const primaryActual =
-                      activeFocus === "client"
-                        ? formatINRChip(entity.actualRevenue)
-                        : `${formatINRChip(entity.actualRevenue)} · ${entity.actualTrips} trips`;
-                    const primaryTarget =
-                      activeFocus === "client"
-                        ? entity.targetRevenue > 0
-                          ? formatINRChip(entity.targetRevenue)
-                          : "—"
-                        : entity.hasTarget
-                          ? `${formatINRChip(entity.targetRevenue)} · ${entity.targetTrips} trips`
-                          : "—";
-                    const progressPct =
-                      activeFocus === "client"
-                        ? entity.revenueProgressPct
-                        : Math.round(
-                            (entity.revenueProgressPct + entity.tripProgressPct) / 2,
-                          );
-                    const kamMember = entity.kamUserId ? memberById.get(entity.kamUserId) : null;
-
-                    return (
-                      <Pressable
-                        key={entity.id}
-                        style={[
-                          styles.goalsEntityRow,
-                          idx === entityRows.length - 1 && styles.salesTableRowLast,
-                        ]}
-                        onPress={() => setGoalWizardEntity(entity)}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Set goal for ${entity.name}`}
-                      >
-                        <View
-                          style={
-                            activeFocus === "client"
-                              ? styles.goalsEntityTableGridKam
-                              : styles.goalsEntityTableGrid
-                          }
-                        >
-                          <View style={styles.goalsEntityColName}>
-                            <Text style={styles.goalsEntityName} numberOfLines={1}>
-                              {entity.name}
-                            </Text>
-                            <View style={goalsExtra.entityNameSubRow}>
-                              <Text style={styles.goalsEntityMeta} numberOfLines={1}>
-                                {entity.meta}
-                              </Text>
-                              {entity.region ? (
-                                <Pressable
-                                  style={goalsExtra.regionChip}
-                                  onPress={(e) => {
-                                    e.stopPropagation();
-                                    openRegionModal(entity.id, entity.region);
-                                  }}
-                                  hitSlop={4}
-                                >
-                                  <MapPin size={9} color={METRONIC.link} />
-                                  <Text style={goalsExtra.regionChipText} numberOfLines={1}>
-                                    {entity.region}
-                                  </Text>
-                                </Pressable>
-                              ) : activeFocus === "client" ? (
-                                <Pressable
-                                  style={goalsExtra.regionChipEmpty}
-                                  onPress={(e) => {
-                                    e.stopPropagation();
-                                    openRegionModal(entity.id, null);
-                                  }}
-                                  hitSlop={4}
-                                >
-                                  <Text style={goalsExtra.regionChipEmptyText}>+ Region</Text>
-                                </Pressable>
-                              ) : null}
+                  <View style={styles.salesTableScroll}>
+                    <View style={styles.goalsEntityTableHead}>
+                      <View style={styles.goalsEntityTableGrid}>
+                        <Text style={[styles.goalsEntityHeadCell, styles.goalsEntityColName]}>Name</Text>
+                        <Text style={[styles.goalsEntityHeadCell, styles.goalsEntityColActual, styles.goalsEntityHeadNum]}>
+                          Actual
+                        </Text>
+                        <Text style={[styles.goalsEntityHeadCell, styles.goalsEntityColTarget, styles.goalsEntityHeadNum]}>
+                          Target
+                        </Text>
+                        <Text style={[styles.goalsEntityHeadCell, styles.goalsEntityColProgress, styles.goalsEntityHeadNum]}>
+                          Progress
+                        </Text>
+                        <View style={styles.goalsEntityColAction} />
+                      </View>
+                    </View>
+                    {assetRows.length === 0 ? (
+                      <View style={styles.salesTableEmpty}>
+                        <Text style={styles.emptyText}>
+                          {`No ${activeFocus}s found. Add connections to set targets.`}
+                        </Text>
+                      </View>
+                    ) : (
+                      assetRows.map((entity, idx) => {
+                        const progressPct = Math.round(
+                          (entity.revenueProgressPct + entity.tripProgressPct) / 2,
+                        );
+                        return (
+                          <Pressable
+                            key={entity.id}
+                            onPress={canEdit ? () => setGoalWizardEntity(entity) : undefined}
+                            disabled={!canEdit}
+                            accessibilityRole={canEdit ? "button" : undefined}
+                            accessibilityLabel={canEdit ? `Set goal for ${entity.name}` : undefined}
+                            style={[
+                              styles.goalsEntityRow,
+                              idx === assetRows.length - 1 && styles.salesTableRowLast,
+                            ]}
+                          >
+                            <View style={styles.goalsEntityTableGrid}>
+                              <View style={styles.goalsEntityColName}>
+                                <Text style={styles.goalsEntityName} numberOfLines={1}>
+                                  {entity.name}
+                                </Text>
+                                <Text style={styles.goalsEntityMeta} numberOfLines={1}>
+                                  {entity.meta}
+                                </Text>
+                              </View>
+                              <View style={styles.goalsEntityColActual}>
+                                <Text style={styles.goalsEntityValue} numberOfLines={1}>
+                                  {`${formatINRChip(entity.actualRevenue)} · ${entity.actualTrips} trips`}
+                                </Text>
+                              </View>
+                              <View style={styles.goalsEntityColTarget}>
+                                <Text style={styles.goalsEntityValue} numberOfLines={2}>
+                                  {entity.hasTarget
+                                    ? `${formatINRChip(entity.targetRevenue)} · ${entity.targetTrips} trips`
+                                    : "—"}
+                                </Text>
+                              </View>
+                              <View style={styles.goalsEntityColProgress}>
+                                <Text style={styles.goalsEntityProgressText}>
+                                  {entity.hasTarget ? `${progressPct}%` : "—"}
+                                </Text>
+                              </View>
+                              <View style={styles.goalsEntityColAction}>
+                                {canEdit ? <Target size={14} color={METRONIC.link} /> : null}
+                              </View>
                             </View>
-                          </View>
-
-                          {activeFocus === "client" && (
-                            <Pressable
-                              style={styles.goalsEntityColKam}
-                              onPress={(e) => {
-                                e.stopPropagation();
-                                setKamModalClientId(entity.id);
-                              }}
-                              accessibilityRole="button"
-                              accessibilityLabel={kamMember ? `KAM: ${kamMember.full_name ?? ""}` : "Assign KAM"}
-                            >
-                              <KamAvatar member={kamMember ?? null} size={24} />
-                              <Text style={goalsExtra.kamCellName} numberOfLines={1}>
-                                {kamMember ? (kamMember.full_name?.split(" ")[0] ?? "KAM") : "Assign"}
-                              </Text>
-                            </Pressable>
-                          )}
-
-                          <View style={styles.goalsEntityColActual}>
-                            <Text style={styles.goalsEntityValue} numberOfLines={1}>
-                              {primaryActual}
-                            </Text>
-                          </View>
-                          <View style={styles.goalsEntityColTarget}>
-                            <Text style={styles.goalsEntityValue} numberOfLines={2}>
-                              {primaryTarget}
-                            </Text>
-                          </View>
-                          <View style={styles.goalsEntityColProgress}>
-                            <Text style={styles.goalsEntityProgressText}>
-                              {entity.hasTarget ? `${progressPct}%` : "—"}
-                            </Text>
-                          </View>
-                          <View style={styles.goalsEntityColAction}>
-                            <Target size={14} color={METRONIC.link} />
-                          </View>
-                        </View>
-                      </Pressable>
-                    );
-                  })
+                          </Pressable>
+                        );
+                      })
+                    )}
+                  </View>
                 )}
-                </View>
               </View>
 
               <View style={styles.salesKpiRow}>
@@ -1668,7 +1783,7 @@ export function NetworkDesktopGoalsPanel({ orgId }: Props) {
                   </View>
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={styles.salesKpiValue}>
-                      {formatINRChip(balanceSnapshot.receivableDue)}
+                      {formatINR(balanceSnapshot.receivableDue)}
                     </Text>
                     <Text style={styles.salesKpiLabel}>Open receivable</Text>
                   </View>
@@ -1733,13 +1848,13 @@ export function NetworkDesktopGoalsPanel({ orgId }: Props) {
       </View>
 
       <NetworkDesktopEntityGoalWizard
-        visible={goalWizardEntity != null}
+        visible={goalWizardEntity != null && activeFocus !== "client"}
         focus={activeFocus}
         entity={goalWizardEntity}
-        client={goalWizardClient}
+        client={null}
         selectedMonthKey={selectedMonthKey}
         goalsStore={goalsStore}
-        trips={trips}
+        trips={goalTrips}
         saving={saving}
         onClose={() => setGoalWizardEntity(null)}
         onSave={saveGoalWizard}
@@ -1747,31 +1862,33 @@ export function NetworkDesktopGoalsPanel({ orgId }: Props) {
 
       {/* ── KAM assignment modal ─────────────────────────────────────────────── */}
       <Modal
-        visible={kamModalClientId != null}
+        visible={kamModalTarget != null}
         transparent
         animationType="fade"
-        onRequestClose={() => setKamModalClientId(null)}
+        onRequestClose={() => setKamModalTarget(null)}
       >
         <Pressable
           style={goalsExtra.modalOverlay}
-          onPress={() => setKamModalClientId(null)}
+          onPress={() => setKamModalTarget(null)}
         >
           <Pressable style={goalsExtra.kamModalCard} onPress={() => {}}>
             <View style={goalsExtra.kamModalHeader}>
               <Text style={goalsExtra.kamModalTitle}>Assign Key Account Manager</Text>
-              <Pressable onPress={() => setKamModalClientId(null)} hitSlop={8}>
+              <Pressable onPress={() => setKamModalTarget(null)} hitSlop={8}>
                 <X size={18} color={METRONIC.muted} />
               </Pressable>
             </View>
             <Text style={goalsExtra.kamModalSub}>
-              Select a team member to own this client account
+              {kamModalTarget?.groupId
+                ? `KAM for ${kamModalTarget.label} — owns this group's target`
+                : `KAM for ${kamModalTarget?.label ?? "this client"} — owns the client account`}
             </Text>
 
             {/* Remove / unassign option */}
-            {kamModalClientId && goalsStore.kamAssignments[kamModalClientId] ? (
+            {kamAssignedId ? (
               <Pressable
                 style={goalsExtra.kamMemberRow}
-                onPress={() => void handleAssignKam(kamModalClientId!, null)}
+                onPress={() => void handleAssignKam(null)}
               >
                 <View style={goalsExtra.kamAvatarPlaceholder}>
                   <X size={14} color="#F1416C" />
@@ -1788,16 +1905,14 @@ export function NetworkDesktopGoalsPanel({ orgId }: Props) {
               scrollEnabled={teamMembers.length > 6}
               style={{ maxHeight: 300 }}
               renderItem={({ item: member }) => {
-                const isAssigned =
-                  kamModalClientId != null &&
-                  goalsStore.kamAssignments[kamModalClientId] === member.user_id;
+                const isAssigned = kamAssignedId === member.user_id;
                 return (
                   <Pressable
                     style={[
                       goalsExtra.kamMemberRow,
                       isAssigned && goalsExtra.kamMemberRowActive,
                     ]}
-                    onPress={() => void handleAssignKam(kamModalClientId!, member.user_id)}
+                    onPress={() => void handleAssignKam(member.user_id)}
                   >
                     <KamAvatar member={member} size={32} />
                     <View style={{ flex: 1, minWidth: 0 }}>
@@ -1822,59 +1937,27 @@ export function NetworkDesktopGoalsPanel({ orgId }: Props) {
         </Pressable>
       </Modal>
 
-      {/* ── Region assignment modal ──────────────────────────────────────────── */}
-      <Modal
-        visible={regionModalClientId != null}
-        transparent
-        animationType="fade"
-        onRequestClose={() => { setRegionModalClientId(null); setRegionDraft(""); }}
-      >
-        <Pressable
-          style={goalsExtra.modalOverlay}
-          onPress={() => { setRegionModalClientId(null); setRegionDraft(""); }}
-        >
-          <Pressable style={goalsExtra.regionModalCard} onPress={() => {}}>
-            <View style={goalsExtra.kamModalHeader}>
-              <Text style={goalsExtra.kamModalTitle}>Set client region</Text>
-              <Pressable onPress={() => { setRegionModalClientId(null); setRegionDraft(""); }} hitSlop={8}>
-                <X size={18} color={METRONIC.muted} />
-              </Pressable>
-            </View>
-            <Text style={goalsExtra.kamModalSub}>
-              Group clients by territory (e.g. "North", "Mumbai Zone")
-            </Text>
-            <TextInput
-              style={goalsExtra.regionInput}
-              value={regionDraft}
-              onChangeText={setRegionDraft}
-              placeholder="Enter region name…"
-              placeholderTextColor={METRONIC.muted}
-              autoFocus
-              returnKeyType="done"
-              onSubmitEditing={() => void saveRegion()}
-            />
-            <View style={goalsExtra.regionModalActions}>
-              {regionDraft.trim() ? (
-                <Pressable
-                  style={goalsExtra.regionClearBtn}
-                  onPress={() => setRegionDraft("")}
-                >
-                  <Text style={goalsExtra.regionClearText}>Clear</Text>
-                </Pressable>
-              ) : null}
-              <Pressable
-                style={[goalsExtra.regionSaveBtn, !regionDraft.trim() && goalsExtra.regionSaveBtnDisabled]}
-                onPress={() => void saveRegion()}
-                disabled={saving}
-              >
-                <Text style={goalsExtra.regionSaveBtnText}>
-                  {saving ? "Saving…" : regionDraft.trim() ? "Save region" : "Remove region"}
-                </Text>
-              </Pressable>
-            </View>
-          </Pressable>
-        </Pressable>
-      </Modal>
+      <NetworkDesktopClientGroupModal
+        visible={groupModalClientId != null}
+        clientName={groupModalClient?.name ?? "Client"}
+        hubs={groupModalHubs}
+        groups={groupModalClientId ? getClientGroups(goalsStore, groupModalClientId) : []}
+        saving={saving}
+        error={groupModalClientId ? saveError : null}
+        onClose={() => setGroupModalClientId(null)}
+        onSaveGroup={saveGroup}
+        onDeleteGroup={deleteGroup}
+        onSplitHubs={splitHubs}
+      />
+
+      <NetworkDesktopGoalTargetModal
+        subject={targetSubject}
+        anchorMonthKey={targetAnchorMonth}
+        currentTargetFor={currentTargetFor}
+        saving={saving}
+        onClose={() => setTargetSubject(null)}
+        onSave={saveTargetRange}
+      />
     </View>
   );
 }

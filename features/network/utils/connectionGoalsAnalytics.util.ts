@@ -21,11 +21,15 @@ import type {
 import {
   EMPTY_ENTITY_TARGET,
   EMPTY_SALES_TARGET,
+  GOAL_REGION_PRESETS,
   getMonthStore,
   getQuarterlyTarget,
+  getTerritoryTarget,
   getYearlyTarget,
   monthLabelFromKey,
   previousMonthKey,
+  resolveClientMonthTarget,
+  sumClientTerritoryTargetsForMonth,
 } from "@/features/network/services/networkGoalsStorage.service";
 import { isAssetExecutionTrip } from "@/features/trips/domain/tripExecutionModel";
 import type { TripRow } from "@/features/trips/services/trips.service";
@@ -72,8 +76,41 @@ export type EntityGoalRow = {
   hasTarget: boolean;
   /** userId of assigned KAM (client focus only) */
   kamUserId: string | null;
-  /** Region label (client focus only) */
+  /** Zone/region labels (client focus only). Empty = none. */
+  regions: string[];
+  /** First region label for compact display; null when none. */
   region: string | null;
+  /**
+   * Tagged N/S/E/W territories. Each can nest Operations Hubs under it
+   * (expand South → see Periyapalayam / oragadam).
+   * Parent targetRevenue is the cumulative sum when any zone targets exist.
+   */
+  territoryBreakdown: Array<{
+    territory: string;
+    targetRevenue: number;
+    targetTrips: number;
+    /** Optional per-zone KAM; null when not assigned. */
+    kamUserId: string | null;
+    /** Hubs nested under this territory (same client tags; optional targets). */
+    hubs: Array<{
+      hub: string;
+      targetRevenue: number;
+      targetTrips: number;
+      kamUserId: string | null;
+    }>;
+  }>;
+  /**
+   * Tagged hubs when no N/S/E/W is tagged — shown flat under the client.
+   * Empty when hubs are nested under territoryBreakdown.
+   */
+  hubBreakdown: Array<{
+    hub: string;
+    targetRevenue: number;
+    targetTrips: number;
+    kamUserId: string | null;
+  }>;
+  /** True when parent target comes from summed territory targets. */
+  targetFromTerritories: boolean;
 };
 
 export type BalanceTrendPoint = {
@@ -257,13 +294,14 @@ function sumEntityTargetsForKeys(
   let revenueInr = 0;
   let tripCount = 0;
   for (const key of monthKeys) {
+    if (focus === "client") {
+      const row = resolveClientMonthTarget(store, key, entityId);
+      revenueInr += row.revenueInr;
+      tripCount += row.tripCount;
+      continue;
+    }
     const month = getMonthStore(store, key);
-    const bucket =
-      focus === "client"
-        ? month.clients
-        : focus === "vehicle"
-          ? month.vehicles
-          : month.drivers;
+    const bucket = focus === "vehicle" ? month.vehicles : month.drivers;
     const row = bucket[entityId] ?? EMPTY_ENTITY_TARGET;
     revenueInr += row.revenueInr;
     tripCount += row.tripCount;
@@ -503,10 +541,66 @@ export function buildEntityGoalRows(
 
   const kamAssignments = store.kamAssignments ?? {};
   const clientRegions = store.clientRegions ?? {};
+  const zoneKam = store.clientZoneKamAssignments ?? {};
 
   const rows: EntityGoalRow[] = [...actuals.entries()].map(([id, row]) => {
     const target = sumEntityTargetsForKeys(store, monthKeys, focus, id);
     const hasTarget = target.revenueInr > 0 || target.tripCount > 0;
+    const tagged = focus === "client" ? (clientRegions[id] ?? []) : [];
+    // Prefer selected month for editable breakdown; rollup still sums via resolve.
+    const selectedKey = monthKeys[monthKeys.length - 1] ?? monthKeys[0];
+    const monthTargets =
+      focus === "client" && selectedKey
+        ? getMonthStore(store, selectedKey).clientTerritoryTargets[id] ?? {}
+        : {};
+    const presetTerritories =
+      focus === "client"
+        ? tagged.filter((t) =>
+            (GOAL_REGION_PRESETS as readonly string[]).includes(t),
+          )
+        : [];
+    const hubLabels =
+      focus === "client"
+        ? tagged.filter(
+            (t) => !(GOAL_REGION_PRESETS as readonly string[]).includes(t),
+          )
+        : [];
+    const hubRows = hubLabels.map((hub) => {
+      const t = monthTargets[hub] ?? { ...EMPTY_ENTITY_TARGET };
+      return {
+        hub,
+        targetRevenue: t.revenueInr,
+        targetTrips: t.tripCount,
+        kamUserId: zoneKam[id]?.[hub] ?? null,
+      };
+    });
+    // Nest hubs under each N/S/E/W when any territory is tagged; otherwise flat.
+    const nestHubs = presetTerritories.length > 0;
+    const territoryBreakdown =
+      focus === "client" && selectedKey
+        ? presetTerritories.map((territory) => {
+            const t = monthTargets[territory] ?? { ...EMPTY_ENTITY_TARGET };
+            return {
+              territory,
+              targetRevenue: t.revenueInr,
+              targetTrips: t.tripCount,
+              kamUserId: zoneKam[id]?.[territory] ?? null,
+              hubs: nestHubs ? hubRows : [],
+            };
+          })
+        : [];
+    const hubBreakdown = nestHubs ? [] : hubRows;
+    const targetFromTerritories =
+      focus === "client" && selectedKey
+        ? (() => {
+            const sum = sumClientTerritoryTargetsForMonth(
+              store,
+              selectedKey,
+              id,
+            );
+            return sum.revenueInr > 0 || sum.tripCount > 0;
+          })()
+        : false;
     return {
       id,
       name: row.name,
@@ -522,7 +616,11 @@ export function buildEntityGoalRows(
       tripProgressPct: progressPct(row.trips, target.tripCount),
       hasTarget,
       kamUserId: focus === "client" ? (kamAssignments[id] ?? null) : null,
-      region: focus === "client" ? (clientRegions[id] ?? null) : null,
+      regions: tagged,
+      region: tagged[0] ?? null,
+      territoryBreakdown,
+      hubBreakdown,
+      targetFromTerritories,
     };
   });
 
@@ -1078,7 +1176,7 @@ export function resolveClientIdsForFilter(
   crossFilter: Pick<PerformanceCrossFilter, "kamId" | "regionId" | "clientId">,
   clients: readonly { id: string }[],
   kamAssignments: Record<string, string>,
-  clientRegions: Record<string, string>,
+  clientRegions: Record<string, string[]>,
 ): Set<string> | null {
   const { kamId, regionId, clientId } = crossFilter;
   if (!kamId && !regionId && !clientId) return null;
@@ -1090,7 +1188,7 @@ export function resolveClientIdsForFilter(
   };
 
   if (kamId) narrow((id) => kamAssignments[id] === kamId);
-  if (regionId) narrow((id) => clientRegions[id] === regionId);
+  if (regionId) narrow((id) => (clientRegions[id] ?? []).includes(regionId));
   if (clientId) narrow((id) => id === clientId);
 
   return ids ?? new Set();
@@ -1335,6 +1433,58 @@ export function buildKamBreakdown(
   return rows.sort((a, b) => b.actualRevenue - a.actualRevenue);
 }
 
+export type TerritoryGoalRow = {
+  territory: string;
+  targetRevenue: number;
+  targetTrips: number;
+  actualRevenue: number;
+  actualTrips: number;
+  progressPct: number;
+  hasTarget: boolean;
+  taggedClientCount: number;
+};
+
+/**
+ * North/South/East/West targets for the selected month vs actuals from
+ * clients tagged with that territory (clientRegions).
+ */
+export function buildTerritoryGoalRows(
+  store: NetworkGoalsStore,
+  trips: readonly TripRow[],
+  selectedMonthKey: string,
+  rollup: GoalsRollup = "month",
+): TerritoryGoalRow[] {
+  const monthKeys = rollupMonthKeys(selectedMonthKey, rollup);
+  const clientActuals = entityActualsForFocus("client", trips, monthKeys);
+  const clientRegions = store.clientRegions ?? {};
+
+  return GOAL_REGION_PRESETS.map((territory) => {
+    const target = getTerritoryTarget(store, selectedMonthKey, territory);
+    let actualRevenue = 0;
+    let actualTrips = 0;
+    let taggedClientCount = 0;
+    for (const [clientId, regions] of Object.entries(clientRegions)) {
+      if (!(regions ?? []).includes(territory)) continue;
+      taggedClientCount += 1;
+      const row = clientActuals.get(clientId);
+      if (!row) continue;
+      actualRevenue += row.revenue;
+      actualTrips += row.trips;
+    }
+    const hasTarget = target.revenueInr > 0 || target.tripCount > 0;
+    return {
+      territory,
+      targetRevenue: target.revenueInr,
+      targetTrips: target.tripCount,
+      actualRevenue,
+      actualTrips,
+      progressPct: progressPct(actualRevenue, target.revenueInr),
+      hasTarget,
+      taggedClientCount,
+    };
+  });
+}
+
 /** Region breakdown -- identical shape and reasoning to KAM, grouped by
  * clientRegions[client_id] instead of kamAssignments. Same client-
  * attribution-only rule; no trip.region field exists or is invented. */
@@ -1350,11 +1500,14 @@ export function buildRegionBreakdown(
   const tripsByClient = groupTripsByKey(trips, (t) => t.client_id);
   const prevTripsByClient = groupTripsByKey(previousTrips, (t) => t.client_id);
   for (const clientId of tripsByClient.keys()) {
-    const region = clientRegions[clientId];
-    if (!region) continue;
-    const set = byRegion.get(region) ?? new Set<string>();
-    set.add(clientId);
-    byRegion.set(region, set);
+    const regions = clientRegions[clientId] ?? [];
+    if (regions.length === 0) continue;
+    // Multi-zone clients appear under every tagged region (filter/tags).
+    for (const region of regions) {
+      const set = byRegion.get(region) ?? new Set<string>();
+      set.add(clientId);
+      byRegion.set(region, set);
+    }
   }
 
   const rows: PerformanceCommercialBreakdownRow[] = [];

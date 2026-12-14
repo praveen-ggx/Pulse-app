@@ -21,7 +21,7 @@ import {
   DEFAULT_NETWORK_GOALS_STORE,
   EMPTY_ENTITY_TARGET,
   getMonthStore,
-  loadNetworkGoalsStore,
+  loadNetworkGoalsSnapshot,
   monthLabelFromKey,
   patchEntityTarget,
   patchKamAssignment,
@@ -34,6 +34,7 @@ import { type TripRow } from "@/features/trips/services/trips.service";
 import { useCompleteTripsQuery } from "@/lib/queries/useTripsQuery";
 import { formatCityStateLabel, formatLaneRouteLabel } from "@/lib/placeCityState.util";
 import { useOrgMembersData } from "@/lib/queries/useOrgMembersQuery";
+import { useAuth } from "@/contexts/AuthContext";
 import { queryKeys } from "@/lib/queryKeys";
 import FontAwesome from "@expo/vector-icons/FontAwesome";
 import { useQuery } from "@tanstack/react-query";
@@ -229,6 +230,9 @@ export function ClientProfilePerformanceSection({
   const [editingMetric, setEditingMetric] = useState<EditMetric>(null);
   const [draftTarget, setDraftTarget] = useState("");
   const [saving, setSaving] = useState(false);
+  const [goalsBaseUpdatedAt, setGoalsBaseUpdatedAt] = useState<string | null>(null);
+  const [goalsSaveError, setGoalsSaveError] = useState<string | null>(null);
+  const { user } = useAuth();
 
   const tripsQ = useCompleteTripsQuery(organizationId);
 
@@ -257,9 +261,10 @@ export function ClientProfilePerformanceSection({
   useEffect(() => {
     let cancelled = false;
     setGoalsLoading(true);
-    void loadNetworkGoalsStore(organizationId).then((loaded) => {
+    void loadNetworkGoalsSnapshot(organizationId).then((snapshot) => {
       if (!cancelled) {
-        setGoalsStore(loaded);
+        setGoalsStore(snapshot.store);
+        setGoalsBaseUpdatedAt(snapshot.baseUpdatedAt);
         setGoalsLoading(false);
       }
     });
@@ -268,17 +273,36 @@ export function ClientProfilePerformanceSection({
     };
   }, [organizationId]);
 
+  /** Same rule as the Goals hub (and RLS): only an active owner/admin edits. */
+  const canEditGoals = useMemo(() => {
+    const me = (orgMembersQ.data?.members ?? []).find((m) => m.user_id === user?.uid);
+    return !!me && me.status === "active" && (me.role === "owner" || me.role === "admin");
+  }, [orgMembersQ.data, user?.uid]);
+
+  /** Compare-and-set save, same as the Goals hub: a newer server copy wins. */
   const persistGoals = useCallback(
     async (next: NetworkGoalsStore) => {
+      if (!canEditGoals) return;
       setSaving(true);
+      setGoalsSaveError(null);
+      const previous = goalsStore;
       setGoalsStore(next);
       try {
-        await saveNetworkGoalsStore(organizationId, next);
+        const result = await saveNetworkGoalsStore(organizationId, next, {
+          baseUpdatedAt: goalsBaseUpdatedAt,
+        });
+        if (result.ok || result.reason === "conflict") {
+          setGoalsStore(result.store);
+          setGoalsBaseUpdatedAt(result.baseUpdatedAt);
+        } else {
+          setGoalsStore(previous);
+        }
+        if (!result.ok) setGoalsSaveError(result.error);
       } finally {
         setSaving(false);
       }
     },
-    [organizationId],
+    [canEditGoals, goalsBaseUpdatedAt, goalsStore, organizationId],
   );
 
   const selectMonth = (key: string) => {
@@ -483,6 +507,7 @@ export function ClientProfilePerformanceSection({
   }, [goalsStore, prevMonth, clientId]);
 
   const canCarryForward =
+    canEditGoals &&
     Boolean(selectedMonthKey) &&
     Boolean(prevMonth) &&
     (prevMonthTarget.revenueInr > 0 || prevMonthTarget.tripCount > 0) &&
@@ -517,6 +542,7 @@ export function ClientProfilePerformanceSection({
   );
 
   const startEdit = (metric: Exclude<EditMetric, null>) => {
+    if (!canEditGoals) return;
     setEditingMetric(metric);
     setDraftTarget(
       String(
@@ -562,6 +588,7 @@ export function ClientProfilePerformanceSection({
   };
 
   const toggleKam = (userId: string) => {
+    if (!canEditGoals) return;
     void assignKam(kamUserId === userId ? null : userId);
   };
 
@@ -600,6 +627,11 @@ export function ClientProfilePerformanceSection({
           </View>
         </View>
         {saving ? <Text style={styles.saving}>Saving…</Text> : null}
+        {!saving && goalsSaveError ? (
+          <Text style={styles.saveError} numberOfLines={2}>
+            {goalsSaveError}
+          </Text>
+        ) : null}
       </View>
 
       <ScrollView
@@ -1276,6 +1308,7 @@ const styles = StyleSheet.create({
   hint: { ...partyPageChrome.hint, marginTop: 2 },
   hintSm: { fontSize: 9 },
   saving: { fontSize: 10, fontWeight: "600", color: METRONIC.link },
+  saveError: { fontSize: 10, fontWeight: "600", color: Theme.teslaRed, maxWidth: 220 },
   chipRow: {
     flexDirection: "row",
     alignItems: "center",

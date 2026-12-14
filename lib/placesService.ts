@@ -1,6 +1,7 @@
 /**
  * Place search for India with lat/lon.
- * Primary: Google Places API (New) if key → Mapbox (100k free/mo) → Nominatim (1 req/s).
+ * Order: Mapbox (100k free/mo) → Google Places API (New) if key (paid; only when Mapbox has no
+ * area/town whose name matches the query) → Nominatim (1 req/s).
  * Fallback: cached places (AsyncStorage, selected only, max 500) + popular list.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -157,6 +158,15 @@ const MEMORY_CACHE_MAX = 200;
 // When exceeded, we fall back to cached/popular results until the window refills.
 const MAPBOX_HARD_CAP = { capacity: 20, refillMs: 60 * 1000 } as const;
 const MAPBOX_CIRCUIT_BREAKER_MS = 5 * 60 * 1000;
+// Google is billed per request; same per-device cap so a stuck screen can't run up the bill.
+const GOOGLE_HARD_CAP = { capacity: 20, refillMs: 60 * 1000 } as const;
+// Per-device daily cap (persisted), on top of the per-minute cap above.
+const GOOGLE_DAILY_CAP = 200;
+const GOOGLE_DAILY_KEY = 'pulse_google_places_daily';
+// Google needs a few more letters than Mapbox, and a longer typing pause.
+const GOOGLE_MIN_QUERY_LENGTH = 4;
+const GOOGLE_EXTRA_PAUSE_MS_DEFAULT = 300;
+let googleExtraPauseMs: number = GOOGLE_EXTRA_PAUSE_MS_DEFAULT;
 
 const PLACES_DEBUG =
   typeof process !== 'undefined' &&
@@ -181,6 +191,74 @@ const lastProviderCallAt: Record<Provider, number> = {
 type TokenBucket = { tokens: number; lastRefillAt: number };
 const mapboxBucket: TokenBucket = { tokens: MAPBOX_HARD_CAP.capacity, lastRefillAt: Date.now() };
 let mapboxBlockedUntil = 0;
+const googleBucket: TokenBucket = { tokens: GOOGLE_HARD_CAP.capacity, lastRefillAt: Date.now() };
+
+function tryConsumeGoogleToken(): boolean {
+  const now = Date.now();
+  if (now - googleBucket.lastRefillAt >= GOOGLE_HARD_CAP.refillMs) {
+    googleBucket.tokens = GOOGLE_HARD_CAP.capacity;
+    googleBucket.lastRefillAt = now;
+  }
+  if (googleBucket.tokens <= 0) return false;
+  googleBucket.tokens -= 1;
+  return true;
+}
+
+type GoogleDailyUsage = { day: string; count: number };
+let googleDaily: GoogleDailyUsage | null = null;
+
+function localDayKey(): string {
+  const d = new Date();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${mm}-${dd}`;
+}
+
+async function tryConsumeGoogleDaily(): Promise<boolean> {
+  const day = localDayKey();
+  if (!googleDaily) {
+    try {
+      const raw = await AsyncStorage.getItem(GOOGLE_DAILY_KEY);
+      const parsed = raw ? (JSON.parse(raw) as Partial<GoogleDailyUsage>) : null;
+      googleDaily =
+        parsed && typeof parsed.day === 'string' && typeof parsed.count === 'number'
+          ? { day: parsed.day, count: parsed.count }
+          : { day, count: 0 };
+    } catch {
+      googleDaily = { day, count: 0 };
+    }
+  }
+  if (googleDaily.day !== day) googleDaily = { day, count: 0 };
+  if (googleDaily.count >= GOOGLE_DAILY_CAP) return false;
+  googleDaily.count += 1;
+  AsyncStorage.setItem(GOOGLE_DAILY_KEY, JSON.stringify(googleDaily)).catch(() => {});
+  return true;
+}
+
+/** Wait, but stop early (AbortError) when the user keeps typing. */
+function pauseUnlessAborted(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const abortError = () => Object.assign(new Error('Aborted'), { name: 'AbortError' });
+    if (signal?.aborted) {
+      reject(abortError());
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    function onAbort() {
+      clearTimeout(timer);
+      reject(abortError());
+    }
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+/** Test-only: change the extra typing pause before a Google call. */
+export function setGooglePauseMsForTests(ms: number) {
+  googleExtraPauseMs = ms;
+}
 
 function tryConsumeMapboxToken(): boolean {
   const now = Date.now();
@@ -220,6 +298,9 @@ export function resetPlacesSearchMemoryForTests() {
   mapboxBucket.tokens = MAPBOX_HARD_CAP.capacity;
   mapboxBucket.lastRefillAt = Date.now();
   mapboxBlockedUntil = 0;
+  googleBucket.tokens = GOOGLE_HARD_CAP.capacity;
+  googleBucket.lastRefillAt = Date.now();
+  googleDaily = { day: localDayKey(), count: 0 };
 }
 
 function cacheGet(key: string): PlaceResult[] | null {
@@ -249,6 +330,25 @@ function canCallProvider(provider: Provider): boolean {
   if (now - lastProviderCallAt[provider] < PROVIDER_COOLDOWN_MS[provider]) return false;
   lastProviderCallAt[provider] = now;
   return true;
+}
+
+/** Mapbox hits that are street addresses (not an area / town). */
+const mapboxStreetResults = new WeakSet<PlaceResult>();
+
+/**
+ * True when Mapbox has an area / town (not a street) whose own name matches
+ * what was typed. Otherwise Google is asked too — e.g. "Alipiri" on Mapbox is
+ * only "Alipiri Road" streets (labelled by their parent locality) plus an
+ * unrelated village "Ulipiri".
+ */
+function mapboxHasAreaMatch(results: readonly PlaceResult[], query: string): boolean {
+  const q = normalizeKey(query);
+  if (!q) return false;
+  return results.some((r) => {
+    if (mapboxStreetResults.has(r)) return false;
+    const name = normalizeKey(r.displayName.split(',')[0] ?? '');
+    return !!name && (name.includes(q) || q.includes(name));
+  });
 }
 
 /** Mapbox Geocoding: fast, 100k free/month. India-only. center is [lon, lat]. */
@@ -292,9 +392,15 @@ async function searchMapbox(query: string, opts?: SearchOpts): Promise<PlaceResu
   }
   const data = (await res.json()) as { features?: MapboxFeature[] };
   const features = data.features ?? [];
-  return features
-    .map((feature) => placeResultFromMapboxFeature(feature))
-    .filter((place): place is PlaceResult => place != null);
+  const out: PlaceResult[] = [];
+  for (const feature of features) {
+    const place = placeResultFromMapboxFeature(feature);
+    if (!place) continue;
+    const types = feature.place_type ?? [];
+    if (types.length > 0 && types.every((t) => t === 'address')) mapboxStreetResults.add(place);
+    out.push(place);
+  }
+  return out;
 }
 
 /** Nominatim: search places in India; returns display name and coordinates. Fallback (1 req/s). */
@@ -373,7 +479,13 @@ const GOOGLE_PENDING_PREFIX = 'google:';
 const GOOGLE_PLACES_BASE = 'https://places.googleapis.com/v1';
 
 function googlePlacesKey(): string {
-  return (typeof process !== 'undefined' && process.env.EXPO_PUBLIC_GOOGLE_PLACES_API_KEY?.trim()) || '';
+  if (typeof process === 'undefined') return '';
+  // Static property access only — Expo inlines EXPO_PUBLIC_* at build time.
+  return (
+    process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY?.trim() ||
+    process.env.EXPO_PUBLIC_GOOGLE_PLACES_API_KEY?.trim() ||
+    ''
+  );
 }
 
 /**
@@ -405,8 +517,18 @@ async function searchGooglePlaces(query: string, opts?: SearchOpts): Promise<Pla
   if (!apiKey) return [];
 
   const trimmed = query.trim();
-  if (!trimmed) return [];
+  if (trimmed.length < GOOGLE_MIN_QUERY_LENGTH) return [];
+  // Extra pause so fast typing makes one paid call, not one per keystroke.
+  if (googleExtraPauseMs > 0) await pauseUnlessAborted(googleExtraPauseMs, opts?.signal);
   if (!canCallProvider('google')) return [];
+  if (!tryConsumeGoogleToken()) {
+    if (PLACES_DEBUG) console.warn('[places] google hard cap reached; skipping');
+    return [];
+  }
+  if (!(await tryConsumeGoogleDaily())) {
+    if (PLACES_DEBUG) console.warn('[places] google daily cap reached; skipping');
+    return [];
+  }
 
   const res = await fetch(`${GOOGLE_PLACES_BASE}/places:autocomplete`, {
     method: 'POST',
@@ -453,7 +575,9 @@ async function searchGooglePlaces(query: string, opts?: SearchOpts): Promise<Pla
       pincode: extractPincodeFromPlaceText(displayName),
       city: null,
       state: null,
-      locality: null,
+      // The name the user sees and taps (e.g. "Alipiri Gate"); kept so the
+      // picked label is not replaced by the surrounding area after details.
+      locality: main || null,
       district: null,
     });
   }
@@ -509,7 +633,9 @@ async function googlePlaceDetails(place: PlaceResult): Promise<PlaceResult | nul
     // `locality` is the city; admin_area_2/3 is the district and is kept separate.
     city: find('locality') || find('postal_town'),
     state: find('administrative_area_level_1'),
-    locality: find('sublocality_level_1', 'sublocality', 'neighborhood'),
+    // Name the user tapped first (e.g. "Alipiri Medu"), not the surrounding
+    // area Google lists for it ("Royal Nagar").
+    locality: place.locality?.trim() || find('sublocality_level_1', 'sublocality', 'neighborhood'),
     district: find('administrative_area_level_2', 'administrative_area_level_3'),
   };
 }
@@ -680,7 +806,7 @@ export async function addToPlacesCache(place: PlaceResult): Promise<void> {
 }
 
 /**
- * Search places in India: Google (if key) → Mapbox → Nominatim, then cache + popular fallback.
+ * Search places in India: Mapbox → Google (if key) → Nominatim, then cache + popular fallback.
  */
 export async function searchPlacesInIndia(query: string, opts?: SearchOpts): Promise<PlaceResult[]> {
   const trimmed = query.trim();
@@ -721,18 +847,20 @@ export async function searchPlacesInIndia(query: string, opts?: SearchOpts): Pro
   if (inflightHit) return inflightHit;
 
   const hasMapbox = typeof process !== 'undefined' && !!process.env.EXPO_PUBLIC_MAPBOX_TOKEN?.trim();
-  const hasGoogle = typeof process !== 'undefined' && !!process.env.EXPO_PUBLIC_GOOGLE_PLACES_API_KEY?.trim();
+  const hasGoogle = !!googlePlacesKey();
 
   const p = (async () => {
     let apiResults: PlaceResult[] = [];
     try {
-      // Google first when a key is set (same suggestions as Google Maps);
-      // without a key the order is unchanged: Mapbox → Nominatim.
-      if (hasGoogle) {
-        apiResults = await searchGooglePlaces(trimmed, opts);
-      }
-      if (apiResults.length === 0 && hasMapbox) {
+      // Mapbox first (free tier). Google (paid) only when Mapbox has no area /
+      // town matching the query; Google hits then lead, Mapbox hits follow.
+      // Without a Google key the order is unchanged: Mapbox → Nominatim.
+      if (hasMapbox) {
         apiResults = await searchMapbox(trimmed, opts);
+      }
+      if (hasGoogle && !mapboxHasAreaMatch(apiResults, trimmed)) {
+        const googleResults = await searchGooglePlaces(trimmed, opts);
+        if (googleResults.length > 0) apiResults = [...googleResults, ...apiResults];
       }
       if (apiResults.length === 0) {
         apiResults = await searchNominatim(trimmed, opts);

@@ -1140,7 +1140,7 @@ export default function TripDetailScreen({
     () =>
       [...tripExtraStopRows]
         .sort((a, b) => a.sequence - b.sequence)
-        .map((stop) => stop.location.trim())
+        .map((stop) => stop.location?.trim() ?? "")
         .filter(Boolean),
     [tripExtraStopRows],
   );
@@ -7943,40 +7943,42 @@ export default function TripDetailScreen({
                             ) : null}
                           </View>
                         </View>
-                        <View
-                          style={{
-                            marginBottom: 12,
-                            paddingHorizontal: 2,
-                            gap: 4,
-                          }}
-                          accessibilityLabel="Trip route with stops"
-                        >
-                          <Text
+                        {tripExtraStopLabels.length > 0 ? (
+                          <View
                             style={{
-                              fontSize: 11,
-                              fontWeight: "700",
-                              color: Theme.textMuted,
-                              letterSpacing: 0.4,
-                              textTransform: "uppercase",
+                              marginBottom: 12,
+                              paddingHorizontal: 2,
+                              gap: 4,
                             }}
+                            accessibilityLabel="Trip route with stops"
                           >
-                            Route
-                          </Text>
-                          <Text
-                            style={{
-                              fontSize: 13,
-                              fontWeight: "600",
-                              color: Theme.textPrimaryDark,
-                              lineHeight: 18,
-                            }}
-                          >
-                            {[
-                              (trip.pickup_area ?? "").trim() || "Pickup",
-                              ...tripExtraStopLabels,
-                              (trip.drop_location ?? "").trim() || "Drop",
-                            ].join(" → ")}
-                          </Text>
-                        </View>
+                            <Text
+                              style={{
+                                fontSize: 11,
+                                fontWeight: "700",
+                                color: Theme.textMuted,
+                                letterSpacing: 0.4,
+                                textTransform: "uppercase",
+                              }}
+                            >
+                              Route
+                            </Text>
+                            <Text
+                              style={{
+                                fontSize: 13,
+                                fontWeight: "600",
+                                color: Theme.textPrimaryDark,
+                                lineHeight: 18,
+                              }}
+                            >
+                              {[
+                                (trip.pickup_area ?? "").trim() || "Pickup",
+                                ...tripExtraStopLabels,
+                                (trip.drop_location ?? "").trim() || "Drop",
+                              ].join(" → ")}
+                            </Text>
+                          </View>
+                        ) : null}
                         {visibleJourneyLogs.map((log, index) => {
                           const expanded = expandedLog === index;
                           const isLast = index === visibleJourneyLogs.length - 1;

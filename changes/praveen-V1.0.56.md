@@ -16,7 +16,12 @@
 ## Migrations
 - None.
 
+## Notes for review
+- Desktop Route line is gated on `tripExtraStopLabels.length > 0` so trips without stops stay unchanged.
+- Blank `stop.location` is safe (`stop.location?.trim()`); empty labels are filtered out.
+- TRP003439 stops 2 and 3 are **duplicate indent rows**, not different Dindigul addresses: same `location` text, same lat/lng (`10.364137`, `77.97373`), same ₹500 charge on both indent and trip. Showing more than the city would not distinguish them.
+
 ## Tested
-- Preprod (.env → `xbisiveavvbifbzyfhgy`): TRP003439 (`38228ceb-…`) has 3 trip stops (Perambalur; Dindigul; Dindigul).
+- Preprod (.env → `xbisiveavvbifbzyfhgy`): TRP003439 (`38228ceb-…`) has 3 trip stops (Perambalur; Dindigul ×2 duplicate).
 - ESLint on touched files.
-- UI verification: local / gx-pulse screenshot of TRP003439 (pending).
+- gx-pulse screenshot: needs a logged-in session (redirects to marketing / terminal-website when anonymous).

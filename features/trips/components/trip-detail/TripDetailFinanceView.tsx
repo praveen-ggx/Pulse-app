@@ -342,7 +342,10 @@ export function TripDetailFinanceView({
   const { t } = useLanguage();
   const rawTripExtraStops = useRouteExtraStopRowsFor("trip", trip.id);
   const tripExtraStops = useMemo(
-    () => [...rawTripExtraStops].sort((a, b) => a.sequence - b.sequence),
+    () =>
+      [...rawTripExtraStops]
+        .sort((a, b) => a.sequence - b.sequence)
+        .filter((stop) => Boolean(stop.location?.trim())),
     [rawTripExtraStops],
   );
   const tabsEnabled =
